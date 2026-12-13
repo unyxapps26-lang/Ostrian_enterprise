@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { BellRing, Check, ChefHat, GlassWater, Minus, Plus, Receipt, Search, Send, Trash2, Undo2, X } from "lucide-react"
+import { BellRing, Check, ChefHat, GlassWater, ListChecks, Minus, Plus, Receipt, Search, Send, Trash2, Undo2, X } from "lucide-react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
 
@@ -68,17 +68,30 @@ type Draft = DraftItem
 
 const sectionOf = (product: { category?: string | null }) => product.category?.trim() || "Outros"
 
+/** Minúsculas e sem acento, para a busca do cardápio. */
+const normalizeText = (value: string) =>
+  value
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+
 // ================================================================ comanda
+
+export type TableDialogMode = "order" | "details"
 
 export function TableOrderDialog({
   order,
   tables,
   busyTableIds,
+  initialMode = "details",
   onClose,
 }: {
   order: TableOrder
   tables: RestaurantTable[]
   busyTableIds: Set<string>
+  /** "order": abre no cardápio para lançar; "details": o que já foi pedido e as ações da mesa. */
+  initialMode?: TableDialogMode
   onClose: () => void
 }) {
   const { profile } = useAuth()
@@ -89,13 +102,19 @@ export function TableOrderDialog({
   const updateOrder = useUpdateTableOrder()
   const cancelOrder = useCancelTableOrder()
 
+  const [mode, setMode] = useState<TableDialogMode>(initialMode)
   const [productId, setProductId] = useState("")
   const [quantity, setQuantity] = useState("1")
   const [notes, setNotes] = useState("")
   const [chosen, setChosen] = useState<string[]>([])
+  const [section, setSection] = useState("")
+  const [search, setSearch] = useState("")
   // Pedido montado e ainda não enviado fica guardado no aparelho até ser enviado.
   const [draft, setDraft] = useState<Draft[]>(() => loadDraft(order.id))
   useEffect(() => saveDraft(order.id, draft), [draft, order.id])
+  const [error, setError] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState<{ item: TableOrderItem | null } | null>(null)
+  const [closing, setClosing] = useState(false)
 
   function close() {
     if (draft.length > 0) {
@@ -105,9 +124,6 @@ export function TableOrderDialog({
     }
     onClose()
   }
-  const [error, setError] = useState<string | null>(null)
-  const [cancelling, setCancelling] = useState<{ item: TableOrderItem | null } | null>(null)
-  const [closing, setClosing] = useState(false)
 
   const canCash = Boolean(profile && canAccessUser(profile, "pos_cash"))
   const menu = useMemo(
@@ -128,34 +144,10 @@ export function TableOrderDialog({
     () => [...new Set(menu.map(sectionOf))].sort((a, b) => (a === "Outros" ? 1 : b === "Outros" ? -1 : a.localeCompare(b, "pt-BR"))),
     [menu]
   )
-  const [section, setSection] = useState("")
-  const [search, setSearch] = useState("")
   const visibleMenu = useMemo(() => {
-    const term = search
-      .trim()
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-    return menu.filter(
-      (p) =>
-        (!section || sectionOf(p) === section) &&
-        (!term || p.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term))
-    )
+    const term = normalizeText(search)
+    return menu.filter((p) => (!section || sectionOf(p) === section) && (!term || normalizeText(p.name).includes(term)))
   }, [menu, search, section])
-
-  function pick(id: string) {
-    setError(null)
-    setProductId((current) => (current === id ? "" : id))
-    setChosen([])
-    setQuantity("1")
-    setNotes("")
-  }
-
-  function stepQuantity(delta: number) {
-    const current = parseDecimal(quantity)
-    const next = Math.max(1, Math.round((Number.isFinite(current) ? current : 1) + delta))
-    setQuantity(String(next))
-  }
 
   const selected = menu.find((p) => p.id === productId) ?? null
   const groups = productGroups(selected)
@@ -163,43 +155,9 @@ export function TableOrderDialog({
   const live = activeItems(order)
   const subtotal = orderSubtotal(order)
   const draftTotal = draft.reduce((sum, d) => sum + d.price * d.quantity, 0)
+  const draftCount = draft.reduce((sum, d) => sum + d.quantity, 0)
   const freeTables = tables.filter((t) => t.id === order.table_id || !busyTableIds.has(t.id))
-
-  /** Item escolhido pronto para a lista, ou null (e o erro na tela) se falta algo. */
-  function buildItem(): Draft | null {
-    setError(null)
-    const product = menu.find((p) => p.id === productId)
-    if (!product) {
-      setError("Escolha um item do cardápio.")
-      return null
-    }
-    const qty = parseDecimal(quantity)
-    if (!Number.isFinite(qty) || qty <= 0) {
-      setError("Quantidade inválida.")
-      return null
-    }
-    if (!product.allow_fractional_quantity && !Number.isInteger(qty)) {
-      setError(`${product.name} só aceita quantidade inteira.`)
-      return null
-    }
-    const productOptions = productGroups(product)
-    const problem = choiceError(productOptions, chosen)
-    if (problem) {
-      setError(problem)
-      return null
-    }
-    const options = chosenOptions(productOptions, chosen)
-    return {
-      key: `${product.id}-${Date.now()}`,
-      productId: product.id,
-      name: displayName(product.name, options),
-      price: Number(product.price) + optionsExtra(options),
-      quantity: qty,
-      notes: notes.trim(),
-      optionIds: chosen,
-      options,
-    }
-  }
+  const minutes = minutesSince(order.opened_at)
 
   function clearPick() {
     setProductId("")
@@ -208,47 +166,103 @@ export function TableOrderDialog({
     setNotes("")
   }
 
-  function addToDraft() {
-    const item = buildItem()
-    if (!item) return
-    setDraft((prev) => [...prev, item])
+  /**
+   * Toque no item do cardápio: sem opções entra direto no pedido (tocar de novo soma 1);
+   * com opções abre a escolha logo abaixo.
+   */
+  function tapItem(product: (typeof menu)[number]) {
+    setError(null)
+    if (productGroups(product).length > 0) {
+      if (productId === product.id) return clearPick()
+      clearPick()
+      setProductId(product.id)
+      return
+    }
+    clearPick()
+    setDraft((prev) => {
+      const same = prev.find((d) => d.productId === product.id && d.optionIds.length === 0 && !d.notes)
+      if (same) return prev.map((d) => (d === same ? { ...d, quantity: d.quantity + 1 } : d))
+      return [
+        ...prev,
+        {
+          key: `${product.id}-${Date.now()}`,
+          productId: product.id,
+          name: product.name,
+          price: Number(product.price),
+          quantity: 1,
+          notes: "",
+          optionIds: [],
+          options: [],
+        },
+      ]
+    })
+  }
+
+  function stepQuantity(delta: number) {
+    const current = parseDecimal(quantity)
+    setQuantity(String(Math.max(1, Math.round((Number.isFinite(current) ? current : 1) + delta))))
+  }
+
+  /** Item com opções escolhidas vai para o pedido (confere obrigatórios e quantidade). */
+  function addPicked() {
+    setError(null)
+    if (!selected) return
+    const qty = parseDecimal(quantity)
+    if (!Number.isFinite(qty) || qty <= 0) return setError("Quantidade inválida.")
+    if (!selected.allow_fractional_quantity && !Number.isInteger(qty)) {
+      return setError(`${selected.name} só aceita quantidade inteira.`)
+    }
+    const problem = choiceError(groups, chosen)
+    if (problem) return setError(problem)
+    const options = chosenOptions(groups, chosen)
+    setDraft((prev) => [
+      ...prev,
+      {
+        key: `${selected.id}-${Date.now()}`,
+        productId: selected.id,
+        name: displayName(selected.name, options),
+        price: Number(selected.price) + optionsExtra(options),
+        quantity: qty,
+        notes: notes.trim(),
+        optionIds: chosen,
+        options,
+      },
+    ])
     clearPick()
   }
 
-  /** Envia o item escolhido junto com o que já estava na lista, num toque só. */
-  async function sendNow() {
-    const item = buildItem()
-    if (!item) return
-    const sent = await send([...draft, item])
-    if (sent) clearPick()
+  function changeDraft(key: string, patch: Partial<Draft>) {
+    setDraft((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)))
   }
 
-  async function sendDraft() {
-    await send(draft)
+  function stepDraft(item: Draft, delta: number) {
+    const next = Math.round(item.quantity + delta)
+    if (next <= 0) setDraft((prev) => prev.filter((d) => d.key !== item.key))
+    else changeDraft(item.key, { quantity: next })
   }
 
-  async function send(list: Draft[]) {
+  async function placeOrder() {
     setError(null)
+    if (draft.length === 0) return setError("Toque nos itens do cardápio para montar o pedido.")
     try {
       await addItems.mutateAsync({
         orderId: order.id,
-        items: list.map((d) => ({
+        items: draft.map((d) => ({
           product_id: d.productId,
           variant_id: null,
           quantity: d.quantity,
-          notes: d.notes || null,
+          notes: d.notes.trim() || null,
           options: d.optionIds,
         })),
       })
+      toast.success(`${order.label}: pedido enviado para a cozinha.`)
       setDraft([])
-      return true
+      saveDraft(order.id, [])
+      onClose()
     } catch (e) {
       setError((e as Error).message)
-      return false
     }
   }
-
-  const minutes = minutesSince(order.opened_at)
 
   return (
     <>
@@ -262,321 +276,388 @@ export function TableOrderDialog({
               </span>
               {order.status === "bill_requested" ? <Badge variant="secondary">Conta pedida</Badge> : null}
             </DialogTitle>
-            <DialogDescription className="sr-only">Itens da comanda, novos pedidos e fechamento da conta.</DialogDescription>
+            <DialogDescription className="sr-only">Novo pedido da mesa ou detalhes do que já foi pedido.</DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-wrap items-end gap-2 text-sm">
-            {tables.length > 0 ? (
-              <Field label="Mesa" className="w-40">
-                <Select
-                  aria-label="Mesa"
-                  value={order.table_id ?? ""}
-                  onValueChange={(tableId) => tableId && updateOrder.mutate({ orderId: order.id, tableId })}
-                  placeholder="Sem mesa"
-                  options={freeTables.map((t) => ({ value: t.id, label: `Mesa ${t.label}` }))}
-                />
-              </Field>
-            ) : null}
-            <Field label="Pessoas" className="w-24">
-              <Input
-                type="number"
-                min={1}
-                max={99}
-                defaultValue={order.guests}
-                onBlur={(e) => {
-                  const guests = Number(e.target.value)
-                  if (guests >= 1 && guests !== order.guests) updateOrder.mutate({ orderId: order.id, guests })
+          <div role="tablist" aria-label="Comanda" className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+            {(
+              [
+                ["order", `Novo pedido${draftCount ? ` (${draftCount})` : ""}`, Plus],
+                ["details", `Detalhes${live.length ? ` (${live.length})` : ""}`, ListChecks],
+              ] as const
+            ).map(([key, label, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={mode === key}
+                onClick={() => {
+                  setError(null)
+                  setMode(key)
                 }}
-              />
-            </Field>
-            <Field label="Cliente" className="min-w-40 flex-1">
-              <Input
-                defaultValue={order.customer_name ?? ""}
-                placeholder="Opcional"
-                onBlur={(e) => {
-                  if (e.target.value.trim() !== (order.customer_name ?? "")) {
-                    updateOrder.mutate({ orderId: order.id, customerName: e.target.value })
-                  }
-                }}
-              />
-            </Field>
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-md py-1.5 text-sm font-medium",
+                  mode === key ? "bg-white shadow-sm dark:bg-[color:var(--bg-surface)]" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Icon className="size-4" />
+                {label}
+              </button>
+            ))}
           </div>
 
-          {/* Novo pedido */}
-          <div className="space-y-2 rounded-lg border p-3">
-            <div className="text-sm font-medium">Novo pedido</div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative sm:w-56">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  aria-label="Buscar no cardápio"
-                  className="pl-8"
-                  placeholder="Buscar no cardápio"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-              <div role="tablist" aria-label="Seções do cardápio" className="flex flex-wrap gap-1">
-                {["", ...sections].map((name) => (
-                  <button
-                    key={name || "all"}
-                    type="button"
-                    role="tab"
-                    aria-selected={section === name}
-                    onClick={() => setSection(name)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-xs font-medium",
-                      section === name ? "border-primary bg-primary text-primary-foreground" : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                    )}
-                  >
-                    {name || "Tudo"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {visibleMenu.length === 0 ? (
-              <p className="py-2 text-center text-sm text-muted-foreground">Nenhum item encontrado.</p>
-            ) : (
-              <div className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
-                {visibleMenu.map((p) => {
-                  const on = p.id === productId
-                  const price = formatBRL(Number(p.price))
-                  return (
+          {mode === "order" ? (
+            <>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative sm:w-56">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    aria-label="Buscar no cardápio"
+                    className="pl-8"
+                    placeholder="Buscar no cardápio"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <div role="tablist" aria-label="Seções do cardápio" className="flex flex-wrap gap-1">
+                  {["", ...sections].map((name) => (
                     <button
-                      key={p.id}
+                      key={name || "all"}
                       type="button"
-                      aria-label={`${p.name} · ${price}`}
-                      aria-pressed={on}
-                      onClick={() => pick(p.id)}
+                      role="tab"
+                      aria-selected={section === name}
+                      onClick={() => setSection(name)}
                       className={cn(
-                        "flex min-h-12 flex-col justify-between rounded-lg border px-2 py-1.5 text-left text-sm",
-                        on ? "border-primary bg-primary/10 ring-1 ring-primary" : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800"
+                        "rounded-full border px-2.5 py-1 text-xs font-medium",
+                        section === name ? "border-primary bg-primary text-primary-foreground" : "hover:bg-slate-100 dark:hover:bg-slate-800"
                       )}
                     >
-                      <span className="line-clamp-2 font-medium leading-tight">{p.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {price}
-                        {productGroups(p).length > 0 ? " · opções" : ""}
-                      </span>
+                      {name || "Tudo"}
                     </button>
-                  )
-                })}
-              </div>
-            )}
-            {selected ? (
-              <div className="flex flex-col gap-2 rounded-md border bg-slate-50 p-2 sm:flex-row sm:items-center dark:bg-slate-900">
-                <div className="min-w-0 flex-1 truncate text-sm font-semibold">{selected.name}</div>
-                <div className="flex items-center gap-1">
-                  <Button type="button" variant="outline" size="icon" aria-label="Diminuir quantidade" onClick={() => stepQuantity(-1)}>
-                    <Minus className="size-4" />
-                  </Button>
-                  <Input
-                    aria-label="Quantidade"
-                    className="w-14 text-center"
-                    inputMode="decimal"
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                  />
-                  <Button type="button" variant="outline" size="icon" aria-label="Aumentar quantidade" onClick={() => stepQuantity(1)}>
-                    <Plus className="size-4" />
-                  </Button>
-                </div>
-                <Input
-                  aria-label="Observação"
-                  className="sm:w-52"
-                  placeholder="Obs.: sem cebola, bem passado..."
-                  maxLength={200}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && addToDraft()}
-                />
-              </div>
-            ) : null}
-            {groups.length > 0 ? (
-              <div className="space-y-2 rounded-md bg-slate-50 p-2 dark:bg-slate-900">
-                {groups.map((group) => (
-                  <div key={group.id} role="group" aria-label={group.name} className="space-y-1">
-                    <div className="text-xs font-medium">
-                      {group.name}
-                      <span className="font-normal text-muted-foreground">
-                        {group.min > 0 ? " · obrigatório" : ""}
-                        {group.max > 1 ? ` · até ${group.max}` : ""}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {group.options.map((option) => {
-                        const on = chosen.includes(option.id)
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            aria-pressed={on}
-                            onClick={() => setChosen((prev) => toggleChoice(groups, prev, option.id))}
-                            className={cn(
-                              "rounded-full border px-2.5 py-1 text-xs",
-                              on
-                                ? "border-primary bg-primary text-primary-foreground"
-                                : "bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700"
-                            )}
-                          >
-                            {on ? <Check className="mr-1 inline size-3" /> : null}
-                            {option.name}
-                            {option.price > 0 ? ` +${formatBRL(option.price)}` : ""}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            {selected ? (
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button type="button" variant="outline" onClick={addToDraft}>
-                  <Plus className="size-4" />
-                  Adicionar à lista
-                </Button>
-                <Button type="button" onClick={() => void sendNow()} disabled={addItems.isPending}>
-                  <Send className="size-4" />
-                  {draft.length > 0 ? `Enviar com a lista (${draft.length + 1})` : "Enviar agora"}
-                </Button>
-              </div>
-            ) : null}
-            {draft.length > 0 ? (
-              <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2 dark:border-amber-500/40 dark:bg-amber-500/10">
-                <div className="text-xs font-medium text-amber-800 dark:text-amber-200">
-                  Ainda não enviado para a cozinha. Fica guardado aqui até você tocar em Enviar pedido.
-                </div>
-                {draft.map((d) => (
-                  <div key={d.key} className="flex items-center gap-2 rounded-md bg-white px-2 py-1 text-sm dark:bg-slate-900">
-                    <span className="flex-1">
-                      {d.quantity}× {d.name}
-                      {d.notes ? <span className="text-muted-foreground"> · {d.notes}</span> : null}
-                    </span>
-                    <span>{formatBRL(d.price * d.quantity)}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Tirar ${d.name}`}
-                      onClick={() => setDraft((prev) => prev.filter((x) => x.key !== d.key))}
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  </div>
-                ))}
-                <div className="flex justify-end">
-                  <Button type="button" onClick={sendDraft} disabled={addItems.isPending}>
-                    <Send className="size-4" />
-                    {addItems.isPending ? "Enviando..." : `Enviar pedido (${formatBRL(draftTotal)})`}
-                  </Button>
+                  ))}
                 </div>
               </div>
-            ) : null}
-            <FormError message={error} />
-          </div>
 
-          {/* Itens */}
-          {items.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">Nenhum item lançado ainda.</p>
-          ) : (
-            <div className="divide-y rounded-lg border">
-              {items.map((item) => (
-                <div key={item.id} className={cn("flex items-center gap-2 px-3 py-2 text-sm", item.status === "cancelled" && "opacity-60")}>
-                  {item.station === "kitchen" ? (
-                    <ChefHat className="size-4 shrink-0 text-muted-foreground" aria-label="Cozinha" />
-                  ) : item.station === "bar" ? (
-                    <GlassWater className="size-4 shrink-0 text-muted-foreground" aria-label="Bar" />
-                  ) : (
-                    <span className="size-4 shrink-0" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className={cn("truncate", item.status === "cancelled" && "line-through")}>
-                      {item.quantity}× {item.product_name}
-                    </div>
-                    {item.options.length > 0 ? (
-                      <div className="truncate text-xs">{optionsLabel(item.options)}</div>
-                    ) : null}
-                    {item.notes || item.cancel_reason ? (
-                      <div className="truncate text-xs text-muted-foreground">
-                        {item.cancel_reason ? `Cancelado: ${item.cancel_reason}` : item.notes}
+              {visibleMenu.length === 0 ? (
+                <p className="py-2 text-center text-sm text-muted-foreground">Nenhum item encontrado.</p>
+              ) : (
+                <div className="grid max-h-60 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                  {visibleMenu.map((p) => {
+                    const price = formatBRL(Number(p.price))
+                    const inDraft = draft.filter((d) => d.productId === p.id).reduce((sum, d) => sum + d.quantity, 0)
+                    const on = p.id === productId
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-label={`${p.name} · ${price}`}
+                        aria-pressed={on}
+                        onClick={() => tapItem(p)}
+                        className={cn(
+                          "relative flex min-h-12 flex-col justify-between rounded-lg border px-2 py-1.5 text-left text-sm",
+                          on || inDraft
+                            ? "border-primary bg-primary/10 ring-1 ring-primary"
+                            : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800"
+                        )}
+                      >
+                        <span className="line-clamp-2 pr-5 font-medium leading-tight">{p.name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {price}
+                          {productGroups(p).length > 0 ? " · opções" : ""}
+                        </span>
+                        {inDraft ? (
+                          <span className="absolute right-1.5 top-1.5 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+                            {inDraft}
+                          </span>
+                        ) : null}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {selected ? (
+                <div className="space-y-2 rounded-lg border bg-slate-50 p-2.5 dark:bg-slate-900">
+                  <div className="text-sm font-semibold">{selected.name}</div>
+                  {groups.map((group) => (
+                    <div key={group.id} role="group" aria-label={group.name} className="space-y-1">
+                      <div className="text-xs font-medium">
+                        {group.name}
+                        <span className="font-normal text-muted-foreground">
+                          {group.min > 0 ? " · obrigatório" : ""}
+                          {group.max > 1 ? ` · até ${group.max}` : ""}
+                        </span>
                       </div>
-                    ) : null}
+                      <div className="flex flex-wrap gap-1.5">
+                        {group.options.map((option) => {
+                          const on = chosen.includes(option.id)
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => setChosen((prev) => toggleChoice(groups, prev, option.id))}
+                              className={cn(
+                                "rounded-full border px-2.5 py-1 text-xs",
+                                on
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700"
+                              )}
+                            >
+                              {on ? <Check className="mr-1 inline size-3" /> : null}
+                              {option.name}
+                              {option.price > 0 ? ` +${formatBRL(option.price)}` : ""}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="flex items-center gap-1">
+                      <Button type="button" variant="outline" size="icon" aria-label="Diminuir quantidade" onClick={() => stepQuantity(-1)}>
+                        <Minus className="size-4" />
+                      </Button>
+                      <Input
+                        aria-label="Quantidade"
+                        className="w-14 text-center"
+                        inputMode="decimal"
+                        value={quantity}
+                        onChange={(e) => setQuantity(e.target.value)}
+                      />
+                      <Button type="button" variant="outline" size="icon" aria-label="Aumentar quantidade" onClick={() => stepQuantity(1)}>
+                        <Plus className="size-4" />
+                      </Button>
+                    </div>
+                    <Input
+                      aria-label="Observação"
+                      className="flex-1"
+                      placeholder="Obs.: sem cebola, bem passado..."
+                      maxLength={200}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && addPicked()}
+                    />
+                    <Button type="button" onClick={addPicked}>
+                      <Plus className="size-4" />
+                      Adicionar ao pedido
+                    </Button>
                   </div>
-                  {item.station !== "none" || item.status === "cancelled" ? (
-                    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_CLASS[item.status])}>
-                      {STATUS_LABEL[item.status]}
-                    </span>
-                  ) : null}
-                  <span className="w-20 text-right tabular-nums">{formatBRL(item.quantity * item.unit_price)}</span>
-                  {item.status === "ready" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setStatus.mutate({ itemId: item.id, status: "delivered" })}
-                    >
-                      <Check className="size-4" />
-                      Entregue
-                    </Button>
-                  ) : null}
-                  {item.status !== "cancelled" && ((item.status !== "ready" && item.status !== "delivered") || canCash) ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Cancelar ${item.product_name}`}
-                      onClick={() => setCancelling({ item })}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+                </div>
+              ) : null}
+
+              {draft.length > 0 ? (
+                <div className="space-y-1 rounded-lg border border-amber-300 bg-amber-50 p-2 dark:border-amber-500/40 dark:bg-amber-500/10">
+                  <div className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                    Pedido ainda não enviado. Fica guardado aqui até você tocar em Realizar pedido.
+                  </div>
+                  {draft.map((d) => (
+                    <div key={d.key} className="flex flex-wrap items-center gap-2 rounded-md bg-white px-2 py-1 text-sm dark:bg-slate-900">
+                      <div className="flex items-center gap-1">
+                        <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`Menos ${d.name}`} onClick={() => stepDraft(d, -1)}>
+                          <Minus className="size-3.5" />
+                        </Button>
+                        <span className="w-6 text-center font-semibold tabular-nums">{d.quantity}</span>
+                        <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`Mais ${d.name}`} onClick={() => stepDraft(d, 1)}>
+                          <Plus className="size-3.5" />
+                        </Button>
+                      </div>
+                      <span className="min-w-32 flex-1">{d.name}</span>
+                      <Input
+                        aria-label={`Observação de ${d.name}`}
+                        className="h-7 w-full text-xs sm:w-44"
+                        placeholder="Obs."
+                        maxLength={200}
+                        value={d.notes}
+                        onChange={(e) => changeDraft(d.key, { notes: e.target.value })}
+                      />
+                      <span className="w-20 text-right tabular-nums">{formatBRL(d.price * d.quantity)}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7"
+                        aria-label={`Tirar ${d.name}`}
+                        onClick={() => setDraft((prev) => prev.filter((x) => x.key !== d.key))}
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : !selected ? (
+                <p className="text-center text-xs text-muted-foreground">Toque nos itens do cardápio para montar o pedido.</p>
+              ) : null}
+
+              <FormError message={error} />
+
+              <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-sm">
+                  {draft.length > 0 ? (
+                    <>
+                      <span className="text-muted-foreground">Pedido </span>
+                      <span className="font-semibold">{formatBRL(draftTotal)}</span>
+                      <span className="text-muted-foreground"> · {draftCount} {draftCount === 1 ? "item" : "itens"}</span>
+                    </>
                   ) : (
-                    <span className="size-8" />
+                    <span className="text-muted-foreground">Consumo da mesa: {formatBRL(subtotal)}</span>
                   )}
                 </div>
-              ))}
-            </div>
-          )}
+                {draft.length > 0 ? (
+                  <Button type="button" onClick={() => void placeOrder()} disabled={addItems.isPending}>
+                    <Send className="size-4" />
+                    {addItems.isPending ? "Enviando..." : `Realizar pedido (${formatBRL(draftTotal)})`}
+                  </Button>
+                ) : null}
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-end gap-2 text-sm">
+                {tables.length > 0 ? (
+                  <Field label="Mesa" className="w-40">
+                    <Select
+                      aria-label="Mesa"
+                      value={order.table_id ?? ""}
+                      onValueChange={(tableId) => tableId && updateOrder.mutate({ orderId: order.id, tableId })}
+                      placeholder="Sem mesa"
+                      options={freeTables.map((t) => ({ value: t.id, label: `Mesa ${t.label}` }))}
+                    />
+                  </Field>
+                ) : null}
+                <Field label="Pessoas" className="w-24">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={99}
+                    defaultValue={order.guests}
+                    onBlur={(e) => {
+                      const guests = Number(e.target.value)
+                      if (guests >= 1 && guests !== order.guests) updateOrder.mutate({ orderId: order.id, guests })
+                    }}
+                  />
+                </Field>
+                <Field label="Cliente" className="min-w-40 flex-1">
+                  <Input
+                    defaultValue={order.customer_name ?? ""}
+                    placeholder="Opcional"
+                    onBlur={(e) => {
+                      if (e.target.value.trim() !== (order.customer_name ?? "")) {
+                        updateOrder.mutate({ orderId: order.id, customerName: e.target.value })
+                      }
+                    }}
+                  />
+                </Field>
+              </div>
 
-          <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="text-sm">
-              <span className="text-muted-foreground">Consumo </span>
-              <span className="font-semibold">{formatBRL(subtotal)}</span>
-              <span className="text-muted-foreground"> · com 10%: {formatBRL(subtotal + serviceFee(subtotal, 10))}</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {live.length === 0 ? (
-                <Button type="button" variant="outline" onClick={() => setCancelling({ item: null })}>
-                  <X className="size-4" />
-                  Cancelar comanda
-                </Button>
-              ) : null}
-              {order.status === "bill_requested" ? (
-                <Button type="button" variant="outline" onClick={() => updateOrder.mutate({ orderId: order.id, billRequested: false })}>
-                  <Undo2 className="size-4" />
-                  Reabrir
-                </Button>
-              ) : live.length > 0 ? (
-                <Button type="button" variant="outline" onClick={() => updateOrder.mutate({ orderId: order.id, billRequested: true })}>
-                  <BellRing className="size-4" />
-                  Pedir conta
-                </Button>
-              ) : null}
-              {live.length > 0 ? (
-                <Button
+              {draft.length > 0 ? (
+                <button
                   type="button"
-                  onClick={() =>
-                    draft.length > 0
-                      ? setError("Há itens montados que não foram enviados. Envie o pedido ou tire os itens antes de fechar a conta.")
-                      : setClosing(true)
-                  }
+                  onClick={() => setMode("order")}
+                  className="w-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
                 >
-                  <Receipt className="size-4" />
-                  Fechar conta
-                </Button>
+                  {draftCount} {draftCount === 1 ? "item montado" : "itens montados"} e ainda não {draftCount === 1 ? "enviado" : "enviados"}. Toque
+                  para ver o pedido.
+                </button>
               ) : null}
-            </div>
-          </DialogFooter>
+
+              {items.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">Nenhum item pedido ainda.</p>
+              ) : (
+                <div className="divide-y rounded-lg border">
+                  {items.map((item) => (
+                    <div key={item.id} className={cn("flex items-center gap-2 px-3 py-2 text-sm", item.status === "cancelled" && "opacity-60")}>
+                      {item.station === "kitchen" ? (
+                        <ChefHat className="size-4 shrink-0 text-muted-foreground" aria-label="Cozinha" />
+                      ) : item.station === "bar" ? (
+                        <GlassWater className="size-4 shrink-0 text-muted-foreground" aria-label="Bar" />
+                      ) : (
+                        <span className="size-4 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className={cn("truncate", item.status === "cancelled" && "line-through")}>
+                          {item.quantity}× {item.product_name}
+                        </div>
+                        {item.options.length > 0 ? <div className="truncate text-xs">{optionsLabel(item.options)}</div> : null}
+                        {item.notes || item.cancel_reason ? (
+                          <div className="truncate text-xs text-muted-foreground">
+                            {item.cancel_reason ? `Cancelado: ${item.cancel_reason}` : item.notes}
+                          </div>
+                        ) : null}
+                      </div>
+                      {item.station !== "none" || item.status === "cancelled" ? (
+                        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", STATUS_CLASS[item.status])}>
+                          {STATUS_LABEL[item.status]}
+                        </span>
+                      ) : null}
+                      <span className="w-20 text-right tabular-nums">{formatBRL(item.quantity * item.unit_price)}</span>
+                      {item.status === "ready" ? (
+                        <Button type="button" size="sm" variant="outline" onClick={() => setStatus.mutate({ itemId: item.id, status: "delivered" })}>
+                          <Check className="size-4" />
+                          Entregue
+                        </Button>
+                      ) : null}
+                      {item.status !== "cancelled" && ((item.status !== "ready" && item.status !== "delivered") || canCash) ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Cancelar ${item.product_name}`}
+                          onClick={() => setCancelling({ item })}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      ) : (
+                        <span className="size-8" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <FormError message={error} />
+
+              <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-sm">
+                  <span className="text-muted-foreground">Consumo </span>
+                  <span className="font-semibold">{formatBRL(subtotal)}</span>
+                  <span className="text-muted-foreground"> · com 10%: {formatBRL(subtotal + serviceFee(subtotal, 10))}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {live.length === 0 ? (
+                    <Button type="button" variant="outline" onClick={() => setCancelling({ item: null })}>
+                      <X className="size-4" />
+                      Cancelar comanda
+                    </Button>
+                  ) : null}
+                  {order.status === "bill_requested" ? (
+                    <Button type="button" variant="outline" onClick={() => updateOrder.mutate({ orderId: order.id, billRequested: false })}>
+                      <Undo2 className="size-4" />
+                      Reabrir
+                    </Button>
+                  ) : live.length > 0 ? (
+                    <Button type="button" variant="outline" onClick={() => updateOrder.mutate({ orderId: order.id, billRequested: true })}>
+                      <BellRing className="size-4" />
+                      Pedir conta
+                    </Button>
+                  ) : null}
+                  {live.length > 0 ? (
+                    <Button
+                      type="button"
+                      onClick={() =>
+                        draft.length > 0
+                          ? setError("Há itens montados que não foram enviados. Realize o pedido ou tire os itens antes de fechar a conta.")
+                          : setClosing(true)
+                      }
+                    >
+                      <Receipt className="size-4" />
+                      Fechar conta
+                    </Button>
+                  ) : null}
+                </div>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

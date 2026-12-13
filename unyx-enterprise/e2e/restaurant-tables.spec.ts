@@ -135,25 +135,28 @@ test("waiter adds an order to a table and closes the bill with service fee", asy
   await expect(page.getByRole("heading", { name: "Mesas" }).first()).toBeVisible({ timeout: 20_000 })
 
   await expect(page.getByText("1 de 2")).toBeVisible()
-  const table1 = page.getByRole("button", { name: /^1\s*Pedido pronto/ })
-  await expect(table1).toContainText("R$ 84,00")
-  await table1.click()
+  await expect(page.getByText("R$ 84,00").first()).toBeVisible()
+  // Mesa livre só tem "Abrir mesa"; ocupada tem Pedido e Detalhes.
+  await expect(page.getByRole("button", { name: "Abrir mesa 2" })).toBeVisible()
+  await page.getByRole("button", { name: "Novo pedido Mesa 1" }).click()
 
-  const dialog = page.getByRole("dialog")
-  await expect(dialog).toContainText("Comanda 3")
-  await dialog.getByPlaceholder("Buscar no cardápio").fill("Batata")
+  const dialog = page.getByRole("dialog", { name: /Mesa 1/ })
+  await expect(dialog.getByRole("tab", { name: /Novo pedido/ })).toHaveAttribute("aria-selected", "true")
+  // Sem opções: cada toque soma 1 no pedido.
   await dialog.getByRole("button", { name: "Batata frita · R$ 18,00" }).click()
-  await dialog.getByLabel("Quantidade", { exact: true }).fill("2")
-  await dialog.getByLabel("Observação").fill("para dividir")
-  await dialog.getByRole("button", { name: "Adicionar" }).click()
-  await dialog.getByRole("button", { name: /Enviar pedido/ }).click()
+  await dialog.getByRole("button", { name: "Batata frita · R$ 18,00" }).click()
+  await dialog.getByLabel("Observação de Batata frita").fill("para dividir")
+  await dialog.getByRole("button", { name: "Realizar pedido (R$ 36,00)" }).click()
   await expect.poll(() => calls.add_table_order_items.length).toBe(1)
   expect(calls.add_table_order_items[0]).toEqual({
     p_order: "o-1",
     p_items: [{ product_id: "p-fries", variant_id: null, quantity: 2, notes: "para dividir", options: [] }],
   })
+  await expect(dialog).toHaveCount(0)
 
-  // Item pronto: garçom marca entregue.
+  // Detalhes: o que já foi pedido e as ações da mesa.
+  await page.getByRole("button", { name: "Detalhes Mesa 1" }).click()
+  await expect(dialog).toContainText("Comanda 3")
   await dialog.getByRole("button", { name: "Entregue" }).click()
   await expect.poll(() => calls.set_table_item_status.length).toBe(1)
   expect(calls.set_table_item_status[0]).toEqual({ p_item: "i-1", p_status: "delivered" })
@@ -200,12 +203,12 @@ test("waiter picks required and extra options; price includes the extras", async
   await mockRestaurant(page, calls)
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto("/app/pos/tables")
-  await page.getByRole("button", { name: /^1\s*Pedido pronto/ }).click({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Novo pedido Mesa 1" }).click({ timeout: 20_000 })
 
   const dialog = page.getByRole("dialog", { name: /Mesa 1/ })
   await dialog.getByPlaceholder("Buscar no cardápio").fill("Burg")
-  await page.getByRole("button", { name: "X-Burguer · R$ 30,00" }).click()
-  await dialog.getByRole("button", { name: "Adicionar" }).click()
+  await dialog.getByRole("button", { name: "X-Burguer · R$ 30,00" }).click()
+  await dialog.getByRole("button", { name: "Adicionar ao pedido" }).click()
   await expect(dialog).toContainText(`Escolha uma opção em "Ponto da carne".`)
 
   const ponto = dialog.getByRole("group", { name: "Ponto da carne" })
@@ -213,16 +216,20 @@ test("waiter picks required and extra options; price includes the extras", async
   await ponto.getByRole("button", { name: "Ao ponto" }).click()
   await expect(ponto.getByRole("button", { name: "Mal passado" })).toHaveAttribute("aria-pressed", "false")
   await dialog.getByRole("group", { name: "Adicionais" }).getByRole("button", { name: /Bacon/ }).click()
-  await dialog.getByRole("button", { name: "Adicionar" }).click()
+  await dialog.getByRole("button", { name: "Aumentar quantidade" }).click()
+  await dialog.getByRole("button", { name: "Diminuir quantidade" }).click()
+  await expect(dialog.getByLabel("Quantidade", { exact: true })).toHaveValue("1")
+  await dialog.getByRole("button", { name: "Adicionar ao pedido" }).click()
 
-  await expect(dialog).toContainText("1× X-Burguer (Ao ponto, Bacon)")
-  await dialog.getByRole("button", { name: "Enviar pedido (R$ 34,00)" }).click()
+  await expect(dialog).toContainText("X-Burguer (Ao ponto, Bacon)")
+  await dialog.getByRole("button", { name: "Realizar pedido (R$ 34,00)" }).click()
   await expect.poll(() => calls.add_table_order_items.length).toBe(1)
   expect(calls.add_table_order_items[0]).toEqual({
     p_order: "o-1",
     p_items: [{ product_id: "p-burger", variant_id: null, quantity: 1, notes: null, options: ["o-ponto", "o-bacon"] }],
   })
   // Item já lançado mostra as opções para o garçom.
+  await page.getByRole("button", { name: "Detalhes Mesa 1" }).click()
   await expect(dialog).toContainText("Porção grande")
 })
 
@@ -296,53 +303,50 @@ test("unsent order survives closing the dialog and reloading the page", async ({
   await mockRestaurant(page, calls)
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto("/app/pos/tables")
-  await page.getByRole("button", { name: /^1\s*Pedido pronto/ }).click({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Novo pedido Mesa 1" }).click({ timeout: 20_000 })
 
   const dialog = page.getByRole("dialog", { name: /Mesa 1/ })
-  await dialog.getByPlaceholder("Buscar no cardápio").fill("Batata")
-  await page.getByRole("button", { name: "Batata frita · R$ 18,00" }).click()
-  await dialog.getByRole("button", { name: "Adicionar" }).click()
-  await expect(dialog).toContainText("Ainda não enviado para a cozinha")
+  await dialog.getByRole("button", { name: "Batata frita · R$ 18,00" }).click()
+  await expect(dialog).toContainText("Pedido ainda não enviado")
   await page.keyboard.press("Escape")
   await expect(page.getByText("1 item ficou guardado sem enviar para a cozinha.", { exact: false })).toBeVisible()
-  await expect(page.getByRole("button", { name: /^1\s*Pedido pronto/ })).toContainText("1 não enviado")
+  await expect(page.getByText("1 não enviado")).toBeVisible()
 
   await page.reload()
-  await page.getByRole("button", { name: /^1\s*Pedido pronto/ }).click({ timeout: 20_000 })
-  await expect(dialog).toContainText("1× Batata frita")
-  // Não fecha a conta com item montado e não enviado.
+  // Detalhes avisa do pedido montado e não deixa fechar a conta.
+  await page.getByRole("button", { name: "Detalhes Mesa 1" }).click({ timeout: 20_000 })
+  await expect(dialog).toContainText("1 item montado e ainda não enviado")
   await dialog.getByRole("button", { name: "Fechar conta" }).click()
   await expect(dialog).toContainText("Há itens montados que não foram enviados")
-  await dialog.getByRole("button", { name: /Enviar pedido/ }).click()
+  await dialog.getByRole("button", { name: /1 item montado/ }).click()
+  await dialog.getByRole("button", { name: "Realizar pedido (R$ 18,00)" }).click()
   await expect.poll(() => calls.add_table_order_items.length).toBe(1)
-  await expect(dialog).not.toContainText("Ainda não enviado para a cozinha")
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("unyx.table-draft.")))).toEqual([])
 })
 
-test("waiter browses the menu by section, steps quantity and sends in one tap", async ({ page }) => {
+test("waiter browses the menu by section and adjusts quantities in the order", async ({ page }) => {
   const calls: Record<string, unknown[]> = { add_table_order_items: [] }
   await mockRestaurant(page, calls)
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto("/app/pos/tables")
-  await page.getByRole("button", { name: /^1\s*Pedido pronto/ }).click({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Novo pedido Mesa 1" }).click({ timeout: 20_000 })
   const dialog = page.getByRole("dialog", { name: /Mesa 1/ })
 
   const tabs = dialog.getByRole("tablist", { name: "Seções do cardápio" })
   await expect(tabs.getByRole("tab")).toHaveText(["Tudo", "Bebidas", "Lanches", "Porções"])
   await tabs.getByRole("tab", { name: "Bebidas" }).click()
-  await expect(dialog.getByRole("button", { name: "Refrigerante lata · R$ 6,00" })).toBeVisible()
   await expect(dialog.getByRole("button", { name: "X-Burguer · R$ 30,00" })).toHaveCount(0)
 
-  await dialog.getByRole("button", { name: "Refrigerante lata · R$ 6,00" }).click()
-  await dialog.getByRole("button", { name: "Aumentar quantidade" }).click()
-  await dialog.getByRole("button", { name: "Aumentar quantidade" }).click()
-  await dialog.getByRole("button", { name: "Diminuir quantidade" }).click()
-  await expect(dialog.getByLabel("Quantidade", { exact: true })).toHaveValue("2")
-  await dialog.getByRole("button", { name: "Enviar agora" }).click()
+  const soda = dialog.getByRole("button", { name: "Refrigerante lata · R$ 6,00" })
+  await soda.click()
+  await soda.click()
+  await soda.click()
+  await dialog.getByRole("button", { name: "Menos Refrigerante lata" }).click()
+  await expect(soda).toContainText("2")
+  await dialog.getByRole("button", { name: "Realizar pedido (R$ 12,00)" }).click()
   await expect.poll(() => calls.add_table_order_items.length).toBe(1)
   expect(calls.add_table_order_items[0]).toEqual({
     p_order: "o-1",
     p_items: [{ product_id: "p-soda", variant_id: null, quantity: 2, notes: null, options: [] }],
   })
-  await expect(dialog.getByRole("button", { name: "Enviar agora" })).toHaveCount(0)
 })

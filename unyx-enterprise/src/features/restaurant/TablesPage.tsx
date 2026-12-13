@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
-import { BellRing, ChefHat, CircleDollarSign, Pencil, Plus, RefreshCw, Settings2, Trash2, Users, UtensilsCrossed } from "lucide-react"
+import { BellRing, ChefHat, CircleDollarSign, ListChecks, Pencil, Plus, RefreshCw, Settings2, Trash2, Users, UtensilsCrossed } from "lucide-react"
 
 import { useAuth } from "@/app/providers/auth-context"
 import { PageHeader } from "@/components/shared/PageHeader"
@@ -22,7 +22,7 @@ import type { RestaurantTable, TableOrder } from "@/services/tablesApi"
 
 import { formatBRL, useRefresh } from "../erp/helpers"
 import { Field, FormError, MetricGrid, SectionCard } from "../erp/ui"
-import { TableOrderDialog } from "./TableOrderDialog"
+import { TableOrderDialog, type TableDialogMode } from "./TableOrderDialog"
 import { draftCount } from "./tableDraft"
 import { elapsedLabel, kitchenPending, minutesSince, orderSubtotal, tableState, type TableState } from "./tableMath"
 
@@ -42,7 +42,7 @@ export function TablesPage() {
   const refresh = useRefresh(["table-orders", "restaurant-tables"])
   const canManage = Boolean(profile && canAccessUser(profile, "pos_cash"))
 
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selection, setSelection] = useState<{ id: string; mode: TableDialogMode } | null>(null)
   const [opening, setOpening] = useState<{ table: RestaurantTable | null } | null>(null)
   const [managing, setManaging] = useState(false)
 
@@ -53,7 +53,7 @@ export function TablesPage() {
     return map
   }, [orderList])
   const loose = orderList.filter((order) => !order.table_id || !(tables.data ?? []).some((t) => t.id === order.table_id))
-  const selected = orderList.find((order) => order.id === selectedId) ?? null
+  const selected = orderList.find((order) => order.id === selection?.id) ?? null
 
   const allItems = orderList.flatMap((order) => order.table_order_items)
   const inKitchen = allItems.filter((item) => kitchenPending(item) && item.status !== "ready").length
@@ -67,7 +67,8 @@ export function TablesPage() {
     if (!branchId) return
     const id = await openOrder.mutateAsync({ branchId, tableId: table?.id ?? null, label, guests, customerName: null })
     setOpening(null)
-    setSelectedId(id)
+    // Mesa recém-aberta vai direto para o cardápio.
+    setSelection({ id, mode: "order" })
   }
 
   return (
@@ -161,14 +162,9 @@ export function TablesPage() {
                   const readyCount = order?.table_order_items.filter((i) => i.status === "ready").length ?? 0
                   const unsent = order ? draftCount(order.id) : 0
                   return (
-                    <button
+                    <div
                       key={table.id}
-                      type="button"
-                      onClick={() => (order ? setSelectedId(order.id) : setOpening({ table }))}
-                      className={cn(
-                        "flex min-h-24 flex-col rounded-xl border-2 p-2.5 text-left transition hover:shadow-md focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                        STATE_STYLE[state].card
-                      )}
+                      className={cn("flex min-h-24 flex-col rounded-xl border-2 p-2.5 text-left transition hover:shadow-md", STATE_STYLE[state].card)}
                     >
                       <div className="flex items-baseline justify-between gap-1">
                         <span className="text-lg font-semibold">{table.label}</span>
@@ -199,7 +195,26 @@ export function TablesPage() {
                           {table.seats} lugares
                         </div>
                       )}
-                    </button>
+                      {order ? (
+                        <OrderCardActions
+                          label={`Mesa ${table.label}`}
+                          onOrder={() => setSelection({ id: order.id, mode: "order" })}
+                          onDetails={() => setSelection({ id: order.id, mode: "details" })}
+                        />
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="mt-2 h-8 w-full bg-white/70 dark:bg-slate-900/60"
+                          aria-label={`Abrir mesa ${table.label}`}
+                          onClick={() => setOpening({ table })}
+                        >
+                          <Plus className="size-4" />
+                          Abrir mesa
+                        </Button>
+                      )}
+                    </div>
                   )
                 })}
               </div>
@@ -209,12 +224,7 @@ export function TablesPage() {
               <SectionCard title="Comandas avulsas">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
                   {loose.map((order) => (
-                    <button
-                      key={order.id}
-                      type="button"
-                      onClick={() => setSelectedId(order.id)}
-                      className={cn("rounded-xl border-2 p-2.5 text-left text-sm", STATE_STYLE[tableState(order)].card)}
-                    >
+                    <div key={order.id} className={cn("rounded-xl border-2 p-2.5 text-left text-sm", STATE_STYLE[tableState(order)].card)}>
                       <div className="font-semibold">
                         {order.label} <span className="font-normal text-muted-foreground">#{order.code}</span>
                       </div>
@@ -225,7 +235,12 @@ export function TablesPage() {
                           {draftCount(order.id)} não enviado{draftCount(order.id) > 1 ? "s" : ""}
                         </div>
                       ) : null}
-                    </button>
+                      <OrderCardActions
+                        label={`${order.label} ${order.code}`}
+                        onOrder={() => setSelection({ id: order.id, mode: "order" })}
+                        onDetails={() => setSelection({ id: order.id, mode: "details" })}
+                      />
+                    </div>
                   ))}
                 </div>
               </SectionCard>
@@ -249,7 +264,8 @@ export function TablesPage() {
           order={selected}
           tables={tables.data ?? []}
           busyTableIds={new Set(byTable.keys())}
-          onClose={() => setSelectedId(null)}
+          initialMode={selection?.mode}
+          onClose={() => setSelection(null)}
         />
       ) : null}
 
@@ -261,6 +277,29 @@ export function TablesPage() {
 }
 
 // ================================================================ abrir comanda
+
+/** Botões do card de mesa ocupada: lançar pedido ou ver o que já foi pedido. */
+function OrderCardActions({ label, onOrder, onDetails }: { label: string; onOrder: () => void; onDetails: () => void }) {
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-1">
+      <Button type="button" size="sm" className="h-8 px-1" aria-label={`Novo pedido ${label}`} onClick={onOrder}>
+        <Plus className="size-4" />
+        Pedido
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="h-8 bg-white/70 px-1 dark:bg-slate-900/60"
+        aria-label={`Detalhes ${label}`}
+        onClick={onDetails}
+      >
+        <ListChecks className="size-4" />
+        Detalhes
+      </Button>
+    </div>
+  )
+}
 
 function OpenOrderDialog({
   table,

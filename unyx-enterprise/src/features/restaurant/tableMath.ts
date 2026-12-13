@@ -43,6 +43,25 @@ export function kitchenPending(item: TableOrderItem) {
   return item.station !== "none" && (item.status === "pending" || item.status === "preparing" || item.status === "ready")
 }
 
+/** Nome da comanda nas telas: "Mesa 04", "Senha 12 · João", "Retirada · Maria 19:30". */
+export function orderTitle(order: Pick<TableOrder, "service_type" | "label" | "code" | "customer_name" | "pickup_at">) {
+  if (order.service_type === "counter") {
+    return order.customer_name ? `Senha ${order.code} · ${order.customer_name}` : `Senha ${order.code}`
+  }
+  if (order.service_type === "pickup") {
+    const time = order.pickup_at
+      ? new Date(order.pickup_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+      : ""
+    return ["Retirada", [order.customer_name, time].filter(Boolean).join(" ")].filter(Boolean).join(" · ")
+  }
+  return order.label
+}
+
+/** Minutos até o horário de retirada (negativo = atrasado). */
+export function minutesUntil(iso: string, now = Date.now()) {
+  return Math.round((new Date(iso).getTime() - now) / 60000)
+}
+
 /** Situação da mesa no mapa. */
 export type TableState = "free" | "occupied" | "ready" | "bill"
 

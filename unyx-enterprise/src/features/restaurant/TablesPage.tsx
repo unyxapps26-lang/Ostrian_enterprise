@@ -1,6 +1,22 @@
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
-import { BellRing, ChefHat, CircleDollarSign, ListChecks, Pencil, Plus, RefreshCw, Settings2, Trash2, Users, UtensilsCrossed } from "lucide-react"
+import {
+  BellRing,
+  ChefHat,
+  Clock,
+  ListChecks,
+  Megaphone,
+  Pencil,
+  Phone,
+  Plus,
+  RefreshCw,
+  Settings2,
+  ShoppingBag,
+  Store,
+  Trash2,
+  Users,
+  UtensilsCrossed,
+} from "lucide-react"
 
 import { useAuth } from "@/app/providers/auth-context"
 import { PageHeader } from "@/components/shared/PageHeader"
@@ -18,19 +34,46 @@ import {
 } from "@/hooks/useTables"
 import { canAccessUser } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
-import type { RestaurantTable, TableOrder } from "@/services/tablesApi"
+import type { RestaurantTable, TableOrder, TableServiceType } from "@/services/tablesApi"
 
 import { formatBRL, useRefresh } from "../erp/helpers"
-import { Field, FormError, MetricGrid, SectionCard } from "../erp/ui"
+import { Field, FormError } from "../erp/ui"
 import { TableOrderDialog, type TableDialogMode } from "./TableOrderDialog"
 import { draftCount } from "./tableDraft"
-import { elapsedLabel, kitchenPending, minutesSince, orderSubtotal, tableState, type TableState } from "./tableMath"
+import {
+  elapsedLabel,
+  kitchenPending,
+  minutesSince,
+  minutesUntil,
+  orderSubtotal,
+  tableState,
+  type TableState,
+} from "./tableMath"
+import { useNow } from "./useNow"
 
 const STATE_STYLE: Record<TableState, { card: string; label: string }> = {
   free: { card: "border-dashed bg-white dark:bg-[color:var(--bg-surface)]", label: "Livre" },
   occupied: { card: "border-sky-300 bg-sky-50 dark:border-sky-500/40 dark:bg-sky-500/10", label: "Ocupada" },
   ready: { card: "border-emerald-400 bg-emerald-50 dark:border-emerald-500/50 dark:bg-emerald-500/10", label: "Pedido pronto" },
   bill: { card: "border-amber-400 bg-amber-50 dark:border-amber-500/50 dark:bg-amber-500/10", label: "Conta pedida" },
+}
+
+type Filter = "all" | TableServiceType
+
+const LATE_STYLE = "border-red-400 bg-red-50 dark:border-red-500/50 dark:bg-red-500/10"
+
+/** Situação do pedido de balcão/retirada (o card não é de mesa, então o texto muda). */
+function takeawayStatus(order: TableOrder) {
+  const items = order.table_order_items.filter((item) => item.status !== "cancelled")
+  if (order.status === "bill_requested") return "Conta pedida"
+  if (items.length === 0) return "Sem itens"
+  if (items.some((item) => item.status === "ready")) return "Pronto"
+  if (items.some((item) => kitchenPending(item))) return "Na cozinha"
+  return "Entregue"
+}
+
+function timeLabel(iso: string) {
+  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 }
 
 export function TablesPage() {
@@ -41,18 +84,27 @@ export function TablesPage() {
   const openOrder = useOpenTableOrder()
   const refresh = useRefresh(["table-orders", "restaurant-tables"])
   const canManage = Boolean(profile && canAccessUser(profile, "pos_cash"))
+  const now = useNow()
 
   const [selection, setSelection] = useState<{ id: string; mode: TableDialogMode } | null>(null)
-  const [opening, setOpening] = useState<{ table: RestaurantTable | null } | null>(null)
+  const [opening, setOpening] = useState<{ type: TableServiceType; table: RestaurantTable | null } | null>(null)
   const [managing, setManaging] = useState(false)
+  const [filter, setFilter] = useState<Filter>("all")
 
   const orderList = useMemo(() => orders.data ?? [], [orders.data])
+  const tableList = useMemo(() => tables.data ?? [], [tables.data])
   const byTable = useMemo(() => {
     const map = new Map<string, TableOrder>()
     for (const order of orderList) if (order.table_id) map.set(order.table_id, order)
     return map
   }, [orderList])
-  const loose = orderList.filter((order) => !order.table_id || !(tables.data ?? []).some((t) => t.id === order.table_id))
+  // Comanda sem mesa (ou de mesa que saiu do cadastro) é de balcão ou retirada.
+  const counter = orderList.filter(
+    (order) => order.service_type !== "pickup" && (!order.table_id || !tableList.some((t) => t.id === order.table_id))
+  )
+  const pickup = orderList
+    .filter((order) => order.service_type === "pickup")
+    .sort((a, b) => (a.pickup_at ?? a.opened_at).localeCompare(b.pickup_at ?? b.opened_at))
   const selected = orderList.find((order) => order.id === selection?.id) ?? null
 
   const allItems = orderList.flatMap((order) => order.table_order_items)
@@ -60,33 +112,57 @@ export function TablesPage() {
   const ready = allItems.filter((item) => item.status === "ready").length
   const bills = orderList.filter((order) => order.status === "bill_requested").length
   const openValue = orderList.reduce((sum, order) => sum + orderSubtotal(order), 0)
-  const tableCount = tables.data?.length ?? 0
-  const occupied = (tables.data ?? []).filter((t) => byTable.has(t.id)).length
+  const occupied = tableList.filter((t) => byTable.has(t.id)).length
 
-  async function startOrder(table: RestaurantTable | null, guests: number, label: string | null) {
+  async function startOrder(
+    type: TableServiceType,
+    table: RestaurantTable | null,
+    input: { guests: number; customerName: string | null; customerPhone: string | null; pickupAt: string | null }
+  ) {
     if (!branchId) return
-    const id = await openOrder.mutateAsync({ branchId, tableId: table?.id ?? null, label, guests, customerName: null })
+    const id = await openOrder.mutateAsync({
+      branchId,
+      tableId: table?.id ?? null,
+      label: null,
+      guests: input.guests,
+      customerName: input.customerName,
+      serviceType: type,
+      customerPhone: input.customerPhone,
+      pickupAt: input.pickupAt,
+    })
     setOpening(null)
-    // Mesa recém-aberta vai direto para o cardápio.
+    // Comanda recém-aberta vai direto para o cardápio.
     setSelection({ id, mode: "order" })
   }
+
+  const filters: Array<{ value: Filter; label: string; count: string }> = [
+    { value: "all", label: "Tudo", count: String(orderList.length) },
+    { value: "table", label: "Salão", count: `${occupied}/${tableList.length}` },
+    { value: "counter", label: "Balcão", count: String(counter.length) },
+    { value: "pickup", label: "Retirada", count: String(pickup.length) },
+  ]
+  const show = (type: TableServiceType) => filter === "all" || filter === type
 
   return (
     <>
       <PageHeader
         large
         title="Mesas"
-        description="Salão em tempo real: abra a comanda, lance os pedidos (vão direto para a cozinha) e feche a conta no caixa."
+        description="Salão, balcão e retirada em tempo real: os pedidos vão direto para a cozinha e a conta fecha no caixa."
         action={
           <>
-            <Button type="button" variant="outline" disabled={!branchId} onClick={() => setOpening({ table: null })}>
-              <Plus className="size-4" />
-              Comanda avulsa
+            <Button type="button" disabled={!branchId} onClick={() => setOpening({ type: "counter", table: null })}>
+              <Store className="size-4" />
+              Balcão
+            </Button>
+            <Button type="button" disabled={!branchId} onClick={() => setOpening({ type: "pickup", table: null })}>
+              <ShoppingBag className="size-4" />
+              Retirada
             </Button>
             {canManage ? (
               <Button type="button" variant="outline" disabled={!branchId} onClick={() => setManaging(true)}>
                 <Settings2 className="size-4" />
-                Cadastrar mesas
+                Mesas
               </Button>
             ) : null}
             <Button variant="outline" size="icon" type="button" aria-label="Atualizar" onClick={refresh}>
@@ -111,139 +187,226 @@ export function TablesPage() {
           <StateBlock type="error" title="Erro ao carregar comandas" description={orders.error.message} />
         ) : (
           <>
-            <MetricGrid
-              metrics={[
-                {
-                  title: "Mesas ocupadas",
-                  value: `${occupied} de ${tableCount}`,
-                  detail: "Mesas com comanda aberta",
-                  icon: <Users />,
-                },
-                { title: "Na cozinha", value: inKitchen, detail: "Itens aguardando ou em preparo", icon: <ChefHat /> },
-                {
-                  title: "Prontos para levar",
-                  value: ready,
-                  detail: "Itens prontos esperando o garçom",
-                  icon: <UtensilsCrossed />,
-                  tone: ready > 0 ? "success" : "",
-                },
-                {
-                  title: "Contas pedidas",
-                  value: bills,
-                  detail: `Consumo em aberto: ${formatBRL(openValue)}`,
-                  icon: bills > 0 ? <BellRing /> : <CircleDollarSign />,
-                  tone: bills > 0 ? "warning" : "",
-                },
-              ]}
-            />
-
-            {tableCount === 0 ? (
-              <div className="space-y-3 rounded-xl border border-dashed p-6 text-center">
-                <StateBlock
-                  title="Nenhuma mesa cadastrada"
-                  description={
-                    canManage
-                      ? "Cadastre as mesas do salão. Enquanto isso, dá para usar comandas avulsas (balcão, viagem)."
-                      : "Peça ao gerente para cadastrar as mesas. Enquanto isso, use comandas avulsas."
-                  }
-                />
-                {canManage ? (
-                  <Button type="button" onClick={() => setManaging(true)}>
-                    <Plus className="size-4" />
-                    Cadastrar mesas
-                  </Button>
-                ) : null}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-                {(tables.data ?? []).map((table) => {
-                  const order = byTable.get(table.id)
-                  const state = tableState(order)
-                  const readyCount = order?.table_order_items.filter((i) => i.status === "ready").length ?? 0
-                  const unsent = order ? draftCount(order.id) : 0
-                  return (
-                    <div
-                      key={table.id}
-                      className={cn("flex min-h-24 flex-col rounded-xl border-2 p-2.5 text-left transition hover:shadow-md", STATE_STYLE[state].card)}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex rounded-xl border bg-white p-1 dark:bg-[color:var(--bg-surface)]">
+                {filters.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setFilter(item.value)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                      filter === item.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {item.label}
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 text-xs",
+                        filter === item.value ? "bg-white/20" : "bg-muted"
+                      )}
                     >
-                      <div className="flex items-baseline justify-between gap-1">
-                        <span className="text-lg font-semibold">{table.label}</span>
-                        <span className="text-[11px] text-muted-foreground">{STATE_STYLE[state].label}</span>
-                      </div>
-                      {order ? (
-                        <div className="mt-auto space-y-0.5 text-xs">
-                          <div className="flex justify-between">
-                            <span>
-                              <Users className="mr-1 inline size-3" />
-                              {order.guests}
-                            </span>
-                            <span>{elapsedLabel(minutesSince(order.opened_at))}</span>
+                      {item.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                <span className="inline-flex items-center gap-1">
+                  <ChefHat className="size-4" />
+                  <b className="text-foreground">{inKitchen}</b> na cozinha
+                </span>
+                <span className={cn("inline-flex items-center gap-1", ready > 0 && "font-medium text-emerald-600 dark:text-emerald-400")}>
+                  <UtensilsCrossed className="size-4" />
+                  <b>{ready}</b> {ready === 1 ? "pronto" : "prontos"}
+                </span>
+                <span className={cn("inline-flex items-center gap-1", bills > 0 && "font-medium text-amber-600 dark:text-amber-400")}>
+                  <BellRing className="size-4" />
+                  <b>{bills}</b> {bills === 1 ? "conta pedida" : "contas pedidas"}
+                </span>
+                <span>
+                  <b className="text-foreground">{formatBRL(openValue)}</b> em aberto
+                </span>
+              </div>
+            </div>
+
+            {show("table") ? (
+              <section className="space-y-2">
+                <SectionTitle icon={<Users className="size-4" />} title="Salão" detail={`${occupied} de ${tableList.length} ocupadas`} />
+                {tableList.length === 0 ? (
+                  <div className="space-y-3 rounded-xl border border-dashed p-6 text-center">
+                    <StateBlock
+                      title="Nenhuma mesa cadastrada"
+                      description={
+                        canManage
+                          ? "Cadastre as mesas do salão. Enquanto isso, use Balcão ou Retirada."
+                          : "Peça ao gerente para cadastrar as mesas. Enquanto isso, use Balcão ou Retirada."
+                      }
+                    />
+                    {canManage ? (
+                      <Button type="button" onClick={() => setManaging(true)}>
+                        <Plus className="size-4" />
+                        Cadastrar mesas
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+                    {tableList.map((table) => {
+                      const order = byTable.get(table.id)
+                      const state = tableState(order)
+                      const readyCount = order?.table_order_items.filter((i) => i.status === "ready").length ?? 0
+                      const unsent = order ? draftCount(order.id) : 0
+                      return (
+                        <div
+                          key={table.id}
+                          className={cn("flex min-h-24 flex-col rounded-xl border-2 p-2.5 text-left transition hover:shadow-md", STATE_STYLE[state].card)}
+                        >
+                          <div className="flex items-baseline justify-between gap-1">
+                            <span className="text-lg font-semibold">{table.label}</span>
+                            <span className="text-[11px] text-muted-foreground">{STATE_STYLE[state].label}</span>
                           </div>
-                          <div className="flex justify-between font-medium">
-                            <span>{readyCount > 0 ? `${readyCount} pronto${readyCount > 1 ? "s" : ""}` : ""}</span>
+                          {order ? (
+                            <div className="mt-auto space-y-0.5 text-xs">
+                              <div className="flex justify-between">
+                                <span>
+                                  <Users className="mr-1 inline size-3" />
+                                  {order.guests}
+                                </span>
+                                <span>{elapsedLabel(minutesSince(order.opened_at, now))}</span>
+                              </div>
+                              <div className="flex justify-between font-medium">
+                                <span>{readyCount > 0 ? `${readyCount} pronto${readyCount > 1 ? "s" : ""}` : ""}</span>
+                                <span>{formatBRL(orderSubtotal(order))}</span>
+                              </div>
+                              <UnsentBadge count={unsent} />
+                            </div>
+                          ) : (
+                            <div className="mt-auto text-xs text-muted-foreground">
+                              {table.area ? `${table.area} · ` : ""}
+                              {table.seats} lugares
+                            </div>
+                          )}
+                          {order ? (
+                            <OrderCardActions
+                              label={`Mesa ${table.label}`}
+                              onOrder={() => setSelection({ id: order.id, mode: "order" })}
+                              onDetails={() => setSelection({ id: order.id, mode: "details" })}
+                            />
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="mt-2 h-8 w-full bg-white/70 dark:bg-slate-900/60"
+                              aria-label={`Abrir mesa ${table.label}`}
+                              onClick={() => setOpening({ type: "table", table })}
+                            >
+                              <Plus className="size-4" />
+                              Abrir mesa
+                            </Button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
+            ) : null}
+
+            {show("counter") ? (
+              <section className="space-y-2">
+                <SectionTitle icon={<Store className="size-4" />} title="Balcão" detail="Cliente pede, aguarda a senha e retira no balcão" />
+                {counter.length === 0 ? (
+                  <EmptyLane text="Nenhum pedido de balcão." action="Novo balcão" onAction={() => setOpening({ type: "counter", table: null })} />
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+                    {counter.map((order) => {
+                      const status = takeawayStatus(order)
+                      const isReady = status === "Pronto"
+                      return (
+                        <div
+                          key={order.id}
+                          className={cn("flex min-h-24 flex-col rounded-xl border-2 p-2.5 text-sm", STATE_STYLE[tableState(order)].card)}
+                        >
+                          <div className="flex items-baseline justify-between gap-1">
+                            <span className="text-lg font-semibold">Senha {order.code}</span>
+                            <span className="text-[11px] text-muted-foreground">{status}</span>
+                          </div>
+                          <div className="truncate text-xs text-muted-foreground">{order.customer_name ?? "Sem nome"}</div>
+                          <div className="mt-auto flex justify-between text-xs font-medium">
+                            <span>{elapsedLabel(minutesSince(order.opened_at, now))}</span>
                             <span>{formatBRL(orderSubtotal(order))}</span>
                           </div>
-                          {unsent > 0 ? (
-                            <div className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-                              {unsent} não enviado{unsent > 1 ? "s" : ""}
+                          {isReady ? (
+                            <div className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-600 px-1.5 py-0.5 text-xs font-bold text-white">
+                              <Megaphone className="size-3" />
+                              Chamar senha {order.code}
                             </div>
                           ) : null}
+                          <UnsentBadge count={draftCount(order.id)} />
+                          <OrderCardActions
+                            label={`Senha ${order.code}`}
+                            onOrder={() => setSelection({ id: order.id, mode: "order" })}
+                            onDetails={() => setSelection({ id: order.id, mode: "details" })}
+                          />
                         </div>
-                      ) : (
-                        <div className="mt-auto text-xs text-muted-foreground">
-                          {table.area ? `${table.area} · ` : ""}
-                          {table.seats} lugares
-                        </div>
-                      )}
-                      {order ? (
-                        <OrderCardActions
-                          label={`Mesa ${table.label}`}
-                          onOrder={() => setSelection({ id: order.id, mode: "order" })}
-                          onDetails={() => setSelection({ id: order.id, mode: "details" })}
-                        />
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="mt-2 h-8 w-full bg-white/70 dark:bg-slate-900/60"
-                          aria-label={`Abrir mesa ${table.label}`}
-                          onClick={() => setOpening({ table })}
-                        >
-                          <Plus className="size-4" />
-                          Abrir mesa
-                        </Button>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
+            ) : null}
 
-            {loose.length > 0 ? (
-              <SectionCard title="Comandas avulsas">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-                  {loose.map((order) => (
-                    <div key={order.id} className={cn("rounded-xl border-2 p-2.5 text-left text-sm", STATE_STYLE[tableState(order)].card)}>
-                      <div className="font-semibold">
-                        {order.label} <span className="font-normal text-muted-foreground">#{order.code}</span>
-                      </div>
-                      <div className="text-xs text-muted-foreground">{order.customer_name ?? STATE_STYLE[tableState(order)].label}</div>
-                      <div className="text-right text-xs font-medium">{formatBRL(orderSubtotal(order))}</div>
-                      {draftCount(order.id) > 0 ? (
-                        <div className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-                          {draftCount(order.id)} não enviado{draftCount(order.id) > 1 ? "s" : ""}
+            {show("pickup") ? (
+              <section className="space-y-2">
+                <SectionTitle icon={<ShoppingBag className="size-4" />} title="Retirada" detail="Cliente encomendou e passa para buscar no horário" />
+                {pickup.length === 0 ? (
+                  <EmptyLane text="Nenhum pedido para retirada." action="Nova retirada" onAction={() => setOpening({ type: "pickup", table: null })} />
+                ) : (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                    {pickup.map((order) => {
+                      const status = takeawayStatus(order)
+                      const left = order.pickup_at ? minutesUntil(order.pickup_at, now) : null
+                      const late = left !== null && left < 0 && status !== "Entregue"
+                      return (
+                        <div
+                          key={order.id}
+                          className={cn(
+                            "flex flex-col rounded-xl border-2 p-2.5 text-sm",
+                            late ? LATE_STYLE : STATE_STYLE[tableState(order)].card
+                          )}
+                        >
+                          <div className="flex items-baseline justify-between gap-1">
+                            <span className="truncate text-base font-semibold">{order.customer_name ?? "Cliente"}</span>
+                            <span className="shrink-0 text-[11px] text-muted-foreground">{status}</span>
+                          </div>
+                          {order.customer_phone ? (
+                            <a href={`tel:${order.customer_phone}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline">
+                              <Phone className="size-3" />
+                              {order.customer_phone}
+                            </a>
+                          ) : null}
+                          <div className="mt-1 flex items-center justify-between text-xs font-medium">
+                            <span className={cn("inline-flex items-center gap-1", late && "font-bold text-red-600 dark:text-red-400")}>
+                              <Clock className="size-3" />
+                              {order.pickup_at ? `Retira ${timeLabel(order.pickup_at)}` : "Sem horário"}
+                              {left === null ? "" : late ? ` · atrasado ${elapsedLabel(-left)}` : ` · faltam ${elapsedLabel(left)}`}
+                            </span>
+                            <span>{formatBRL(orderSubtotal(order))}</span>
+                          </div>
+                          <UnsentBadge count={draftCount(order.id)} />
+                          <OrderCardActions
+                            label={`Retirada ${order.customer_name ?? order.code}`}
+                            onOrder={() => setSelection({ id: order.id, mode: "order" })}
+                            onDetails={() => setSelection({ id: order.id, mode: "details" })}
+                          />
                         </div>
-                      ) : null}
-                      <OrderCardActions
-                        label={`${order.label} ${order.code}`}
-                        onOrder={() => setSelection({ id: order.id, mode: "order" })}
-                        onDetails={() => setSelection({ id: order.id, mode: "details" })}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </SectionCard>
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
             ) : null}
           </>
         )}
@@ -251,10 +414,11 @@ export function TablesPage() {
 
       {opening ? (
         <OpenOrderDialog
+          type={opening.type}
           table={opening.table}
           pending={openOrder.isPending}
           onCancel={() => setOpening(null)}
-          onConfirm={(guests, label) => startOrder(opening.table, guests, label)}
+          onConfirm={(input) => startOrder(opening.type, opening.table, input)}
         />
       ) : null}
 
@@ -262,7 +426,7 @@ export function TablesPage() {
         <TableOrderDialog
           key={selected.id}
           order={selected}
-          tables={tables.data ?? []}
+          tables={tableList}
           busyTableIds={new Set(byTable.keys())}
           initialMode={selection?.mode}
           onClose={() => setSelection(null)}
@@ -270,15 +434,48 @@ export function TablesPage() {
       ) : null}
 
       {managing && branchId ? (
-        <ManageTablesDialog branchId={branchId} tables={tables.data ?? []} busy={new Set(byTable.keys())} onClose={() => setManaging(false)} />
+        <ManageTablesDialog branchId={branchId} tables={tableList} busy={new Set(byTable.keys())} onClose={() => setManaging(false)} />
       ) : null}
     </>
   )
 }
 
+function SectionTitle({ icon, title, detail }: { icon: React.ReactNode; title: string; detail: string }) {
+  return (
+    <div className="flex items-baseline gap-2">
+      <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide">
+        {icon}
+        {title}
+      </h2>
+      <span className="text-xs text-muted-foreground">{detail}</span>
+    </div>
+  )
+}
+
+function EmptyLane({ text, action, onAction }: { text: string; action: string; onAction: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+      {text}
+      <Button type="button" size="sm" variant="outline" onClick={onAction}>
+        <Plus className="size-4" />
+        {action}
+      </Button>
+    </div>
+  )
+}
+
+function UnsentBadge({ count }: { count: number }) {
+  if (count <= 0) return null
+  return (
+    <div className="mt-1 rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+      {count} não enviado{count > 1 ? "s" : ""}
+    </div>
+  )
+}
+
 // ================================================================ abrir comanda
 
-/** Botões do card de mesa ocupada: lançar pedido ou ver o que já foi pedido. */
+/** Botões do card de comanda aberta: lançar pedido ou ver o que já foi pedido. */
 function OrderCardActions({ label, onOrder, onDetails }: { label: string; onOrder: () => void; onDetails: () => void }) {
   return (
     <div className="mt-2 grid grid-cols-2 gap-1">
@@ -301,38 +498,72 @@ function OrderCardActions({ label, onOrder, onDetails }: { label: string; onOrde
   )
 }
 
+/** Horário padrão da retirada: daqui a 30 min, no formato do campo time (HH:MM). */
+function defaultPickupTime() {
+  const date = new Date(Date.now() + 30 * 60000)
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`
+}
+
+/** Hoje no horário escolhido; se o horário já passou há mais de 1 h, entende que é amanhã. */
+function pickupIso(time: string) {
+  const [h, m] = time.split(":").map(Number)
+  const date = new Date()
+  date.setHours(h || 0, m || 0, 0, 0)
+  if (date.getTime() < Date.now() - 60 * 60000) date.setDate(date.getDate() + 1)
+  return date.toISOString()
+}
+
 function OpenOrderDialog({
+  type,
   table,
   pending,
   onCancel,
   onConfirm,
 }: {
+  type: TableServiceType
   table: RestaurantTable | null
   pending: boolean
   onCancel: () => void
-  onConfirm: (guests: number, label: string | null) => Promise<void>
+  onConfirm: (input: { guests: number; customerName: string | null; customerPhone: string | null; pickupAt: string | null }) => Promise<void>
 }) {
   const [guests, setGuests] = useState(table ? Math.min(table.seats, 2) : 1)
-  const [label, setLabel] = useState("")
+  const [name, setName] = useState("")
+  const [phone, setPhone] = useState("")
+  const [time, setTime] = useState(defaultPickupTime)
   const [error, setError] = useState<string | null>(null)
 
   async function submit() {
     setError(null)
+    if (type === "pickup" && (!name.trim() || !phone.trim())) {
+      setError("Informe o nome e o telefone de quem vai retirar.")
+      return
+    }
     try {
-      await onConfirm(Math.max(1, guests), table ? null : label.trim() || null)
+      await onConfirm({
+        guests: type === "table" ? Math.max(1, guests) : 1,
+        customerName: name.trim() || null,
+        customerPhone: type === "pickup" ? phone.trim() : null,
+        pickupAt: type === "pickup" ? pickupIso(time) : null,
+      })
     } catch (e) {
       setError((e as Error).message)
     }
   }
 
+  const title = type === "table" ? `Abrir mesa ${table?.label ?? ""}` : type === "pickup" ? "Pedido para retirada" : "Pedido de balcão"
+  const description =
+    type === "table"
+      ? "Abre a comanda da mesa para lançar os pedidos."
+      : type === "pickup"
+        ? "Cliente encomenda agora e passa para buscar no horário combinado."
+        : "Gera uma senha do dia. Quando ficar pronto, chame a senha no balcão."
+
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>{table ? `Abrir mesa ${table.label}` : "Comanda avulsa"}</DialogTitle>
-          <DialogDescription>
-            {table ? "Abre a comanda da mesa para lançar os pedidos." : "Para balcão, viagem ou cliente sem mesa."}
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-3"
@@ -341,28 +572,32 @@ function OpenOrderDialog({
             void submit()
           }}
         >
-          {table ? null : (
-            <Field label="Identificação">
-              <Input autoFocus placeholder="Ex.: Balcão, Viagem, nome do cliente" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} />
+          {type === "table" ? (
+            <Field label="Pessoas">
+              <Input autoFocus type="number" min={1} max={99} value={guests} onChange={(e) => setGuests(Number(e.target.value) || 1)} />
+            </Field>
+          ) : (
+            <Field label={type === "pickup" ? "Nome do cliente" : "Nome do cliente (opcional)"}>
+              <Input autoFocus placeholder="Ex.: João" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
           )}
-          <Field label="Pessoas">
-            <Input
-              autoFocus={Boolean(table)}
-              type="number"
-              min={1}
-              max={99}
-              value={guests}
-              onChange={(e) => setGuests(Number(e.target.value) || 1)}
-            />
-          </Field>
+          {type === "pickup" ? (
+            <>
+              <Field label="Telefone">
+                <Input type="tel" placeholder="(11) 90000-0000" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} />
+              </Field>
+              <Field label="Horário da retirada">
+                <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+              </Field>
+            </>
+          ) : null}
           <FormError message={error} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onCancel}>
               Voltar
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? "Abrindo..." : "Abrir comanda"}
+              {pending ? "Abrindo..." : type === "table" ? "Abrir comanda" : "Abrir pedido"}
             </Button>
           </DialogFooter>
         </form>

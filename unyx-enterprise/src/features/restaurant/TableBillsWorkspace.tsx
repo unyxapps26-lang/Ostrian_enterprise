@@ -13,7 +13,7 @@ import { cashChange, paymentMethodOptions, paymentTotal, withPaymentMethod, type
 import { formatBRL, parseDecimal } from "../erp/helpers"
 import { FormError } from "../erp/ui"
 import { optionsLabel } from "./menuOptions"
-import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, perPerson, serviceFee } from "./tableMath"
+import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, orderTitle, perPerson, serviceFee } from "./tableMath"
 
 // Aba "Mesas" do PDV: o garçom pede a conta na mesa e ela aparece aqui para o caixa receber.
 // Usa o caixa e o operador já liberados no PDV (sem pedir a senha de novo).
@@ -60,7 +60,7 @@ export function TableBillsWorkspace({
       >
         <div className="min-w-0 flex-1">
           <div className="font-semibold">
-            {order.label} <span className="font-normal text-gray-400">· comanda {order.code}</span>
+            {orderTitle(order)} <span className="font-normal text-gray-400">· comanda {order.code}</span>
           </div>
           <div className="text-xs text-gray-400">
             {order.guests} {order.guests === 1 ? "pessoa" : "pessoas"} · aberta há {elapsedLabel(minutesSince(order.opened_at))}
@@ -205,7 +205,7 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-bold">
-          {order.label} <span className="text-sm font-normal text-gray-400">· comanda {order.code}</span>
+          {orderTitle(order)} <span className="text-sm font-normal text-gray-400">· comanda {order.code}</span>
         </h2>
         {order.status === "bill_requested" ? (
           <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-300">Conta pedida</span>

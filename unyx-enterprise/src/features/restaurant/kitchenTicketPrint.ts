@@ -2,12 +2,13 @@ import { escapeHtml } from "@/features/frontstore/formPrint"
 import type { PrepStation, TableOrder, TableOrderItem } from "@/services/tablesApi"
 
 import { optionsLabel } from "./menuOptions"
+import { orderTitle } from "./tableMath"
 
 // Ticket da cozinha para impressora térmica (bobina de 80 mm, altura livre). Letra grande,
 // sem preço: só o que a cozinha precisa (mesa, quantidade, item, opções e observação).
 
 export interface KitchenTicket {
-  order: Pick<TableOrder, "label" | "code" | "guests" | "opened_by_name" | "customer_name">
+  order: Pick<TableOrder, "label" | "code" | "guests" | "opened_by_name" | "customer_name" | "service_type" | "pickup_at">
   items: Array<Pick<TableOrderItem, "quantity" | "product_name" | "options" | "notes" | "station" | "added_by_name" | "created_at">>
   /** "NOVO PEDIDO" na impressão automática, "REIMPRESSÃO" no botão. */
   heading: string
@@ -55,10 +56,15 @@ function ticketHtml(ticket: KitchenTicket) {
   })
   const first = ticket.items.reduce((min, item) => (item.created_at < min ? item.created_at : min), ticket.items[0]?.created_at ?? new Date().toISOString())
   const waiter = ticket.items.find((item) => item.added_by_name)?.added_by_name ?? ticket.order.opened_by_name ?? ""
-  const who = [ticket.order.customer_name, `${ticket.order.guests} pess.`].filter(Boolean).join(" · ")
+  const who =
+    ticket.order.service_type === "table"
+      ? [ticket.order.customer_name, `${ticket.order.guests} pess.`].filter(Boolean).join(" · ")
+      : ticket.order.service_type === "pickup"
+        ? "Para viagem"
+        : "Balcão"
   return `<section class="ticket">
     <div class="heading">${escapeHtml(ticket.heading)}${stations.length === 1 && STATION_LABEL[stations[0]] ? ` · ${STATION_LABEL[stations[0]]}` : ""}</div>
-    <div class="label">${escapeHtml(ticket.order.label)}</div>
+    <div class="label">${escapeHtml(orderTitle(ticket.order))}</div>
     <div class="meta"><span>Comanda ${ticket.order.code} · ${escapeHtml(who)}</span><span>${time(first)}</span></div>
     ${waiter ? `<div class="meta"><span>Garçom: ${escapeHtml(waiter)}</span></div>` : ""}
     ${byStation.join("")}

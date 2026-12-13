@@ -13,7 +13,8 @@ import { useRefresh } from "../erp/helpers"
 import { MetricGrid, ViewTabs } from "../erp/ui"
 import { buildKitchenTicketsHtml } from "./kitchenTicketPrint"
 import { optionsLabel } from "./menuOptions"
-import { elapsedLabel, kitchenPending, minutesSince, unseenKitchenItems, waitTone } from "./tableMath"
+import { useNow } from "./useNow"
+import { elapsedLabel, kitchenPending, minutesSince, orderTitle, unseenKitchenItems, waitTone } from "./tableMath"
 
 type StationFilter = Exclude<PrepStation, "none"> | "all"
 
@@ -22,16 +23,6 @@ const toneCard = {
   warning: "border-amber-400 dark:border-amber-500/60",
   danger: "border-red-500 dark:border-red-500/70",
 } as const
-
-/** Atualiza o relógio da tela a cada 30 s (tempo de espera dos pedidos). */
-function useNow() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 30_000)
-    return () => window.clearInterval(id)
-  }, [])
-  return now
-}
 
 const AUTO_PRINT_KEY = "unyx.kitchen.autoprint"
 
@@ -174,7 +165,7 @@ export function KitchenPage() {
                     <div key={order.id} className={cn("rounded-xl border-2 bg-white shadow-sm dark:bg-[color:var(--bg-surface)]", toneCard[tone])}>
                       <div className="flex items-center justify-between border-b px-3 py-2">
                         <span className="text-base font-semibold">
-                          {order.label} <span className="text-xs font-normal text-muted-foreground">#{order.code}</span>
+                          {orderTitle(order)} {order.service_type === "counter" ? null : <span className="text-xs font-normal text-muted-foreground">#{order.code}</span>}
                         </span>
                         <span
                           className={cn(
@@ -189,7 +180,7 @@ export function KitchenPage() {
                             variant="ghost"
                             size="icon"
                             className="ml-1 size-7"
-                            aria-label={`Imprimir ${order.label}`}
+                            aria-label={`Imprimir ${orderTitle(order)}`}
                             title="Imprimir este pedido"
                             onClick={() =>
                               printHtml(buildKitchenTicketsHtml([{ order, items, heading: "REIMPRESSÃO" }]))

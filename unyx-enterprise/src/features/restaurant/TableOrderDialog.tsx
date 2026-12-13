@@ -32,7 +32,7 @@ import {
   toggleChoice,
 } from "./menuOptions"
 import { loadDraft, saveDraft, type DraftItem } from "./tableDraft"
-import { activeItems, elapsedLabel, minutesSince, orderSubtotal, serviceFee } from "./tableMath"
+import { activeItems, elapsedLabel, minutesSince, orderSubtotal, orderTitle, serviceFee } from "./tableMath"
 
 const STATUS_LABEL: Record<TableItemStatus, string> = {
   pending: "Aguardando",
@@ -104,7 +104,7 @@ export function TableOrderDialog({
   function close() {
     if (draft.length > 0) {
       toast.info(
-        `${order.label}: ${draft.length} ${draft.length === 1 ? "item ficou guardado" : "itens ficaram guardados"} sem enviar para a cozinha.`
+        `${orderTitle(order)}: ${draft.length} ${draft.length === 1 ? "item ficou guardado" : "itens ficaram guardados"} sem enviar para a cozinha.`
       )
     }
     onClose()
@@ -240,7 +240,7 @@ export function TableOrderDialog({
           options: d.optionIds,
         })),
       })
-      toast.success(`${order.label}: pedido enviado para a cozinha.`)
+      toast.success(`${orderTitle(order)}: pedido enviado para a cozinha.`)
       setDraft([])
       saveDraft(order.id, [])
       onClose()
@@ -255,9 +255,11 @@ export function TableOrderDialog({
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
-              {order.label}
+              {orderTitle(order)}
               <span className="text-sm font-normal text-muted-foreground">
-                Comanda {order.code} · {order.guests} {order.guests === 1 ? "pessoa" : "pessoas"} · aberta há {elapsedLabel(minutes)}
+                Comanda {order.code}
+                {order.service_type === "table" ? ` · ${order.guests} ${order.guests === 1 ? "pessoa" : "pessoas"}` : ""}
+                {order.customer_phone ? ` · ${order.customer_phone}` : ""} · aberta há {elapsedLabel(minutes)}
               </span>
               {order.status === "bill_requested" ? <Badge variant="secondary">Conta pedida</Badge> : null}
             </DialogTitle>
@@ -634,7 +636,7 @@ export function TableOrderDialog({
                           ? setError("Há itens montados que não foram enviados. Realize o pedido ou tire os itens antes de pedir a conta.")
                           : updateOrder.mutate(
                               { orderId: order.id, billRequested: true },
-                              { onSuccess: () => toast.success(`${order.label}: conta enviada para o caixa.`) }
+                              { onSuccess: () => toast.success(`${orderTitle(order)}: conta enviada para o caixa.`) }
                             )
                       }
                     >
@@ -651,7 +653,7 @@ export function TableOrderDialog({
 
       {cancelling ? (
         <ReasonDialog
-          title={cancelling.item ? `Cancelar ${cancelling.item.product_name}` : `Cancelar ${order.label}`}
+          title={cancelling.item ? `Cancelar ${cancelling.item.product_name}` : `Cancelar ${orderTitle(order)}`}
           hint={
             cancelling.item && (cancelling.item.status === "ready" || cancelling.item.status === "delivered")
               ? "Item já preparado: o cancelamento fica registrado na auditoria."

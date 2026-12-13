@@ -40,10 +40,16 @@ export interface TableOrderItem {
   cancel_reason: string | null
 }
 
+/** Mesa, balcão (senha) ou retirada (cliente busca no horário). */
+export type TableServiceType = "table" | "counter" | "pickup"
+
 export interface TableOrder {
   id: string
   branch_id: string
   table_id: string | null
+  service_type: TableServiceType
+  customer_phone: string | null
+  pickup_at: string | null
   code: number
   label: string
   status: TableOrderStatus
@@ -69,6 +75,7 @@ const rpc = (name: string, args: Record<string, unknown>) =>
 function normalizeOrder(order: TableOrder): TableOrder {
   return {
     ...order,
+    service_type: order.service_type ?? (order.table_id ? "table" : "counter"),
     service_fee_pct: order.service_fee_pct == null ? null : num(order.service_fee_pct),
     table_order_items: [...(order.table_order_items ?? [])]
       .map((item) => ({
@@ -93,7 +100,7 @@ export async function listRestaurantTables(branchId: string) {
 }
 
 const ORDER_COLUMNS =
-  "id, branch_id, table_id, code, label, status, guests, customer_name, opened_by_name, opened_at, closed_at, sale_id, service_fee_pct, table_order_items(*)"
+  "id, branch_id, table_id, service_type, customer_phone, pickup_at, code, label, status, guests, customer_name, opened_by_name, opened_at, closed_at, sale_id, service_fee_pct, table_order_items(*)"
 
 /** Comandas em aberto da filial (mapa de mesas e cozinha). */
 export async function listOpenTableOrders(branchId: string) {
@@ -151,6 +158,9 @@ export async function openTableOrder(input: {
   label: string | null
   guests: number
   customerName: string | null
+  serviceType?: TableServiceType
+  customerPhone?: string | null
+  pickupAt?: string | null
 }) {
   const { data, error } = await rpc("open_table_order", {
     p_branch: input.branchId,
@@ -158,6 +168,9 @@ export async function openTableOrder(input: {
     p_label: input.label,
     p_guests: input.guests,
     p_customer_name: input.customerName,
+    p_service_type: input.serviceType ?? (input.tableId ? "table" : "counter"),
+    p_customer_phone: input.customerPhone ?? null,
+    p_pickup_at: input.pickupAt ?? null,
   })
   raise(error)
   return data as string

@@ -3182,7 +3182,7 @@ export function useCreateStaffMember() {
     mutationFn: createStaffMember,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["user-profiles"] })
-      toast.success("Fiscal cadastrado.")
+      toast.success("Acesso criado.")
     },
     onError: (error) => { toast.error(error.message) },
   })
@@ -3201,7 +3201,7 @@ export function useUpdateStaffProfile() {
     }) => updateStaffProfile(input.profileId, input),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["user-profiles"] })
-      toast.success("Fiscal atualizado.")
+      toast.success("Acesso atualizado.")
     },
     onError: (error) => { toast.error(error.message) },
   })

@@ -127,12 +127,14 @@ function PasswordField({
   value,
   onChange,
   label,
+  initiallyVisible = false,
 }: {
   value: string
   onChange: (value: string) => void
   label: string
+  initiallyVisible?: boolean
 }) {
-  const [visible, setVisible] = useState(false)
+  const [visible, setVisible] = useState(initiallyVisible)
   return (
     <div className="space-y-1 text-sm">
       <label className="font-medium" htmlFor={`pw-${label}`}>
@@ -187,99 +189,198 @@ function CreateStaffDialog({
   defaultBranchId: string | null
   kind: StaffKind
 }) {
-  const waiter = kind === "waiter"
   const noun = STAFF_KIND_LABEL[kind]
+  // Caixa e garçom (restaurante) já vêm com as telas certas; fiscal escolhe tela por tela.
   const restaurant = kind !== "fiscal"
   const branches = useBranches()
   const create = useCreateStaffMember()
   const [name, setName] = useState("")
-  const [jobTitle, setJobTitle] = useState(waiter ? "Garçom" : kind === "cashier" ? "Caixa" : "")
+  const [jobTitle, setJobTitle] = useState("")
   const [code, setCode] = useState("")
-  const [password, setPassword] = useState("")
-  const [branchId, setBranchId] = useState(defaultBranchId ?? NO_BRANCH)
+  const [codeTouched, setCodeTouched] = useState(false)
+  const [password, setPassword] = useState(generatePassword)
+  const [branchChoice, setBranchChoice] = useState(defaultBranchId ?? NO_BRANCH)
   const [perms, setPerms] = useState<Set<PermissionKey>>(new Set(staffKindPreset(kind)))
+  const [customizing, setCustomizing] = useState(!restaurant)
+  const [created, setCreated] = useState<{ name: string; code: string; password: string } | null>(null)
 
-  const canSave =
-    name.trim().length >= 2 && isValidStaffCode(code) && password.length >= STAFF_PASSWORD_MIN && perms.size > 0
+  const branchList = branches.data ?? []
+  // Uma filial só: é ela. Caixa e garçom sempre ficam presos a uma filial (filiais não se misturam).
+  const branchId = branchChoice === NO_BRANCH && branchList.length === 1 ? branchList[0].id : branchChoice
+  const needsBranch = restaurant && branchList.length > 1 && branchId === NO_BRANCH
+
+  const missing = [
+    name.trim().length < 2 ? "o nome" : null,
+    !isValidStaffCode(code) ? "o código de acesso" : null,
+    password.length < STAFF_PASSWORD_MIN ? `a senha (mínimo ${STAFF_PASSWORD_MIN})` : null,
+    needsBranch ? "a filial" : null,
+    perms.size === 0 ? "pelo menos uma tela" : null,
+  ].filter((item): item is string => item !== null)
+
+  const changeName = (value: string) => {
+    setName(value)
+    // Sugere o código pelo primeiro nome até a pessoa mexer no código.
+    if (!codeTouched) setCode(normalizeStaffCode(value.trim().split(/\s+/)[0] ?? ""))
+  }
 
   const save = async () => {
+    if (missing.length > 0) return
     try {
       await create.mutateAsync({
         name,
-        job_title: jobTitle,
+        job_title: restaurant ? (kind === "waiter" ? "Garçom" : "Caixa") : jobTitle,
         login_code: code,
         password,
         branch_id: branchId === NO_BRANCH ? null : branchId,
         permissions: [...perms],
       })
-      onClose()
+      setCreated({ name: name.trim(), code, password })
     } catch {
       // O hook já mostra o erro em toast.
     }
   }
 
+  const copyAccess = async () => {
+    if (!created) return
+    const text = [`Loja: ${store ?? ""}`, `Código: ${created.code}`, `Senha: ${created.password}`].join("\n")
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success("Dados de acesso copiados.")
+    } catch {
+      toast.error("Não foi possível copiar. Anote os dados mostrados na tela.")
+    }
+  }
+
+  if (created) {
+    return (
+      <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="size-5 text-emerald-600" />
+              Acesso criado
+            </DialogTitle>
+            <DialogDescription>
+              Passe estes dados para {created.name}. A senha não aparece de novo depois de fechar.
+            </DialogDescription>
+          </DialogHeader>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border bg-[color:var(--bg-surface-soft)] p-4 text-sm">
+            <dt className="text-muted-foreground">Loja</dt>
+            <dd className="font-mono font-semibold">{store ?? "—"}</dd>
+            <dt className="text-muted-foreground">Código</dt>
+            <dd className="font-mono font-semibold">{created.code}</dd>
+            <dt className="text-muted-foreground">Senha</dt>
+            <dd className="font-mono font-semibold">{created.password}</dd>
+          </dl>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => void copyAccess()}>
+              <Copy className="size-4" />
+              Copiar
+            </Button>
+            <Button onClick={onClose}>Concluir</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogContent className="flex max-h-[92vh] max-w-xl flex-col">
+      <DialogContent className="flex max-h-[92vh] max-w-lg flex-col">
         <DialogHeader>
           <DialogTitle>Novo {noun}</DialogTitle>
           <DialogDescription>
-            {waiter ? "O garçom" : kind === "cashier" ? "O caixa" : "O fiscal"} entra só com o código da loja{store ? ` (${store})` : ""}, o código de
-            acesso e a senha. Não precisa de e-mail.
-            {waiter ? " Ele abre direto nas Mesas: lança pedidos e pede a conta, sem ver valores nem mexer no caixa." : ""}
+            Entra com o código da loja{store ? <b className="font-mono text-foreground"> {store}</b> : null}, o código
+            de acesso e a senha. Não precisa de e-mail.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex-1 space-y-4 overflow-y-auto pr-1">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium">Nome</span>
-              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={`Nome do ${noun}`} />
-            </label>
+        <form
+          id="create-staff"
+          className="flex-1 space-y-4 overflow-y-auto pr-1"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void save()
+          }}
+        >
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Nome</span>
+            <Input autoFocus value={name} onChange={(event) => changeName(event.target.value)} placeholder={`Nome do ${noun}`} />
+          </label>
+          {!restaurant ? (
             <label className="block space-y-1 text-sm">
               <span className="font-medium">Função</span>
-              <Input
-                value={jobTitle}
-                onChange={(event) => setJobTitle(event.target.value)}
-                placeholder="Ex.: Fiscal de caixa"
-              />
+              <Input value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} placeholder="Ex.: Fiscal de caixa" />
             </label>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium">Código de acesso</span>
-              <Input
-                value={code}
-                onChange={(event) => setCode(normalizeStaffCode(event.target.value))}
-                placeholder="Ex.: lorena01"
-                autoComplete="off"
-              />
-              <span className="text-xs text-muted-foreground">Letras e números, sem espaços (2 a 20).</span>
-            </label>
-            <PasswordField value={password} onChange={setPassword} label="Senha" />
-          </div>
-          {branches.data && branches.data.length > 0 ? (
+          ) : null}
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Código de acesso</span>
+            <Input
+              value={code}
+              onChange={(event) => {
+                setCodeTouched(true)
+                setCode(normalizeStaffCode(event.target.value))
+              }}
+              placeholder="Ex.: joao"
+              autoComplete="off"
+              className="font-mono"
+            />
+            <span className="text-xs text-muted-foreground">
+              Sai do primeiro nome; troque se já existir. Só letras e números, de 2 a 20.
+            </span>
+          </label>
+          <PasswordField value={password} onChange={setPassword} label="Senha" initiallyVisible />
+          {branchList.length > 1 ? (
             <div className="space-y-1 text-sm">
               <span className="font-medium">Filial</span>
               <Select
                 value={branchId}
-                onValueChange={setBranchId}
+                onValueChange={setBranchChoice}
                 aria-label="Filial"
                 options={[
-                  { value: NO_BRANCH, label: "Sem filial definida" },
-                  ...branches.data.map((branch) => ({ value: branch.id, label: branch.name })),
+                  ...(restaurant ? [] : [{ value: NO_BRANCH, label: "Sem filial definida" }]),
+                  ...branchList.map((branch) => ({ value: branch.id, label: branch.name })),
                 ]}
+                placeholder="Escolha a filial"
               />
             </div>
           ) : null}
-          <PermissionPicker value={perms} onChange={setPerms} restaurant={restaurant} />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button disabled={!canSave || create.isPending} onClick={() => void save()}>
-            {create.isPending ? "Cadastrando..." : `Cadastrar ${noun}`}
-          </Button>
+          {customizing ? (
+            <PermissionPicker value={perms} onChange={setPerms} restaurant={restaurant} />
+          ) : (
+            <div className="flex items-start justify-between gap-3 rounded-xl border bg-[color:var(--bg-surface-soft)] p-3 text-sm">
+              <div className="space-y-1">
+                <div className="font-medium">O que o {noun} pode fazer</div>
+                <div className="text-muted-foreground">
+                  {kind === "waiter"
+                    ? "Abre direto nas Mesas: abre comandas, lança pedidos e pede a conta. Não vê valores, não vende no PDV e não mexe no caixa."
+                    : "Vende no PDV, recebe as contas das mesas e cuida do caixa (abertura, sangria e fechamento)."}
+                </div>
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {[...perms].map((key) => (
+                    <Badge key={key} variant="secondary">
+                      {PERMISSION_LABEL[key]}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setCustomizing(true)}>
+                Personalizar
+              </Button>
+            </div>
+          )}
+        </form>
+        <DialogFooter className="items-center sm:justify-between">
+          <span className="text-xs text-muted-foreground">
+            {missing.length > 0 ? `Falta ${missing.join(", ")}.` : ""}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="create-staff" disabled={missing.length > 0 || create.isPending}>
+              {create.isPending ? "Cadastrando..." : `Cadastrar ${noun}`}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

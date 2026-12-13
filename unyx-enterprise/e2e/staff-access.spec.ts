@@ -34,8 +34,8 @@ test("the staff login tab builds the internal email from store and code", async 
     return route.fulfill({ json: [] })
   })
   await page.goto("/login")
-  await page.getByRole("button", { name: /É fiscal de uma loja\?/ }).click()
-  await expect(page.getByText("Entrada do fiscal")).toBeVisible()
+  await page.getByRole("button", { name: /Faz parte da equipe de uma loja\?/ }).click()
+  await expect(page.getByText("Entrada da equipe")).toBeVisible()
   // Sem e-mail: só loja, código e senha.
   await expect(page.getByLabel("Email")).toHaveCount(0)
   await page.getByLabel("Código da loja").fill("Mercado ABC")
@@ -51,7 +51,7 @@ test("the staff login tab builds the internal email from store and code", async 
 test("the store login link opens the staff entry with the store filled in", async ({ page }) => {
   await page.route("https://test.supabase.co/**", (route) => route.fulfill({ json: [] }))
   await page.goto("/login?loja=Mercado%20ABC")
-  await expect(page.getByText("Entrada do fiscal")).toBeVisible()
+  await expect(page.getByText("Entrada da equipe")).toBeVisible()
   await expect(page.getByLabel("Código da loja")).toHaveValue("mercadoabc")
 
   // Quem não é fiscal volta ao login da empresa com um clique.
@@ -103,7 +103,7 @@ test.describe("authenticated staff management", () => {
     })
     await page.setViewportSize({ width: 1400, height: 1000 })
     await page.goto("/app/staff")
-    await expect(page.getByRole("heading", { name: "Fiscais", exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole("heading", { name: "Acessos por código", exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText("mercadoabc", { exact: true })).toBeVisible()
     await expect(page.getByText("Lorena Souza")).toBeVisible()
     await expect(page.getByText("Fiscal de caixa").first()).toBeVisible()
@@ -113,8 +113,10 @@ test.describe("authenticated staff management", () => {
     const save = page.getByRole("button", { name: "Cadastrar fiscal" })
     await expect(save).toBeDisabled()
     await page.getByPlaceholder("Nome do fiscal").fill("Marcos Lima")
-    await page.getByPlaceholder("Ex.: lorena01").fill("Marcos 02")
-    await expect(page.getByPlaceholder("Ex.: lorena01")).toHaveValue("marcos02")
+    // O código sai do primeiro nome; dá para trocar.
+    await expect(page.getByPlaceholder("Ex.: joao")).toHaveValue("marcos")
+    await page.getByPlaceholder("Ex.: joao").fill("Marcos 02")
+    await expect(page.getByPlaceholder("Ex.: joao")).toHaveValue("marcos02")
     // Senha curta não deixa cadastrar; "Gerar" cria uma senha de 8 números.
     await page.getByLabel("Senha", { exact: true }).fill("123")
     await expect(save).toBeDisabled()
@@ -129,6 +131,11 @@ test.describe("authenticated staff management", () => {
     // Vem a sugestão de fiscal de caixa marcada.
     expect(created.permissions).toEqual(expect.arrayContaining(["pos_cash", "pos_posters"]))
     expect(created.permissions).not.toContain("users")
+
+    // Ao final, os dados para passar à pessoa.
+    await expect(page.getByRole("heading", { name: "Acesso criado" })).toBeVisible()
+    await expect(page.getByText(String(created.password), { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Concluir" }).click()
 
     // Bloquear pede confirmação e chama a função.
     page.once("dialog", (dialog) => void dialog.accept())

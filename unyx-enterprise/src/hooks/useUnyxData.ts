@@ -3182,7 +3182,6 @@ export function useCreateStaffMember() {
     mutationFn: createStaffMember,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["user-profiles"] })
-      toast.success("Acesso criado.")
     },
     onError: (error) => { toast.error(error.message) },
   })

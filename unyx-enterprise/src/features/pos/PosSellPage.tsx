@@ -27,6 +27,8 @@ import {
   Utensils,
   X,
   Armchair,
+  ChevronUp,
+  LayoutGrid,
 } from "lucide-react"
 import { Link } from "react-router-dom"
 
@@ -420,6 +422,8 @@ export function PosSellPage({
 } = {}) {
   const { profile } = useAuth()
   const selectedBranchId = useAppStore((state) => state.selectedBranchId)
+  const posNavVisible = useAppStore((state) => state.posNavVisible)
+  const setPosNavVisible = useAppStore((state) => state.setPosNavVisible)
   const cashSessions = useCashSessions(selectedBranchId ?? null)
   const organization = useOrganization()
   const products = useProducts()
@@ -1860,70 +1864,60 @@ export function PosSellPage({
   return (
     <>
       <div className="pos-surface pos-viewport flex min-h-[38rem] flex-col overflow-hidden bg-gray-950 text-white">
-        <div className="flex flex-col gap-2 border-b border-gray-800 bg-gray-900 px-4 py-2 md:flex-row md:items-center md:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="hidden shrink-0 md:block">
-              <div className="text-base font-black tracking-tight text-blue-300">PDV</div>
-              <div className="text-[11px] text-gray-500">Unyx operacional</div>
-            </div>
-            <div className="flex min-w-0 items-center gap-1">
+        <div className="grid grid-cols-1 items-center gap-1 border-b border-gray-800 bg-gray-900 px-3 py-1 md:grid-cols-[1fr_auto_1fr]">
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="mr-1 hidden text-sm font-black tracking-tight text-blue-300 md:inline">PDV</span>
               <button
                 type="button"
                 onClick={() => setWorkspace("sale")}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors ${
-                  saleWorkspace
-                    ? "bg-white text-slate-950"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold transition-colors ${
+                  saleWorkspace ? "bg-white text-slate-950" : "text-slate-300 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <ShoppingCart className="size-4" />
                 Venda
               </button>
-              {canOpenProduction ? (
+            {canOpenProduction ? (
                 <button
                   type="button"
                   onClick={() => setWorkspace("production")}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors ${
-                    productionWorkspace
-                      ? "bg-orange-500 text-white"
-                      : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold transition-colors ${
+                    productionWorkspace ? "bg-orange-500 text-white" : "text-slate-300 hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <ClipboardList className="size-4" />
                   Produção
                 </button>
-              ) : null}
-              {isRestaurantPos ? (
+            ) : null}
+            {isRestaurantPos ? (
                 <button
                   type="button"
                   onClick={() => setWorkspace("tables")}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors ${
-                    tablesWorkspace
-                      ? "bg-amber-500 text-gray-950"
-                      : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold transition-colors ${
+                    tablesWorkspace ? "bg-amber-500 text-gray-950" : "text-slate-300 hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <Armchair className="size-4" />
                   Mesas
-                  {billsRequested > 0 ? (
-                    <span aria-label={`${billsRequested} conta(s) pedida(s)`} className="rounded-full bg-red-500 px-1.5 text-xs font-bold text-white">
-                      {billsRequested}
-                    </span>
-                  ) : null}
+                    {billsRequested > 0 ? (
+                      <span aria-label={`${billsRequested} conta(s) pedida(s)`} className="rounded-full bg-red-500 px-1.5 text-xs font-bold text-white">
+                        {billsRequested}
+                      </span>
+                    ) : null}
                 </button>
-              ) : null}
-            </div>
+            ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-gray-400">
             <button
               type="button"
               onClick={() => setCashSessionDialogOpen(true)}
-              className="rounded-md bg-gray-800 px-2 py-1 text-gray-200 transition-colors hover:bg-gray-700"
+              title={cashSessionDescription(session)}
+              className="rounded-md bg-gray-800 px-2 py-0.5 font-semibold text-gray-200 transition-colors hover:bg-gray-700"
             >
-                {cashSessionTitle(session)}
+              {cashSessionTitle(session)}
             </button>
-            <span>{cashSessionDescription(session)}</span>
-            <span className="rounded-md bg-gray-800 px-2 py-1">
+            <span className="hidden lg:inline">{cashSessionDescription(session)}</span>
+            <span className="rounded-md bg-gray-800 px-2 py-0.5">
               <ModeIcon className="mr-1 inline size-3" />
               {saleModeLabel[saleMode]}
             </span>
@@ -1931,16 +1925,26 @@ export function PosSellPage({
               <button
                 type="button"
                 onClick={openOperatorDialog}
-                className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2 py-1 font-bold text-gray-950 transition-colors hover:bg-amber-400 dark:text-slate-200"
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2 py-0.5 font-bold text-gray-950 transition-colors hover:bg-amber-400"
               >
                 <LockKeyhole className="size-3" />
                 Liberar PDV
               </button>
             ) : (
-              <span className="rounded-md bg-green-900/50 px-2 py-1 font-semibold text-green-300">
-                Operador liberado
-              </span>
+              <span className="rounded-md bg-green-900/50 px-2 py-0.5 font-semibold text-green-300">Operador liberado</span>
             )}
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setPosNavVisible(!posNavVisible)}
+              aria-pressed={posNavVisible}
+              title={posNavVisible ? "Esconder o menu de módulos" : "Mostrar o menu de módulos"}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {posNavVisible ? <ChevronUp className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
+              {posNavVisible ? "Esconder menu" : "Módulos"}
+            </button>
           </div>
         </div>
 
@@ -1961,53 +1965,46 @@ export function PosSellPage({
             <div className="grid h-full xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-h-0">
             <Card className="flex min-h-[34rem] flex-col rounded-none border-0 bg-gray-950 text-white shadow-none xl:h-full">
-              <CardHeader className="shrink-0 space-y-2 border-b border-gray-800 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="flex items-center gap-2">
-                    <Search className="size-5" />
-                    Produtos
-                    <ShortcutKey>F2</ShortcutKey>
-                  </CardTitle>
-                  <div className="flex items-center gap-2">
-                    {canUseHalfAndHalf ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="bg-purple-700 text-white hover:bg-purple-600"
-                        onClick={openHalfAndHalfDialog}
-                      >
-                        <Utensils className="size-4" />
-                        Meio a meio
-                      </Button>
-                    ) : null}
+              <CardHeader className="shrink-0 space-y-1.5 border-b border-gray-800 px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
+                    <Input
+                      ref={searchRef}
+                      aria-label="Buscar produto"
+                      className="h-9 border-gray-700 bg-gray-800 pl-9 pr-10 text-sm text-white placeholder:text-gray-500"
+                      placeholder="Buscar produto, código, SKU, categoria..."
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      onKeyDown={handleSearchKeyDown}
+                      autoFocus
+                    />
+                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">
+                      <ShortcutKey>F2</ShortcutKey>
+                    </span>
+                  </div>
+                  {canUseHalfAndHalf ? (
                     <Button
                       type="button"
                       size="sm"
-                      variant={productsExpanded ? "default" : "outline"}
-                      className={
-                        productsExpanded
-                          ? "bg-blue-600 text-white hover:bg-blue-500"
-                          : "border-gray-700 bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white"
-                      }
-                      onClick={() => setProductsExpanded((current) => !current)}
+                      className="bg-purple-700 text-white hover:bg-purple-600"
+                      onClick={openHalfAndHalfDialog}
                     >
-                      {productsExpanded ? "Recolher" : "Mostrar"}
+                      <Utensils className="size-4" />
+                      Meio a meio
                     </Button>
-                  </div>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="border-gray-700 bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white"
+                    onClick={() => setProductsExpanded((current) => !current)}
+                  >
+                    {productsExpanded ? "Recolher" : "Mostrar"}
+                  </Button>
                 </div>
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
-                  <Input
-                    ref={searchRef}
-                    className="h-10 border-gray-700 bg-gray-800 pl-9 text-base text-white placeholder:text-gray-500"
-                    placeholder="Produto, código, SKU, categoria..."
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    onKeyDown={handleSearchKeyDown}
-                    autoFocus
-                  />
-                </div>
-                <div className="flex gap-1 overflow-x-auto pb-1">
+                <div className="flex gap-1 overflow-x-auto">
                   <Button
                     type="button"
                     size="sm"

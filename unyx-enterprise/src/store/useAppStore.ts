@@ -9,6 +9,9 @@ interface AppStore {
   delayToleranceMinutes: number
   setDelayToleranceMinutes: (minutes: number) => void
   breakToleranceMinutes: number
+  /** No PDV o menu de módulos fica escondido; o caixa pode mostrar quando precisar. */
+  posNavVisible: boolean
+  setPosNavVisible: (visible: boolean) => void
   setBreakToleranceMinutes: (minutes: number) => void
 }
 
@@ -23,6 +26,8 @@ export const useAppStore = create<AppStore>()(
       setDelayToleranceMinutes: (delayToleranceMinutes) => set({ delayToleranceMinutes }),
       breakToleranceMinutes: 5,
       setBreakToleranceMinutes: (breakToleranceMinutes) => set({ breakToleranceMinutes }),
+      posNavVisible: false,
+      setPosNavVisible: (posNavVisible) => set({ posNavVisible }),
     }),
     {
       name: "unyx-app-store",

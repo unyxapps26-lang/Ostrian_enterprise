@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 
 import {
   Building2,
@@ -16,6 +16,7 @@ import {
   Lock,
 } from "lucide-react"
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
+import { useAppStore } from "@/store/useAppStore"
 
 import { useAuth } from "@/app/providers/auth-context"
 import { useTheme } from "@/app/providers/theme-context"
@@ -107,6 +108,7 @@ export function AppLayout() {
   const isLocked = (path: string) => isPathLocked(entitlements, path)
   const segment = useOrganization().data?.segment ?? null
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const posNavVisible = useAppStore((state) => state.posNavVisible)
   const { favorites, toggle: toggleFavorite, isFavorite } = useNavFavorites(profile?.id)
 
   // Ctrl+K / Cmd+K abre a busca de telas.
@@ -224,10 +226,14 @@ export function AppLayout() {
   const themeLabel =
     resolvedTheme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"
 
+  // No PDV o menu de módulos some para dar espaço; o botão "Módulos" do PDV mostra de novo.
+  const hideTopNav = isPosModePath(location.pathname) && !posNavVisible
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* ── Top nav ──────────────────────────────────────────── */}
       <header
+        hidden={hideTopNav}
         className="sticky top-0 z-40 border-b border-[color:var(--border-soft)] bg-[color:var(--bg-surface)]/95 backdrop-blur supports-[backdrop-filter]:bg-[color:var(--bg-surface)]/85"
       >
         <div className="flex h-12 items-center gap-2 px-3">
@@ -624,7 +630,7 @@ export function AppLayout() {
       ) : null}
       <AnnouncementsBanner />
       <BillingBanner />
-      <main className="app-content">
+      <main className="app-content" style={hideTopNav ? ({ "--app-top-nav-height": "0px" } as CSSProperties) : undefined}>
         {!isPathInSegment(segment, location.pathname) ? (
           <SegmentUnavailablePage segment={segment} />
         ) : isLocked(location.pathname) ? (

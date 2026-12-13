@@ -209,10 +209,27 @@ export function printHtml(html: string) {
   frameDocument.write(html)
   frameDocument.close()
 
-  const cleanup = () => window.setTimeout(() => frame.remove(), 500)
+  // A impressão pega o foco do teclado; devolve para a tela, senão os atalhos
+  // (F2, F9…) param de funcionar até alguém clicar de novo.
+  const previous = window.document.activeElement as HTMLElement | null
+  const restoreFocus = () => {
+    window.focus()
+    if (previous?.isConnected) previous.focus({ preventScroll: true })
+  }
+  let removed = false
+  const cleanup = () => {
+    if (removed) return
+    removed = true
+    restoreFocus()
+    window.setTimeout(() => frame.remove(), 500)
+  }
   frameWindow.addEventListener("afterprint", cleanup)
   window.setTimeout(() => {
     frameWindow.focus()
     frameWindow.print()
+    // print() trava até a janela fechar na maioria dos navegadores; quando não
+    // trava (ou "afterprint" não vem), devolve o foco mesmo assim.
+    restoreFocus()
+    window.setTimeout(cleanup, 60_000)
   }, 100)
 }

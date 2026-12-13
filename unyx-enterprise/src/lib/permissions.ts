@@ -14,6 +14,7 @@ export type PermissionKey =
   | "users"
   | "settings"
   | "pos_sell"
+  | "pos_tables"
   | "pos_cash"
   | "pos_products"
   | "pos_posters"
@@ -43,6 +44,7 @@ export const PERMISSION_LABEL: Record<PermissionKey, string> = {
   users: "Usuarios",
   settings: "Configuracoes",
   pos_sell: "PDV - Venda",
+  pos_tables: "Mesas (garçom)",
   pos_cash: "Caixa",
   pos_products: "Produtos",
   pos_posters: "Cartazes",
@@ -62,7 +64,7 @@ export const PERMISSION_LABEL: Record<PermissionKey, string> = {
 export const PERMISSION_GROUP: Record<string, PermissionKey[]> = {
   "Unyx Ops": ["dashboard", "operations", "alerts", "schedules", "checklists", "front_notes", "front_forms"],
   "Unyx Control": ["branches", "employees", "customers", "users", "settings"],
-  "Unyx POS": ["pos_sell", "pos_cash", "pos_products", "pos_posters", "pos_sales", "production_orders", "fiscal_documents", "deliveries"],
+  "Unyx POS": ["pos_sell", "pos_tables", "pos_cash", "pos_products", "pos_posters", "pos_sales", "production_orders", "fiscal_documents", "deliveries"],
   "Unyx Insight": ["reports", "audit", "imo"],
   Expansao: ["comms", "game", "academy", "ai"],
 }
@@ -81,6 +83,7 @@ export const PERMISSIONS: Record<PermissionKey, UserRole[]> = {
   users: ["owner", "admin"],
   settings: ["owner"],
   pos_sell: ["owner", "admin", "branch_manager", "supervisor", "operator", "employee"],
+  pos_tables: ["owner", "admin", "branch_manager", "supervisor", "operator", "employee"],
   pos_cash: ["owner", "admin", "branch_manager", "supervisor", "operator"],
   pos_products: ["owner", "admin", "branch_manager"],
   pos_posters: ["owner", "admin", "branch_manager", "supervisor", "operator"],
@@ -115,6 +118,8 @@ export function canAccessUser(
     return false
   }
   if (profile.custom_permissions && profile.custom_permissions.length > 0) {
+    // Quem vende no PDV também usa as Mesas (o banco aceita do mesmo jeito).
+    if (key === "pos_tables" && profile.custom_permissions.includes("pos_sell")) return true
     return profile.custom_permissions.includes(key)
   }
   return canAccess(profile.role, key)

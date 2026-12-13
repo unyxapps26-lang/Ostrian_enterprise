@@ -251,6 +251,8 @@ export function AppRouter() {
 
             <Route element={<RequirePermission perm="pos_sell" />}>
               <Route path="pos/sell" element={<PosSellPage />} />
+            </Route>
+            <Route element={<RequirePermission perm="pos_tables" />}>
               <Route path="pos/tables" element={<TablesPage />} />
             </Route>
             <Route element={<RequirePermission perm="pos_cash" />}>

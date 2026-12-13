@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useIsPlatformAdmin } from "@/hooks/useBilling"
 import { setAccessMode } from "@/lib/accessMode"
 import { useOrganization } from "@/hooks/useUnyxData"
+import { isWaiterOnly } from "@/features/staff/staffAccess"
 import { canAccessUser } from "@/lib/permissions"
 import { isPathInSegment } from "@/lib/segmentFeatures"
 
@@ -28,6 +29,11 @@ export function AccessChoicePage() {
   if (!profile) return <Navigate to="/app" replace />
 
   const currentProfile = profile
+  // Garçom (só Mesas) não escolhe sistema: vai direto para o salão.
+  if (!isPlatformAdmin && isWaiterOnly(currentProfile)) {
+    setAccessMode("system")
+    return <Navigate to="/app/pos/tables" replace />
+  }
   const canUsePos = canAccessUser(currentProfile, "pos_sell")
   // O PDV hoje é do supermercado: fora dele o cartão nem aparece.
   const posInSegment = isPathInSegment(segment, "/app/pos/sell")

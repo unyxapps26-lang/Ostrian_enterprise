@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   isStaffProfile,
+  isWaiterOnly,
   isValidStaffCode,
   normalizeStaffCode,
   STAFF_CASHIER_PRESET,
@@ -9,6 +10,7 @@ import {
   staffEmail,
   staffLoginErrorMessage,
 } from "../staffAccess"
+import { canAccessUser } from "@/lib/permissions"
 
 describe("staffAccess", () => {
   it("deixa o código só com letras minúsculas e números", () => {
@@ -49,5 +51,19 @@ describe("staffAccess", () => {
     expect(staffLoginErrorMessage(new Error("User is banned"))).toBe("Este acesso está bloqueado. Fale com o gerente.")
     expect(staffLoginErrorMessage(new Error("email rate limit exceeded"))).toContain("Muitas tentativas")
     expect(staffLoginErrorMessage(null)).toBe("Não foi possível entrar.")
+  })
+})
+
+describe("acesso do garçom", () => {
+  it("garçom só com Mesas não entra no PDV", () => {
+    const waiter = { role: "operator" as const, custom_permissions: ["pos_tables"] }
+    expect(canAccessUser(waiter, "pos_tables")).toBe(true)
+    expect(canAccessUser(waiter, "pos_sell")).toBe(false)
+    expect(isWaiterOnly(waiter)).toBe(true)
+  })
+  it("quem vende no PDV também usa as Mesas", () => {
+    const cashier = { role: "operator" as const, custom_permissions: ["pos_sell", "pos_cash"] }
+    expect(canAccessUser(cashier, "pos_tables")).toBe(true)
+    expect(isWaiterOnly(cashier)).toBe(false)
   })
 })

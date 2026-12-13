@@ -1,4 +1,4 @@
-import type { PermissionKey } from "@/lib/permissions"
+import { canAccessUser, type PermissionKey } from "@/lib/permissions"
 
 // Acesso de fiscais por código e senha. Cada fiscal é um usuário do Supabase Auth com um e-mail
 // interno montado a partir do código da loja e do código dele (ninguém digita esse e-mail).
@@ -38,6 +38,7 @@ export const STAFF_PERMISSION_KEYS: PermissionKey[] = [
   "employees",
   "customers",
   "pos_sell",
+  "pos_tables",
   "pos_cash",
   "pos_products",
   "pos_posters",
@@ -61,6 +62,33 @@ export const STAFF_CASHIER_PRESET: PermissionKey[] = [
   "pos_cash",
   "pos_posters",
 ]
+
+/** Sugestão para o caixa do restaurante: vende no PDV, recebe as contas das mesas e cuida do caixa. */
+export const STAFF_RESTAURANT_CASHIER_PRESET: PermissionKey[] = ["pos_sell", "pos_tables", "pos_cash"]
+
+/** Tipo de acesso: no restaurante só caixa e garçom; nos outros segmentos, fiscal. */
+export type StaffKind = "fiscal" | "cashier" | "waiter"
+
+export const STAFF_KIND_LABEL: Record<StaffKind, string> = { fiscal: "fiscal", cashier: "caixa", waiter: "garçom" }
+
+export function staffKindPreset(kind: StaffKind): PermissionKey[] {
+  if (kind === "waiter") return STAFF_WAITER_PRESET
+  if (kind === "cashier") return STAFF_RESTAURANT_CASHIER_PRESET
+  return STAFF_CASHIER_PRESET
+}
+
+/** Sugestão para garçom: só as Mesas (abrir comanda, lançar pedido, pedir a conta), sem valores nem caixa. */
+export const STAFF_WAITER_PRESET: PermissionKey[] = ["pos_tables"]
+
+/** Quem só tem as Mesas entra direto nelas (não precisa do Início nem da escolha de sistema). */
+export function isWaiterOnly(profile: { role: Parameters<typeof canAccessUser>[0]["role"]; custom_permissions: string[] | null }) {
+  return (
+    canAccessUser(profile, "pos_tables") &&
+    !canAccessUser(profile, "pos_sell") &&
+    !canAccessUser(profile, "pos_cash") &&
+    !canAccessUser(profile, "dashboard")
+  )
+}
 
 export interface StaffLike {
   login_code?: string | null

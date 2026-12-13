@@ -165,7 +165,7 @@ export function LoginPage() {
       subtitle: "Acesse o painel com o email da sua conta.",
     },
     staff: {
-      title: "Entrada do fiscal",
+      title: "Entrada da equipe",
       subtitle: "Use o código da loja e o seu código de acesso.",
     },
     "sign-up": {
@@ -282,7 +282,7 @@ export function LoginPage() {
                       id="staff-code"
                       value={staffCode}
                       onChange={(event) => setStaffCode(normalizeStaffCode(event.target.value))}
-                      placeholder="Seu código de fiscal"
+                      placeholder="Seu código de acesso"
                       autoComplete="username"
                       autoCapitalize="none"
                       autoFocus={Boolean(staffStore)}
@@ -439,7 +439,7 @@ export function LoginPage() {
                 >
                   <Store className="size-4 shrink-0 text-[color:var(--text-muted)]" />
                   <span>
-                    <span className="font-medium">É fiscal de uma loja?</span>{" "}
+                    <span className="font-medium">Faz parte da equipe de uma loja?</span>{" "}
                     <span className="text-[color:var(--text-muted)]">
                       Entre com o código da loja.
                     </span>

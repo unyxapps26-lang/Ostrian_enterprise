@@ -15,7 +15,9 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react"
-import { Link } from "react-router-dom"
+import { Link, Navigate } from "react-router-dom"
+
+import { isWaiterOnly } from "@/features/staff/staffAccess"
 
 import { useAuth } from "@/app/providers/auth-context"
 import { navGroups, navItemDescriptions, roleLabel } from "@/app/layout/navConfig"
@@ -432,6 +434,8 @@ export function HomePage() {
   const { profile } = useAuth()
   const segment = useOrganization().data?.segment ?? null
   if (!profile) return null
+  // Garçom (só Mesas) não tem Início: a tela dele é o salão.
+  if (isWaiterOnly(profile)) return <Navigate to="/app/pos/tables" replace />
 
   const can = (perm: PermissionKey) =>
     canAccessUser(profile, perm) && isPathInSegment(segment, PERM_ROUTE[perm] ?? "/app")

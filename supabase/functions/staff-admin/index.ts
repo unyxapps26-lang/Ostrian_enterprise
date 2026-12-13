@@ -32,6 +32,7 @@ const STAFF_PERMISSIONS = new Set([
   "employees",
   "customers",
   "pos_sell",
+  "pos_tables",
   "pos_cash",
   "pos_products",
   "pos_posters",

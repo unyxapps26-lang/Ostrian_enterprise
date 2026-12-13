@@ -22,6 +22,11 @@ import {
   isValidStaffCode,
   normalizeStaffCode,
   STAFF_CASHIER_PRESET,
+  STAFF_KIND_LABEL,
+  STAFF_RESTAURANT_CASHIER_PRESET,
+  STAFF_WAITER_PRESET,
+  staffKindPreset,
+  type StaffKind,
   STAFF_PASSWORD_MIN,
   STAFF_PERMISSION_KEYS,
   isStaffProfile,
@@ -35,6 +40,7 @@ import {
   useStaffStoreCode,
   useUpdateStaffProfile,
   useUserProfiles,
+  useOrganization,
 } from "@/hooks/useUnyxData"
 import { PERMISSION_GROUP, PERMISSION_LABEL, type PermissionKey } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
@@ -52,9 +58,11 @@ function generatePassword() {
 function PermissionPicker({
   value,
   onChange,
+  restaurant,
 }: {
   value: Set<PermissionKey>
   onChange: (next: Set<PermissionKey>) => void
+  restaurant: boolean
 }) {
   const toggle = (key: PermissionKey) => {
     const next = new Set(value)
@@ -67,9 +75,20 @@ function PermissionPicker({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-medium">Telas liberadas ({value.size})</span>
         <div className="flex gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => onChange(new Set(STAFF_CASHIER_PRESET))}>
-            Sugestão: fiscal de caixa
-          </Button>
+          {restaurant ? (
+            <>
+              <Button type="button" size="sm" variant="outline" onClick={() => onChange(new Set(STAFF_RESTAURANT_CASHIER_PRESET))}>
+                Sugestão: caixa
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => onChange(new Set(STAFF_WAITER_PRESET))}>
+                Sugestão: garçom
+              </Button>
+            </>
+          ) : (
+            <Button type="button" size="sm" variant="outline" onClick={() => onChange(new Set(STAFF_CASHIER_PRESET))}>
+              Sugestão: fiscal de caixa
+            </Button>
+          )}
           <Button type="button" size="sm" variant="ghost" onClick={() => onChange(new Set())}>
             Limpar
           </Button>
@@ -160,20 +179,25 @@ function CreateStaffDialog({
   onClose,
   store,
   defaultBranchId,
+  kind,
 }: {
   open: boolean
   onClose: () => void
   store: string | undefined
   defaultBranchId: string | null
+  kind: StaffKind
 }) {
+  const waiter = kind === "waiter"
+  const noun = STAFF_KIND_LABEL[kind]
+  const restaurant = kind !== "fiscal"
   const branches = useBranches()
   const create = useCreateStaffMember()
   const [name, setName] = useState("")
-  const [jobTitle, setJobTitle] = useState("")
+  const [jobTitle, setJobTitle] = useState(waiter ? "Garçom" : kind === "cashier" ? "Caixa" : "")
   const [code, setCode] = useState("")
   const [password, setPassword] = useState("")
   const [branchId, setBranchId] = useState(defaultBranchId ?? NO_BRANCH)
-  const [perms, setPerms] = useState<Set<PermissionKey>>(new Set(STAFF_CASHIER_PRESET))
+  const [perms, setPerms] = useState<Set<PermissionKey>>(new Set(staffKindPreset(kind)))
 
   const canSave =
     name.trim().length >= 2 && isValidStaffCode(code) && password.length >= STAFF_PASSWORD_MIN && perms.size > 0
@@ -198,17 +222,18 @@ function CreateStaffDialog({
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
       <DialogContent className="flex max-h-[92vh] max-w-xl flex-col">
         <DialogHeader>
-          <DialogTitle>Novo fiscal</DialogTitle>
+          <DialogTitle>Novo {noun}</DialogTitle>
           <DialogDescription>
-            O fiscal entra só com o código da loja{store ? ` (${store})` : ""}, o código de acesso e a senha. Não
-            precisa de e-mail.
+            {waiter ? "O garçom" : kind === "cashier" ? "O caixa" : "O fiscal"} entra só com o código da loja{store ? ` (${store})` : ""}, o código de
+            acesso e a senha. Não precisa de e-mail.
+            {waiter ? " Ele abre direto nas Mesas: lança pedidos e pede a conta, sem ver valores nem mexer no caixa." : ""}
           </DialogDescription>
         </DialogHeader>
         <div className="flex-1 space-y-4 overflow-y-auto pr-1">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1 text-sm">
               <span className="font-medium">Nome</span>
-              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome do fiscal" />
+              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={`Nome do ${noun}`} />
             </label>
             <label className="block space-y-1 text-sm">
               <span className="font-medium">Função</span>
@@ -238,7 +263,7 @@ function CreateStaffDialog({
               <Select
                 value={branchId}
                 onValueChange={setBranchId}
-                aria-label="Filial do fiscal"
+                aria-label="Filial"
                 options={[
                   { value: NO_BRANCH, label: "Sem filial definida" },
                   ...branches.data.map((branch) => ({ value: branch.id, label: branch.name })),
@@ -246,14 +271,14 @@ function CreateStaffDialog({
               />
             </div>
           ) : null}
-          <PermissionPicker value={perms} onChange={setPerms} />
+          <PermissionPicker value={perms} onChange={setPerms} restaurant={restaurant} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
           <Button disabled={!canSave || create.isPending} onClick={() => void save()}>
-            {create.isPending ? "Cadastrando..." : "Cadastrar fiscal"}
+            {create.isPending ? "Cadastrando..." : `Cadastrar ${noun}`}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -262,6 +287,7 @@ function CreateStaffDialog({
 }
 
 function EditStaffDialog({ member, onClose }: { member: UserProfile; onClose: () => void }) {
+  const restaurant = useOrganization().data?.segment === "restaurant"
   const branches = useBranches()
   const update = useUpdateStaffProfile()
   const [name, setName] = useState(member.name)
@@ -311,7 +337,7 @@ function EditStaffDialog({ member, onClose }: { member: UserProfile; onClose: ()
               <Select
                 value={branchId}
                 onValueChange={setBranchId}
-                aria-label="Filial do fiscal"
+                aria-label="Filial"
                 options={[
                   { value: NO_BRANCH, label: "Sem filial definida" },
                   ...branches.data.map((branch) => ({ value: branch.id, label: branch.name })),
@@ -319,7 +345,7 @@ function EditStaffDialog({ member, onClose }: { member: UserProfile; onClose: ()
               />
             </div>
           ) : null}
-          <PermissionPicker value={perms} onChange={setPerms} />
+          <PermissionPicker value={perms} onChange={setPerms} restaurant={restaurant} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
@@ -350,7 +376,7 @@ function PasswordDialog({ member, onClose }: { member: UserProfile; onClose: () 
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Nova senha de {member.name}</DialogTitle>
-          <DialogDescription>A senha antiga deixa de valer na hora. Anote a nova para passar ao fiscal.</DialogDescription>
+          <DialogDescription>A senha antiga deixa de valer na hora. Anote a nova para passar à pessoa.</DialogDescription>
         </DialogHeader>
         <PasswordField value={password} onChange={setPasswordValue} label="Nova senha" />
         <DialogFooter>
@@ -370,9 +396,9 @@ function PasswordDialog({ member, onClose }: { member: UserProfile; onClose: () 
 }
 
 /**
- * Fiscais da loja: o gerente cadastra nome, função, código de acesso e senha, e escolhe as telas
- * que cada um pode abrir. O fiscal entra pelo link de entrada da loja (ou "É fiscal de uma loja?" no login) com o
- * código dele e a senha, sem e-mail.
+ * Equipe com acesso por código: fiscais (supermercado e outros) ou caixas e garçons (restaurante).
+ * O gerente cadastra nome, função, código de acesso e senha, e escolhe as telas que cada um pode abrir.
+ * A pessoa entra pelo link de entrada da loja (ou "Faz parte da equipe de uma loja?" no login), sem e-mail.
  */
 export function StaffPage() {
   const { profile } = useAuth()
@@ -380,7 +406,8 @@ export function StaffPage() {
   const store = useStaffStoreCode()
   const setActive = useSetStaffActive()
   const remove = useRemoveStaffMember()
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<StaffKind | null>(null)
+  const restaurant = useOrganization().data?.segment === "restaurant"
   const [editing, setEditing] = useState<UserProfile | null>(null)
   const [passwordFor, setPasswordFor] = useState<UserProfile | null>(null)
 
@@ -432,27 +459,44 @@ export function StaffPage() {
     <div>
       <PageHeader
         large
-        title="Fiscais"
-        description="Cadastre fiscais com código e senha e escolha as telas que cada um pode abrir."
+        title="Acessos por código"
+        description={
+          restaurant
+            ? "Cadastre caixas e garçons com código e senha e escolha as telas que cada um pode abrir."
+            : "Cadastre fiscais com código e senha e escolha as telas que cada um pode abrir."
+        }
         action={
-          <Button onClick={() => setCreating(true)}>
-            <Plus className="size-4" />
-            Novo fiscal
-          </Button>
+          restaurant ? (
+            <>
+              <Button variant="outline" onClick={() => setCreating("waiter")}>
+                <Plus className="size-4" />
+                Novo garçom
+              </Button>
+              <Button onClick={() => setCreating("cashier")}>
+                <Plus className="size-4" />
+                Novo caixa
+              </Button>
+            </>
+          ) : (
+            <Button onClick={() => setCreating("fiscal")}>
+              <Plus className="size-4" />
+              Novo fiscal
+            </Button>
+          )
         }
       />
 
       <div className="space-y-5 p-6">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Como o fiscal entra</CardTitle>
+            <CardTitle className="text-base">Como a equipe entra</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
               <li>
                 Abra o <b className="text-foreground">link de entrada</b> abaixo nos computadores da loja (vale
-                salvar nos favoritos): ele já abre a entrada do fiscal com a loja preenchida. Sem o link, na tela
-                de login ele clica em <b className="text-foreground">É fiscal de uma loja?</b>.
+                salvar nos favoritos): ele já abre a entrada da equipe com a loja preenchida. Sem o link, na tela
+                de login a pessoa clica em <b className="text-foreground">Faz parte da equipe de uma loja?</b>.
               </li>
               <li>
                 Informa o <b className="text-foreground">código da loja</b>, o <b className="text-foreground">código de acesso</b> dele e a <b className="text-foreground">senha</b>.
@@ -503,8 +547,12 @@ export function StaffPage() {
               <StateBlock type="error" title="Não foi possível carregar os fiscais" description={profiles.error.message} />
             ) : members.length === 0 ? (
               <StateBlock
-                title="Nenhum fiscal cadastrado"
-                description='Clique em "Novo fiscal" para criar o primeiro acesso por código e senha.'
+                title="Nenhum acesso cadastrado"
+                description={
+                  restaurant
+                    ? 'Clique em "Novo caixa" ou "Novo garçom" para criar o primeiro acesso por código e senha.'
+                    : 'Clique em "Novo fiscal" para criar o primeiro acesso por código e senha.'
+                }
               />
             ) : (
               <ul className="divide-y divide-[color:var(--border-soft)]">
@@ -557,7 +605,7 @@ export function StaffPage() {
                           variant="ghost"
                           className="size-8 text-red-600 hover:text-red-700"
                           aria-label={`Remover ${member.name}`}
-                          title="Remover o fiscal"
+                          title="Remover o acesso"
                           onClick={() => confirmRemove(member)}
                         >
                           <Trash2 className="size-4" />
@@ -575,7 +623,8 @@ export function StaffPage() {
       {creating ? (
         <CreateStaffDialog
           open
-          onClose={() => setCreating(false)}
+          kind={creating}
+          onClose={() => setCreating(null)}
           store={store.data}
           defaultBranchId={profile?.branch_id ?? null}
         />

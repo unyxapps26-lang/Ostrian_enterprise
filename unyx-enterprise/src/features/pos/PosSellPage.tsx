@@ -26,6 +26,7 @@ import {
   UserPlus,
   Utensils,
   X,
+  Armchair,
 } from "lucide-react"
 import { Link } from "react-router-dom"
 
@@ -68,6 +69,8 @@ import { setSelectedCashSessionId as persistSelectedCashSessionId } from "@/lib/
 import { creditProblem } from "@/lib/credit"
 import { getCustomerCredit, posAttachCommercial } from "@/services/erpApi"
 import { formatCep, lookupCep } from "@/services/viaCep"
+import { TableBillsWorkspace } from "@/features/restaurant/TableBillsWorkspace"
+import { useOpenTableOrders } from "@/hooks/useTables"
 import { useAppStore } from "@/store/useAppStore"
 import type {
   BusinessSegment,
@@ -214,7 +217,35 @@ type HeldSale = {
   cart: CartItem[]
 }
 
-type PosWorkspace = "sale" | "production"
+// Liberação do operador sobrevive a recarregar a página, só nesta aba (sessionStorage some ao fechar a aba)
+// e só para o mesmo caixa. Expira em 12h.
+const OPERATOR_UNLOCK_KEY = "unyx.pos.operator-unlock"
+const OPERATOR_UNLOCK_TTL = 12 * 60 * 60 * 1000
+type OperatorUnlock = { sessionId: string; employeeId: string; password: string }
+
+function loadOperatorUnlock(): OperatorUnlock | null {
+  try {
+    const raw = window.sessionStorage.getItem(OPERATOR_UNLOCK_KEY)
+    if (!raw) return null
+    const value = JSON.parse(raw) as OperatorUnlock & { at?: number }
+    if (!value.sessionId || !value.employeeId || !value.password) return null
+    if (!value.at || Date.now() - value.at > OPERATOR_UNLOCK_TTL) return null
+    return { sessionId: value.sessionId, employeeId: value.employeeId, password: value.password }
+  } catch {
+    return null
+  }
+}
+
+function saveOperatorUnlock(value: OperatorUnlock | null) {
+  try {
+    if (value) window.sessionStorage.setItem(OPERATOR_UNLOCK_KEY, JSON.stringify({ ...value, at: Date.now() }))
+    else window.sessionStorage.removeItem(OPERATOR_UNLOCK_KEY)
+  } catch {
+    // sem storage: segue só em memória
+  }
+}
+
+type PosWorkspace = "sale" | "production" | "tables"
 
 function emptyDeliveryForm(): DeliveryFormState {
   return {
@@ -486,10 +517,11 @@ export function PosSellPage({
   )
   const [heldSales, setHeldSales] = useState<HeldSale[]>(() => readHeldSales())
   const [saleError, setSaleError] = useState<string | null>(null)
-  const [operatorUnlocked, setOperatorUnlocked] = useState(false)
-  const [operatorSessionId, setOperatorSessionId] = useState("")
-  const [operatorEmployeeId, setOperatorEmployeeId] = useState("")
-  const [operatorPassword, setOperatorPassword] = useState("")
+  const [savedOperator] = useState(loadOperatorUnlock)
+  const [operatorUnlocked, setOperatorUnlocked] = useState(Boolean(savedOperator))
+  const [operatorSessionId, setOperatorSessionId] = useState(savedOperator?.sessionId ?? "")
+  const [operatorEmployeeId, setOperatorEmployeeId] = useState(savedOperator?.employeeId ?? "")
+  const [operatorPassword, setOperatorPassword] = useState(savedOperator?.password ?? "")
   const [operatorError, setOperatorError] = useState<string | null>(null)
   const [operatorDialogDismissedSessionId, setOperatorDialogDismissedSessionId] =
     useState("")
@@ -674,6 +706,11 @@ export function PosSellPage({
   const selectedCartItem =
     cart.find((item) => item.key === selectedCartItemKey) ?? cart.at(-1) ?? null
   const productionWorkspace = canOpenProduction && workspace === "production"
+  const isRestaurantPos = organizationMode === "restaurant"
+  const tablesWorkspace = isRestaurantPos && workspace === "tables"
+  const saleWorkspace = !productionWorkspace && !tablesWorkspace
+  const tableOrders = useOpenTableOrders(isRestaurantPos && branchId ? branchId : null)
+  const billsRequested = (tableOrders.data ?? []).filter((order) => order.status === "bill_requested").length
 
   function focusSearch() {
     window.setTimeout(() => searchRef.current?.focus(), 0)
@@ -706,6 +743,7 @@ export function PosSellPage({
     setSelectedCashSessionIdOverride(cashSession.id)
     persistSelectedCashSessionId(cashSession.branch_id, cashSession.id)
     setCashSessionDialogOpen(false)
+    saveOperatorUnlock(null)
     setOperatorUnlocked(false)
     setOperatorSessionId("")
     setOperatorEmployeeId("")
@@ -766,6 +804,7 @@ export function PosSellPage({
       setOperatorUnlocked(true)
       setOperatorSessionId(session.id)
       setOperatorEmployeeId(selectedOperatorEmployeeId)
+      saveOperatorUnlock({ sessionId: session.id, employeeId: selectedOperatorEmployeeId, password: operatorPassword })
       setOperatorDialogDismissedSessionId(session.id)
       focusSearch()
     } catch (error) {
@@ -1559,7 +1598,7 @@ export function PosSellPage({
 
   useEffect(() => {
     shortcutHandlerRef.current = (event: globalThis.KeyboardEvent) => {
-    if (productionWorkspace) return
+    if (!saleWorkspace) return
 
     function isEditableTarget(target: EventTarget | null) {
       if (!(target instanceof HTMLElement)) return false
@@ -1832,9 +1871,9 @@ export function PosSellPage({
                 type="button"
                 onClick={() => setWorkspace("sale")}
                 className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors ${
-                  productionWorkspace
-                    ? "text-slate-300 hover:bg-white/10 hover:text-white"
-                    : "bg-white text-slate-950"
+                  saleWorkspace
+                    ? "bg-white text-slate-950"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <ShoppingCart className="size-4" />
@@ -1852,6 +1891,25 @@ export function PosSellPage({
                 >
                   <ClipboardList className="size-4" />
                   Produção
+                </button>
+              ) : null}
+              {isRestaurantPos ? (
+                <button
+                  type="button"
+                  onClick={() => setWorkspace("tables")}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold transition-colors ${
+                    tablesWorkspace
+                      ? "bg-amber-500 text-gray-950"
+                      : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <Armchair className="size-4" />
+                  Mesas
+                  {billsRequested > 0 ? (
+                    <span aria-label={`${billsRequested} conta(s) pedida(s)`} className="rounded-full bg-red-500 px-1.5 text-xs font-bold text-white">
+                      {billsRequested}
+                    </span>
+                  ) : null}
                 </button>
               ) : null}
             </div>
@@ -1886,7 +1944,17 @@ export function PosSellPage({
           </div>
         </div>
 
-        {productionWorkspace ? (
+        {tablesWorkspace ? (
+          <TableBillsWorkspace
+            branchId={branchId ?? ""}
+            operator={
+              operatorReady && session
+                ? { sessionId: session.id, employeeId: selectedOperatorEmployeeId, password: operatorPassword }
+                : null
+            }
+            onUnlock={openOperatorDialog}
+          />
+        ) : productionWorkspace ? (
           <ProductionOrdersPage embedded />
         ) : (
           <div className="min-h-0 flex-1">

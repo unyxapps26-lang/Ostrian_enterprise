@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { BellRing, Check, ChefHat, GlassWater, ListChecks, Minus, Plus, Receipt, Search, Send, Trash2, Undo2, X } from "lucide-react"
-import { Link } from "react-router-dom"
+import { BellRing, Check, ChefHat, GlassWater, ListChecks, Minus, Plus, Search, Send, Trash2, Undo2, Wallet, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/providers/auth-context"
@@ -9,22 +8,20 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { useCashSessions, useProducts } from "@/hooks/useUnyxData"
+import { useProducts } from "@/hooks/useUnyxData"
 import {
   useAddTableOrderItems,
   useCancelTableItem,
   useCancelTableOrder,
-  useCloseTableOrder,
   useSetTableItemStatus,
   useUpdateTableOrder,
 } from "@/hooks/useTables"
 import { canAccessUser } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import type { RestaurantTable, TableItemStatus, TableOrder, TableOrderItem } from "@/services/tablesApi"
-import type { PaymentMethod } from "@/types/domain"
 
 import { formatBRL, parseDecimal } from "../erp/helpers"
-import { Field, FormError, Notice } from "../erp/ui"
+import { Field, FormError } from "../erp/ui"
 import {
   choiceError,
   chosenOptions,
@@ -35,7 +32,7 @@ import {
   toggleChoice,
 } from "./menuOptions"
 import { loadDraft, saveDraft, type DraftItem } from "./tableDraft"
-import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, perPerson, serviceFee } from "./tableMath"
+import { activeItems, elapsedLabel, minutesSince, orderSubtotal, serviceFee } from "./tableMath"
 
 const STATUS_LABEL: Record<TableItemStatus, string> = {
   pending: "Aguardando",
@@ -52,17 +49,6 @@ const STATUS_CLASS: Record<TableItemStatus, string> = {
   delivered: "bg-slate-50 text-slate-500 dark:bg-slate-900 dark:text-slate-400",
   cancelled: "bg-red-50 text-red-700 line-through dark:bg-red-500/10 dark:text-red-300",
 }
-
-const PAYMENT_LABEL: Record<PaymentMethod, string> = {
-  cash: "Dinheiro",
-  pix: "Pix",
-  debit_card: "Débito",
-  credit_card: "Crédito",
-  voucher: "Vale-refeição",
-  other: "Outro",
-}
-
-const money = (value: number) => value.toFixed(2).replace(".", ",")
 
 type Draft = DraftItem
 
@@ -114,7 +100,6 @@ export function TableOrderDialog({
   useEffect(() => saveDraft(order.id, draft), [draft, order.id])
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<{ item: TableOrderItem | null } | null>(null)
-  const [closing, setClosing] = useState(false)
 
   function close() {
     if (draft.length > 0) {
@@ -631,27 +616,30 @@ export function TableOrderDialog({
                     </Button>
                   ) : null}
                   {order.status === "bill_requested" ? (
-                    <Button type="button" variant="outline" onClick={() => updateOrder.mutate({ orderId: order.id, billRequested: false })}>
-                      <Undo2 className="size-4" />
-                      Reabrir
-                    </Button>
+                    <>
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-100 px-3 text-sm font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+                        <Wallet className="size-4" />
+                        Aguardando o caixa
+                      </span>
+                      <Button type="button" variant="outline" onClick={() => updateOrder.mutate({ orderId: order.id, billRequested: false })}>
+                        <Undo2 className="size-4" />
+                        Reabrir
+                      </Button>
+                    </>
                   ) : live.length > 0 ? (
-                    <Button type="button" variant="outline" onClick={() => updateOrder.mutate({ orderId: order.id, billRequested: true })}>
-                      <BellRing className="size-4" />
-                      Pedir conta
-                    </Button>
-                  ) : null}
-                  {live.length > 0 ? (
                     <Button
                       type="button"
                       onClick={() =>
                         draft.length > 0
-                          ? setError("Há itens montados que não foram enviados. Realize o pedido ou tire os itens antes de fechar a conta.")
-                          : setClosing(true)
+                          ? setError("Há itens montados que não foram enviados. Realize o pedido ou tire os itens antes de pedir a conta.")
+                          : updateOrder.mutate(
+                              { orderId: order.id, billRequested: true },
+                              { onSuccess: () => toast.success(`${order.label}: conta enviada para o caixa.`) }
+                            )
                       }
                     >
-                      <Receipt className="size-4" />
-                      Fechar conta
+                      <BellRing className="size-4" />
+                      Pedir conta
                     </Button>
                   ) : null}
                 </div>
@@ -683,18 +671,6 @@ export function TableOrderDialog({
         />
       ) : null}
 
-      {closing ? (
-        <CloseBillDialog
-          order={order}
-          subtotal={subtotal}
-          onCancel={() => setClosing(false)}
-          onDone={() => {
-            setClosing(false)
-            saveDraft(order.id, [])
-            onClose()
-          }}
-        />
-      ) : null}
     </>
   )
 }
@@ -750,227 +726,6 @@ function ReasonDialog({
             }}
           >
             {pending ? "Cancelando..." : "Confirmar cancelamento"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-// ================================================================ fechar conta
-
-type PaymentRow = { key: number; method: PaymentMethod; amount: string }
-
-function CloseBillDialog({
-  order,
-  subtotal,
-  onCancel,
-  onDone,
-}: {
-  order: TableOrder
-  subtotal: number
-  onCancel: () => void
-  onDone: () => void
-}) {
-  const sessions = useCashSessions(order.branch_id)
-  const close = useCloseTableOrder()
-  const openSessions = useMemo(
-    () => (sessions.data ?? []).filter((s) => s.status === "open" && s.branch_id === order.branch_id && s.employee_id),
-    [order.branch_id, sessions.data]
-  )
-
-  const [sessionId, setSessionId] = useState("")
-  const [pin, setPin] = useState("")
-  const [feeText, setFeeText] = useState("10")
-  const [discountText, setDiscountText] = useState("")
-  const [people, setPeople] = useState(order.guests)
-  const [rows, setRows] = useState<PaymentRow[]>([{ key: 1, method: "pix", amount: "" }])
-  const [error, setError] = useState<string | null>(null)
-
-  const session = openSessions.find((s) => s.id === sessionId) ?? openSessions[0]
-  const feePct = feeText.trim() === "" ? 0 : parseDecimal(feeText)
-  const discount = discountText.trim() === "" ? 0 : parseDecimal(discountText)
-  const fee = serviceFee(subtotal, feePct)
-  const total = billTotal(subtotal, feePct, discount)
-  const amounts = rows.map((r) => (r.amount.trim() === "" ? 0 : parseDecimal(r.amount)))
-  const paid = Math.round(amounts.reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0) * 100) / 100
-  const cashIndex = rows.findIndex((r) => r.method === "cash")
-  const change = Math.max(0, Math.round((paid - total) * 100) / 100)
-  const missing = Math.max(0, Math.round((total - paid) * 100) / 100)
-
-  function fillRest(index: number) {
-    const others = amounts.reduce((s, v, i) => (i === index ? s : s + (Number.isFinite(v) ? v : 0)), 0)
-    const rest = Math.max(0, Math.round((total - others) * 100) / 100)
-    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, amount: money(rest) } : r)))
-  }
-
-  async function submit() {
-    setError(null)
-    if (!session) return setError("Abra o caixa antes de fechar a conta.")
-    if (!pin.trim()) return setError("Digite a senha do PDV do operador do caixa.")
-    if (!Number.isFinite(feePct) || feePct < 0 || feePct > 20) return setError("A taxa de serviço vai de 0 a 20%.")
-    if (!Number.isFinite(discount) || discount < 0 || discount > subtotal + fee) return setError("Desconto inválido.")
-    if (amounts.some((v) => !Number.isFinite(v) || v < 0)) return setError("Confira os valores dos pagamentos.")
-    if (missing > 0) return setError(`Faltam ${formatBRL(missing)} para fechar a conta.`)
-    if (change > 0 && cashIndex < 0) return setError("Troco só em dinheiro: o valor pago passou do total.")
-    if (change > 0 && amounts[cashIndex] < change) return setError("O troco é maior que o valor recebido em dinheiro.")
-
-    try {
-      await close.mutateAsync({
-        orderId: order.id,
-        sessionId: session.id,
-        operatorEmployeeId: session.employee_id as string,
-        operatorPassword: pin,
-        serviceFeePct: feePct,
-        discountAmount: discount,
-        payments: rows
-          .map((r, i) => ({
-            method: r.method,
-            amount: amounts[i],
-            change_amount: i === cashIndex ? change : 0,
-          }))
-          .filter((p) => p.amount > 0),
-      })
-      onDone()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Fechar conta · {order.label}</DialogTitle>
-          <DialogDescription>A conta vira uma venda no caixa escolhido e dá baixa no estoque e nas fichas técnicas.</DialogDescription>
-        </DialogHeader>
-
-        {sessions.isLoading ? null : openSessions.length === 0 ? (
-          <Notice>
-            Nenhum caixa aberto nesta filial com operador. Abra um em{" "}
-            <Link className="font-medium underline" to="/app/pos/cash">
-              Vendas → Caixa
-            </Link>{" "}
-            e volte aqui.
-          </Notice>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Field label="Caixa">
-              <Select
-                aria-label="Caixa"
-                value={session?.id ?? ""}
-                onValueChange={setSessionId}
-                options={openSessions.map((s) => ({
-                  value: s.id,
-                  label: `${s.operational_posts?.name ?? "Caixa"} · ${s.employees?.name ?? "operador"}`,
-                }))}
-              />
-            </Field>
-            <Field label={`Senha do PDV (${session?.employees?.name ?? "operador"})`}>
-              <Input type="password" autoComplete="off" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} />
-            </Field>
-          </div>
-        )}
-
-        <div className="grid grid-cols-3 gap-2">
-          <Field label="Taxa de serviço (%)">
-            <Input inputMode="decimal" value={feeText} onChange={(e) => setFeeText(e.target.value)} />
-          </Field>
-          <Field label="Desconto (R$)">
-            <Input inputMode="decimal" placeholder="0,00" value={discountText} onChange={(e) => setDiscountText(e.target.value)} />
-          </Field>
-          <Field label="Dividir por">
-            <Input type="number" min={1} max={99} value={people} onChange={(e) => setPeople(Math.max(1, Number(e.target.value) || 1))} />
-          </Field>
-        </div>
-
-        <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-900">
-          <div className="flex justify-between">
-            <span>Consumo</span>
-            <span>{formatBRL(subtotal)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Taxa de serviço</span>
-            <span>{formatBRL(fee)}</span>
-          </div>
-          {discount > 0 ? (
-            <div className="flex justify-between">
-              <span>Desconto</span>
-              <span>- {formatBRL(discount)}</span>
-            </div>
-          ) : null}
-          <div className="flex justify-between border-t pt-1 text-base font-semibold">
-            <span>Total</span>
-            <span>{formatBRL(total)}</span>
-          </div>
-          {people > 1 ? (
-            <div className="flex justify-between text-muted-foreground">
-              <span>Por pessoa ({people})</span>
-              <span>{formatBRL(perPerson(total, people))}</span>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="space-y-2">
-          <div className="text-sm font-medium">Pagamento</div>
-          {rows.map((row, index) => (
-            <div key={row.key} className="flex items-center gap-2">
-              <Select
-                aria-label={`Forma de pagamento ${index + 1}`}
-                className="w-40"
-                value={row.method}
-                onValueChange={(method) =>
-                  setRows((prev) => prev.map((r, i) => (i === index ? { ...r, method: method as PaymentMethod } : r)))
-                }
-                options={(Object.keys(PAYMENT_LABEL) as PaymentMethod[]).map((m) => ({ value: m, label: PAYMENT_LABEL[m] }))}
-              />
-              <Input
-                aria-label={`Valor ${index + 1}`}
-                inputMode="decimal"
-                placeholder="0,00"
-                value={row.amount}
-                onChange={(e) => setRows((prev) => prev.map((r, i) => (i === index ? { ...r, amount: e.target.value } : r)))}
-              />
-              <Button type="button" variant="outline" size="sm" onClick={() => fillRest(index)}>
-                Restante
-              </Button>
-              {rows.length > 1 ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Tirar pagamento ${index + 1}`}
-                  onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-                >
-                  <X className="size-4" />
-                </Button>
-              ) : null}
-            </div>
-          ))}
-          <div className="flex items-center justify-between text-sm">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setRows((prev) => [...prev, { key: Date.now(), method: "cash", amount: "" }])}
-            >
-              <Plus className="size-4" />
-              Outra forma
-            </Button>
-            <span className={cn(missing > 0 ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
-              {missing > 0 ? `Falta ${formatBRL(missing)}` : change > 0 ? `Troco ${formatBRL(change)}` : "Pagamento completo"}
-            </span>
-          </div>
-        </div>
-
-        <FormError message={error} />
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Voltar
-          </Button>
-          <Button type="button" onClick={submit} disabled={close.isPending || openSessions.length === 0}>
-            <Receipt className="size-4" />
-            {close.isPending ? "Fechando..." : `Receber ${formatBRL(total)}`}
           </Button>
         </DialogFooter>
       </DialogContent>

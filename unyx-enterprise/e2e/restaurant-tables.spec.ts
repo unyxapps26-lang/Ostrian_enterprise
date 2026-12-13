@@ -119,6 +119,7 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
     if (path.endsWith("/rest/v1/table_orders")) return route.fulfill({ json: orders() })
     if (path.endsWith("/rest/v1/cash_sessions")) return route.fulfill({ json: sessions })
     const rpc = path.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
+    if (rpc === "pos_verify_operator") return route.fulfill({ json: [{ employee_id: "e-1", name: "Ana" }] })
     if (rpc && rpc in calls) {
       calls[rpc].push(route.request().postDataJSON())
       return route.fulfill({ json: rpc === "close_table_order" ? "sale-1" : null })
@@ -127,8 +128,8 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
   })
 }
 
-test("waiter adds an order to a table and closes the bill with service fee", async ({ page }) => {
-  const calls: Record<string, unknown[]> = { add_table_order_items: [], close_table_order: [], set_table_item_status: [] }
+test("waiter adds an order and asks for the bill; the cashier receives it in the PDV", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { add_table_order_items: [], close_table_order: [], set_table_item_status: [], update_table_order: [] }
   await mockRestaurant(page, calls)
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto("/app/pos/tables")
@@ -161,14 +162,29 @@ test("waiter adds an order to a table and closes the bill with service fee", asy
   await expect.poll(() => calls.set_table_item_status.length).toBe(1)
   expect(calls.set_table_item_status[0]).toEqual({ p_item: "i-1", p_status: "delivered" })
 
+  // Garçom não fecha a conta: só pede, e ela vai para o caixa.
+  await expect(dialog.getByRole("button", { name: "Fechar conta" })).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Pedir conta" }).click()
+  await expect.poll(() => calls.update_table_order.length).toBe(1)
+  expect(calls.update_table_order[0]).toMatchObject({ p_order: "o-1", p_bill_requested: true })
+
+  // Caixa: a conta pedida aparece na aba Mesas do PDV.
+  openOrders[0].status = "bill_requested"
+  await page.goto("/app/pos/sell")
+  const unlock = page.getByRole("dialog", { name: "Liberar PDV" })
+  await unlock.getByLabel("Senha do PDV").fill("1234", { timeout: 20_000 })
+  await unlock.getByRole("button", { name: "Liberar venda" }).click()
+  await expect(unlock).toHaveCount(0)
+  const tablesTab = page.getByRole("button", { name: /^Mesas/ })
+  await expect(tablesTab).toContainText("1")
+  await tablesTab.click()
+  await expect(page.getByText("Conta pedida").first()).toBeVisible()
+  await page.getByRole("button", { name: /Mesa 1/ }).click()
+
   // Consumo 84,00 + 10% = 92,40.
-  await dialog.getByRole("button", { name: "Fechar conta" }).click()
-  const bill = page.getByRole("dialog", { name: /Fechar conta/ })
-  await expect(bill).toContainText("R$ 92,40")
-  await expect(bill).toContainText("Por pessoa (2)")
-  await bill.getByLabel(/Senha do PDV/).fill("1234")
-  await bill.getByRole("button", { name: "Restante" }).click()
-  await bill.getByRole("button", { name: "Receber R$ 92,40" }).click()
+  await expect(page.getByText("Por pessoa (2)")).toBeVisible()
+  await page.getByRole("button", { name: "Restante" }).click()
+  await page.getByRole("button", { name: "Receber R$ 92,40" }).click()
   await expect.poll(() => calls.close_table_order.length).toBe(1)
   expect(calls.close_table_order[0]).toMatchObject({
     p_order: "o-1",
@@ -179,6 +195,10 @@ test("waiter adds an order to a table and closes the bill with service fee", asy
     p_discount_amount: 0,
     p_payments: [{ method: "pix", amount: 92.4, change_amount: 0 }],
   })
+})
+
+test.afterEach(() => {
+  openOrders[0].status = "open"
 })
 
 test("kitchen screen shows pending items with notes and advances them", async ({ page }) => {
@@ -316,12 +336,12 @@ test("unsent order survives closing the dialog and reloading the page", async ({
   // Detalhes avisa do pedido montado e não deixa fechar a conta.
   await page.getByRole("button", { name: "Detalhes Mesa 1" }).click({ timeout: 20_000 })
   await expect(dialog).toContainText("1 item montado e ainda não enviado")
-  await dialog.getByRole("button", { name: "Fechar conta" }).click()
+  await dialog.getByRole("button", { name: "Pedir conta" }).click()
   await expect(dialog).toContainText("Há itens montados que não foram enviados")
   await dialog.getByRole("button", { name: /1 item montado/ }).click()
   await dialog.getByRole("button", { name: "Realizar pedido (R$ 18,00)" }).click()
   await expect.poll(() => calls.add_table_order_items.length).toBe(1)
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("unyx.table-draft.")))).toEqual([])
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("unyx.table-draft.")))).toEqual([])
 })
 
 test("waiter browses the menu by section and adjusts quantities in the order", async ({ page }) => {

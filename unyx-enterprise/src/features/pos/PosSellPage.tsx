@@ -10,7 +10,7 @@ import {
   MapPin,
   Minus,
   Pause,
-  Percent,
+  Pencil,
   Pill,
   Plus,
   ReceiptText,
@@ -342,6 +342,48 @@ function writeHeldSales(sales: HeldSale[]) {
   window.localStorage.setItem(heldSalesStorageKey, JSON.stringify(sales.slice(0, 30)))
 }
 
+// Venda em andamento: sobrevive a recarregar ou sair do PDV, separada por filial.
+const currentSaleStorageKey = "unyx-pos-current-sale-v1"
+type CurrentSaleDraft = {
+  cart: CartItem[]
+  customerName: string
+  selectedCustomerId: string
+  cartDiscount: string
+}
+
+function emptyCurrentSale(): CurrentSaleDraft {
+  return { cart: [], customerName: "", selectedCustomerId: "", cartDiscount: "" }
+}
+
+function readCurrentSale(branchId: string): CurrentSaleDraft {
+  if (typeof window === "undefined" || !branchId) return emptyCurrentSale()
+  try {
+    const raw = window.localStorage.getItem(`${currentSaleStorageKey}:${branchId}`)
+    if (!raw) return emptyCurrentSale()
+    const parsed = JSON.parse(raw) as Partial<CurrentSaleDraft>
+    return {
+      cart: Array.isArray(parsed.cart) ? parsed.cart : [],
+      customerName: parsed.customerName ?? "",
+      selectedCustomerId: parsed.selectedCustomerId ?? "",
+      cartDiscount: parsed.cartDiscount ?? "",
+    }
+  } catch {
+    return emptyCurrentSale()
+  }
+}
+
+function writeCurrentSale(branchId: string, draft: CurrentSaleDraft) {
+  if (typeof window === "undefined" || !branchId) return
+  try {
+    const key = `${currentSaleStorageKey}:${branchId}`
+    const empty = draft.cart.length === 0 && !draft.customerName && !draft.selectedCustomerId && !draft.cartDiscount
+    if (empty) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, JSON.stringify(draft))
+  } catch {
+    // sem storage: segue só em memória
+  }
+}
+
 function heldSaleLabel(customerName: string, total: number) {
   const customer = customerName.trim() || "Cliente avulso"
   return `${customer} - ${formatCurrency(total)}`
@@ -392,8 +434,6 @@ export function PosSellPage({
   const cartDiscountRef = useRef<HTMLInputElement>(null)
   const payFormRef = useRef<HTMLFormElement>(null)
   const firstPaymentAmountRef = useRef<HTMLInputElement>(null)
-  const quantityInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
-  const discountInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const shortcutHandlerRef = useRef<(event: globalThis.KeyboardEvent) => void>(
     () => undefined
   )
@@ -436,21 +476,39 @@ export function PosSellPage({
   const [workspace, setWorkspace] = useState<PosWorkspace>(initialWorkspace)
   const [productsExpanded, setProductsExpanded] = useState(true)
   const [categoryFilter, setCategoryFilter] = useState("all")
-  const [cart, setCart] = useState<CartItem[]>([])
+  const [draftBranchId, setDraftBranchId] = useState(selectedBranchId ?? "")
+  const [initialDraft] = useState(() => readCurrentSale(selectedBranchId ?? ""))
+  const [cart, setCart] = useState<CartItem[]>(initialDraft.cart)
   const [selectedCartItemKey, setSelectedCartItemKey] = useState("")
-  const [customerName, setCustomerName] = useState("")
-  const [selectedCustomerId, setSelectedCustomerId] = useState("")
+  const [customerName, setCustomerName] = useState(initialDraft.customerName)
+  const [selectedCustomerId, setSelectedCustomerId] = useState(initialDraft.selectedCustomerId)
   const [saleChannel, setSaleChannel] = useState<"retail" | "wholesale">("retail")
   const [creditEnabled, setCreditEnabled] = useState(false)
   const [creditInstallments, setCreditInstallments] = useState("1")
   const [creditInterval, setCreditInterval] = useState("30")
-  const [cartDiscount_, setCartDiscount_] = useState("")
+  const [cartDiscount_, setCartDiscount_] = useState(initialDraft.cartDiscount)
+
+  // Trocou de filial: carrega a venda em andamento daquela filial (filiais nunca se misturam).
+  if ((selectedBranchId ?? "") !== draftBranchId) {
+    const draft = readCurrentSale(selectedBranchId ?? "")
+    setDraftBranchId(selectedBranchId ?? "")
+    setCart(draft.cart)
+    setSelectedCartItemKey("")
+    setCustomerName(draft.customerName)
+    setSelectedCustomerId(draft.selectedCustomerId)
+    setCartDiscount_(draft.cartDiscount)
+  }
+
+  useEffect(() => {
+    writeCurrentSale(draftBranchId, { cart, customerName, selectedCustomerId, cartDiscount: cartDiscount_ })
+  }, [draftBranchId, cart, customerName, selectedCustomerId, cartDiscount_])
   const [managerAuthorization, setManagerAuthorization] = useState("")
   const [prescriptionConfirmed, setPrescriptionConfirmed] = useState(false)
   const [payDialogOpen, setPayDialogOpen] = useState(false)
   const [cashSessionDialogOpen, setCashSessionDialogOpen] = useState(false)
   const [halfAndHalfDialogOpen, setHalfAndHalfDialogOpen] = useState(false)
   const [optionsItem, setOptionsItem] = useState<SellableItem | null>(null)
+  const [editingLine, setEditingLine] = useState<{ key: string; focus: "quantity" | "discount" } | null>(null)
   const [halfAndHalfFirstKey, setHalfAndHalfFirstKey] = useState("")
   const [halfAndHalfSecondKey, setHalfAndHalfSecondKey] = useState("")
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false)
@@ -662,6 +720,7 @@ export function PosSellPage({
     operatorDialogDismissedSessionId !== session?.id
   const selectedCartItem =
     cart.find((item) => item.key === selectedCartItemKey) ?? cart.at(-1) ?? null
+  const editingCartItem = editingLine ? cart.find((item) => item.key === editingLine.key) ?? null : null
   const productionWorkspace = canOpenProduction && workspace === "production"
   const isRestaurantPos = organizationMode === "restaurant"
   const tablesWorkspace = isRestaurantPos && workspace === "tables"
@@ -1050,13 +1109,13 @@ export function PosSellPage({
     }
 
     setSelectedCartItemKey(selectedCartItem.key)
-    focusAndSelect(quantityInputRefs.current[selectedCartItem.key])
+    setEditingLine({ key: selectedCartItem.key, focus: "quantity" })
   }
 
   function focusSelectedDiscount() {
     if (selectedCartItem) {
       setSelectedCartItemKey(selectedCartItem.key)
-      focusAndSelect(discountInputRefs.current[selectedCartItem.key])
+      setEditingLine({ key: selectedCartItem.key, focus: "discount" })
       return
     }
 
@@ -1090,6 +1149,25 @@ export function PosSellPage({
           ? { ...item, discount: Math.min(Math.max(0, Number(value) || 0), item.quantity * item.unit_price) }
           : item
       )
+    )
+  }
+
+  function saveCartItem(itemKey: string, options: ProductOptions) {
+    setCart((current) =>
+      current.map((item) => {
+        if (item.key !== itemKey) return item
+        const stock = item.variant?.stock_quantity ?? item.product.stock_quantity
+        const quantity = item.half_and_half
+          ? Math.max(1, Math.round(options.quantity))
+          : normalizeQuantity(item.product, stock, options.quantity)
+        return {
+          ...item,
+          quantity,
+          unit_price: options.unit_price,
+          discount: Math.min(options.discount, quantity * options.unit_price),
+          notes: options.notes,
+        }
+      })
     )
   }
 
@@ -1548,8 +1626,9 @@ export function PosSellPage({
         focusSearch()
         return true
       }
-      if (optionsItem) {
+      if (optionsItem || editingLine) {
         setOptionsItem(null)
+        setEditingLine(null)
         focusSearch()
         return true
       }
@@ -1616,7 +1695,7 @@ export function PosSellPage({
     }
 
     // F1 abre e fecha o carrinho ampliado.
-    if (key === "F1" && !payDialogOpen && !quickCustomerOpen && !cancelDialogOpen && !optionsItem) {
+    if (key === "F1" && !payDialogOpen && !quickCustomerOpen && !cancelDialogOpen && !optionsItem && !editingLine) {
       event.preventDefault()
       setCartDialogOpen(!cartDialogOpen)
       return
@@ -1636,6 +1715,7 @@ export function PosSellPage({
       cashSessionDialogOpen ||
       halfAndHalfDialogOpen ||
       optionsItem ||
+      editingLine ||
       operatorDialogOpen
     ) {
       return
@@ -2095,163 +2175,75 @@ export function PosSellPage({
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="truncate text-sm font-semibold">
-                                  {cartItemName(item)}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-baseline gap-1.5 text-sm font-semibold">
+                                  <span className="shrink-0 text-blue-300">{formatQuantity(item.quantity)}×</span>
+                                  <span className="truncate">{cartItemName(item)}</span>
                                 </div>
-                                <div className="flex flex-wrap gap-1 pt-1">
-                                  <Badge variant="outline">
-                                    {formatCurrency(cartItemTotal(item))}
-                                  </Badge>
-                                  {itemHasPriceChange(item) ? (
-                                    <Badge variant="destructive">
-                                      <ShieldCheck className="size-3" />
-                                      Preço
-                                    </Badge>
-                                  ) : null}
-                                  {item.half_and_half ? (
-                                    <Badge variant="secondary">Meio a meio</Badge>
-                                  ) : null}
-                                  {needsPrescription ? (
-                                    <Badge variant="destructive">
-                                      <Pill className="size-3" />
-                                      Receita
-                                    </Badge>
-                                  ) : null}
-                                  {isSelected ? <ShortcutKey>Del</ShortcutKey> : null}
+                                <div className="mt-0.5 text-xs text-gray-400">
+                                  {formatCurrency(item.unit_price)} cada
+                                  {item.discount > 0 ? ` · desconto ${formatCurrency(item.discount)}` : ""}
                                 </div>
+                                {item.notes.trim() ? (
+                                  <div className="mt-1 text-xs font-medium text-amber-400">Obs: {item.notes}</div>
+                                ) : null}
+                                {itemHasPriceChange(item) || item.half_and_half || needsPrescription ? (
+                                  <div className="flex flex-wrap gap-1 pt-1">
+                                    {itemHasPriceChange(item) ? (
+                                      <Badge variant="destructive">
+                                        <ShieldCheck className="size-3" />
+                                        Preço
+                                      </Badge>
+                                    ) : null}
+                                    {item.half_and_half ? <Badge variant="secondary">Meio a meio</Badge> : null}
+                                    {needsPrescription ? (
+                                      <Badge variant="destructive">
+                                        <Pill className="size-3" />
+                                        Receita
+                                      </Badge>
+                                    ) : null}
+                                  </div>
+                                ) : null}
                               </div>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => removeFromCart(item.key)}
-                                aria-label="Remover item"
-                              >
-                                <X className="size-4" />
-                              </Button>
-                            </div>
-
-                            {isSelected ? (
-                            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                              <span className="inline-flex items-center gap-1">
-                                Quantidade
-                                <ShortcutKey>F4</ShortcutKey>
-                                <ShortcutKey>+/-</ShortcutKey>
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                Desconto
-                                <ShortcutKey>F5</ShortcutKey>
-                              </span>
-                            </div>
-                            ) : null}
-
-                            {!isSelected ? (
-                              <div className="mt-1 flex items-center justify-between gap-2 text-xs text-gray-400">
-                                <span>
-                                  {formatQuantity(item.quantity)} × {formatCurrency(item.unit_price)}
-                                  {item.discount > 0 ? ` · desc. ${formatCurrency(item.discount)}` : ""}
-                                </span>
-                                {item.notes.trim() ? <span className="truncate italic">{item.notes}</span> : null}
-                              </div>
-                            ) : (
-                            <div className="mt-1.5 grid grid-cols-[auto_64px_auto_1fr] items-center gap-1.5">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => updateQuantity(item.key, -1)}
-                              >
-                                <Minus className="size-3" />
-                              </Button>
-                              <input
-                                ref={(node) => {
-                                  quantityInputRefs.current[item.key] = node
-                                }}
-                                type="number"
-                                min={item.half_and_half || !item.product.allow_fractional_quantity ? "1" : "0.001"}
-                                step={item.half_and_half || !item.product.allow_fractional_quantity ? "1" : "0.001"}
-                                className="h-7 rounded border border-gray-700 bg-gray-900 px-1.5 text-center text-sm font-medium text-white outline-none focus:border-blue-500"
-                                value={formatQuantity(item.quantity)}
-                                onFocus={() => setSelectedCartItemKey(item.key)}
-                                onChange={(event) =>
-                                  updateQuantityValue(item.key, event.target.value)
-                                }
-                                aria-label="Quantidade"
-                              />
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => updateQuantity(item.key, 1)}
-                              >
-                                <Plus className="size-3" />
-                              </Button>
-                              <div className="grid grid-cols-2 gap-1">
-                                <label className="flex items-center gap-1">
-                                  <span className="text-xs text-gray-500">R$</span>
-                                  <input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    className="h-7 min-w-0 rounded border border-gray-700 bg-gray-900 px-1.5 text-xs text-white outline-none focus:border-blue-500"
-                                    value={item.unit_price}
-                                    onFocus={() => setSelectedCartItemKey(item.key)}
-                                    onChange={(event) =>
-                                      updateItemPrice(item.key, event.target.value)
-                                    }
-                                  />
-                                </label>
-                                <label className="flex items-center gap-1">
-                                  <Percent className="size-3 text-gray-500" />
-                                  <input
-                                    ref={(node) => {
-                                      discountInputRefs.current[item.key] = node
+                              <div className="flex shrink-0 flex-col items-end gap-1">
+                                <span className="text-sm font-bold">{formatCurrency(cartItemTotal(item))}</span>
+                                <div className="flex items-center">
+                                  {isSelected ? <ShortcutKey>F4</ShortcutKey> : null}
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    onClick={() => {
+                                      setSelectedCartItemKey(item.key)
+                                      setEditingLine({ key: item.key, focus: "quantity" })
                                     }}
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    className="h-7 min-w-0 rounded border border-gray-700 bg-gray-900 px-1.5 text-xs text-white outline-none focus:border-blue-500"
-                                    value={item.discount || ""}
-                                    onFocus={() => setSelectedCartItemKey(item.key)}
-                                    onChange={(event) =>
-                                      updateItemDiscount(item.key, event.target.value)
-                                    }
-                                  />
-                                </label>
+                                    aria-label="Editar item"
+                                    title="Editar item (F4)"
+                                  >
+                                    <Pencil className="size-4" />
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    onClick={() => removeFromCart(item.key)}
+                                    aria-label="Remover item"
+                                    title="Remover item (Del)"
+                                  >
+                                    <X className="size-4" />
+                                  </Button>
+                                </div>
                               </div>
                             </div>
-
-                            )}
-
-                            {isSelected && (saleMode === "restaurant" || saleMode === "pharmacy" || needsPrescription) ? (
-                              <div className="mt-2 space-y-2">
-                                {saleMode === "restaurant" ? (
-                                  <label className="space-y-1 text-xs">
-                                    <span className="font-medium">Observação do item</span>
-                                    <Input
-                                      className="h-7 border-gray-700 bg-gray-900 text-xs text-white placeholder:text-gray-500"
-                                      value={item.notes}
-                                      onChange={(event) =>
-                                        updateItemNotes(item.key, event.target.value)
-                                      }
-                                      placeholder="Sem cebola, ponto da carne..."
-                                    />
-                                  </label>
-                                ) : null}
-                                {needsPrescription ? (
-                                  <label className="flex items-center gap-2 text-xs font-medium">
-                                    <input
-                                      type="checkbox"
-                                      checked={item.prescription_checked}
-                                      onChange={(event) =>
-                                        togglePrescriptionCheck(item.key, event.target.checked)
-                                      }
-                                    />
-                                    Receita/conferência do item
-                                  </label>
-                                ) : null}
-                              </div>
+                            {needsPrescription ? (
+                              <label className="mt-2 flex items-center gap-2 text-xs font-medium">
+                                <input
+                                  type="checkbox"
+                                  checked={item.prescription_checked}
+                                  onChange={(event) => togglePrescriptionCheck(item.key, event.target.checked)}
+                                />
+                                Receita/conferência do item
+                              </label>
                             ) : null}
                           </div>
                         )
@@ -2441,7 +2433,23 @@ export function PosSellPage({
 
       <ProductOptionsDialog
         target={
-          optionsItem
+          editingCartItem
+            ? {
+                key: `edit:${editingCartItem.key}`,
+                name: cartItemName(editingCartItem),
+                category: editingCartItem.product.category ?? "",
+                unit: editingCartItem.product.unit,
+                unit_price: editingCartItem.unit_price,
+                allow_fractional_quantity:
+                  !editingCartItem.half_and_half && editingCartItem.product.allow_fractional_quantity,
+                initial: {
+                  quantity: editingCartItem.quantity,
+                  discount: editingCartItem.discount,
+                  notes: editingCartItem.notes,
+                },
+                focus: editingLine?.focus,
+              }
+            : optionsItem
             ? {
                 key: optionsItem.key,
                 name: optionsItem.name,
@@ -2455,9 +2463,16 @@ export function PosSellPage({
         showNotes={saleMode === "restaurant"}
         onClose={() => {
           setOptionsItem(null)
+          setEditingLine(null)
           focusSearch()
         }}
         onAdd={(options) => {
+          if (editingCartItem) {
+            saveCartItem(editingCartItem.key, options)
+            setEditingLine(null)
+            focusSearch()
+            return
+          }
           if (optionsItem) addToCart(optionsItem, options)
           setOptionsItem(null)
         }}

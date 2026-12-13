@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { FormEvent } from "react"
-import { Minus, Plus, ShoppingCart } from "lucide-react"
+import { Check, Minus, Plus, ShoppingCart } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -11,6 +11,7 @@ export type ProductOptions = {
   quantity: number
   discount: number
   notes: string
+  unit_price: number
 }
 
 export type ProductOptionsTarget = {
@@ -20,11 +21,16 @@ export type ProductOptionsTarget = {
   unit: string
   unit_price: number
   allow_fractional_quantity: boolean
+  /** Preenchido ao editar um item que já está no carrinho. */
+  initial?: Omit<ProductOptions, "unit_price">
+  /** Campo que recebe o foco ao abrir (F4 quantidade, F5 desconto). */
+  focus?: "quantity" | "discount"
 }
 
 const SUGGESTED_NOTES = ["Sem cebola", "Sem sal", "Bem passado", "Ao ponto", "Mal passado", "Para viagem"]
 
-// Escolhe quantidade, desconto e observação antes do produto entrar no carrinho.
+// Escolhe quantidade, desconto e observação antes do produto entrar no carrinho,
+// e edita depois um item que já está lá.
 export function ProductOptionsDialog({
   target,
   showNotes,
@@ -58,15 +64,18 @@ function ProductOptionsForm({
 }) {
   const fractional = target.allow_fractional_quantity
   const step = fractional ? 0.001 : 1
-  const [quantityText, setQuantityText] = useState("1")
-  const [discountText, setDiscountText] = useState("")
+  const editing = Boolean(target.initial)
+  const [quantityText, setQuantityText] = useState(String(target.initial?.quantity ?? 1))
+  const [discountText, setDiscountText] = useState(target.initial?.discount ? String(target.initial.discount) : "")
   const [discountMode, setDiscountMode] = useState<"value" | "percent">("value")
-  const [notes, setNotes] = useState("")
+  const [notes, setNotes] = useState(target.initial?.notes ?? "")
+  const [priceText, setPriceText] = useState(String(target.unit_price))
+  const unitPrice = editing ? Math.max(0, Number(priceText.replace(",", ".")) || 0) : target.unit_price
 
   const quantity = fractional
     ? Math.max(step, Number(quantityText.replace(",", ".")) || step)
     : Math.max(1, Math.round(Number(quantityText) || 1))
-  const gross = quantity * target.unit_price
+  const gross = quantity * unitPrice
   const discountInput = Math.max(0, Number(discountText.replace(",", ".")) || 0)
   const discount = Math.min(gross, discountMode === "percent" ? (gross * Math.min(discountInput, 100)) / 100 : discountInput)
   const total = Math.max(0, gross - discount)
@@ -87,7 +96,7 @@ function ProductOptionsForm({
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    onAdd({ quantity, discount: Math.round(discount * 100) / 100, notes: notes.trim() })
+    onAdd({ quantity, discount: Math.round(discount * 100) / 100, notes: notes.trim(), unit_price: unitPrice })
   }
 
   return (
@@ -106,7 +115,7 @@ function ProductOptionsForm({
             <Minus className="size-4" />
           </Button>
           <Input
-            autoFocus
+            autoFocus={target.focus !== "discount"}
             type="number"
             min={fractional ? "0.001" : "1"}
             step={fractional ? "0.001" : "1"}
@@ -144,6 +153,8 @@ function ProductOptionsForm({
             min="0"
             step="0.01"
             max={discountMode === "percent" ? "100" : undefined}
+            autoFocus={target.focus === "discount"}
+            onFocus={(event) => event.target.select()}
             className="w-32"
             placeholder={discountMode === "percent" ? "0 %" : "0,00"}
             value={discountText}
@@ -153,6 +164,20 @@ function ProductOptionsForm({
           {discount > 0 ? <span className="text-sm text-muted-foreground">− {formatCurrency(discount)}</span> : null}
         </div>
       </div>
+
+      {editing ? (
+        <label className="block space-y-1.5">
+          <span className="text-sm font-medium">Preço unitário (R$)</span>
+          <Input
+            type="number"
+            min="0"
+            step="0.01"
+            className="w-32"
+            value={priceText}
+            onChange={(event) => setPriceText(event.target.value)}
+          />
+        </label>
+      ) : null}
 
       {showNotes ? (
         <div className="space-y-1.5">
@@ -185,8 +210,8 @@ function ProductOptionsForm({
             Cancelar
           </Button>
           <Button type="submit">
-            <ShoppingCart className="size-4" />
-            Adicionar
+            {editing ? <Check className="size-4" /> : <ShoppingCart className="size-4" />}
+            {editing ? "Salvar" : "Adicionar"}
           </Button>
         </div>
       </DialogFooter>

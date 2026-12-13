@@ -1,0 +1,273 @@
+import { GlassWater, Power, UtensilsCrossed, Wheat } from "lucide-react"
+import { Link } from "react-router-dom"
+
+import { Input } from "@/components/ui/input"
+import { Select } from "@/components/ui/select"
+import { cn } from "@/lib/utils"
+
+import { OptionGroupsEditor } from "./OptionGroupsEditor"
+import { restaurantItemType, restaurantTypeDefaults, type RestaurantItemType, type RestaurantProductForm } from "./restaurantProduct"
+
+// Cadastro de produto no segmento restaurante: só o que faz sentido para prato, bebida e insumo.
+// Os campos de farmácia/varejo (dosagem, receita, controlado, SKU, marca) não aparecem.
+
+const TYPES: Array<{ key: RestaurantItemType; label: string; hint: string; icon: typeof Wheat }> = [
+  { key: "dish", label: "Prato ou drink", hint: "Preparado na casa. Os ingredientes saem do estoque pela ficha técnica.", icon: UtensilsCrossed },
+  { key: "resale", label: "Bebida ou revenda", hint: "Vendido como chega (lata, água, sobremesa pronta). Controla estoque próprio.", icon: GlassWater },
+  { key: "ingredient", label: "Insumo", hint: "Ingrediente comprado e usado nas fichas técnicas. Não aparece no cardápio.", icon: Wheat },
+]
+
+const INGREDIENT_UNITS = [
+  ["kg", "Quilo (kg)"],
+  ["g", "Grama (g)"],
+  ["L", "Litro (L)"],
+  ["ml", "Mililitro (ml)"],
+  ["un", "Unidade (un)"],
+  ["cx", "Caixa (cx)"],
+  ["pct", "Pacote (pct)"],
+] as const
+
+const STATION_OPTIONS = [
+  { value: "", label: "Automático" },
+  { value: "kitchen", label: "Cozinha" },
+  { value: "bar", label: "Bar" },
+  { value: "none", label: "Direto (não passa pela cozinha)" },
+]
+
+const label = "space-y-1 text-sm"
+const caption = "font-medium"
+const checkbox = "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+
+export function RestaurantProductFields({
+  form,
+  patch,
+  categories,
+  branches,
+  onBranchChange,
+  editing,
+}: {
+  form: RestaurantProductForm
+  patch: (values: Partial<RestaurantProductForm>) => void
+  categories: Array<{ id: string; name: string }>
+  branches: Array<{ id: string; name: string }>
+  onBranchChange: (branchId: string) => void
+  editing: boolean
+}) {
+  const type = restaurantItemType(form)
+  const current = TYPES.find((t) => t.key === type) ?? TYPES[0]
+  const byWeight = type === "dish" && form.unit === "kg"
+  const unitLabel = INGREDIENT_UNITS.find(([value]) => value === form.unit)?.[0] ?? form.unit
+
+  const priceField = (
+    <label className={label}>
+      <span className={caption}>{byWeight ? "Preço por kg *" : "Preço de venda *"}</span>
+      <Input required type="number" min="0" step="0.01" value={form.price} onChange={(e) => patch({ price: e.target.value })} />
+    </label>
+  )
+  const stationField = (
+    <label className={label}>
+      <span className={caption}>Preparo em</span>
+      <Select
+        aria-label="Preparo em"
+        value={form.prep_station}
+        onValueChange={(value) => patch({ prep_station: value as RestaurantProductForm["prep_station"] })}
+        options={STATION_OPTIONS.map((option) =>
+          option.value === ""
+            ? { ...option, label: type === "dish" ? "Automático (cozinha)" : "Automático (direto)" }
+            : option
+        )}
+      />
+    </label>
+  )
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <div role="radiogroup" aria-label="Tipo de item" className="grid gap-2 sm:grid-cols-3">
+          {TYPES.map((t) => {
+            const Icon = t.icon
+            const on = t.key === type
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => !on && patch(restaurantTypeDefaults(t.key))}
+                className={cn(
+                  "flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors",
+                  on ? "border-primary bg-primary/10 text-foreground ring-1 ring-primary" : "hover:bg-slate-50 dark:hover:bg-slate-800"
+                )}
+              >
+                <Icon className="size-4 shrink-0" />
+                {t.label}
+              </button>
+            )
+          })}
+        </div>
+        <p className="text-xs text-muted-foreground">{current.hint}</p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={cn(label, "sm:col-span-2")}>
+          <span className={caption}>Nome *</span>
+          <Input
+            required
+            placeholder={type === "ingredient" ? "Ex.: Carne moída, Queijo muçarela" : type === "dish" ? "Ex.: X-Burguer, Caipirinha" : "Ex.: Refrigerante lata"}
+            value={form.name}
+            onChange={(e) => patch({ name: e.target.value })}
+          />
+        </label>
+        <label className={label}>
+          <span className={caption}>{type === "ingredient" ? "Grupo" : "Seção do cardápio"}</span>
+          {categories.length > 0 ? (
+            <Select
+              value={form.category_id}
+              onValueChange={(value) => patch({ category_id: value })}
+              options={[{ value: "", label: "Sem seção" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+            />
+          ) : (
+            <Input
+              placeholder={type === "ingredient" ? "Ex.: Carnes, Hortifrúti" : "Ex.: Lanches, Bebidas, Sobremesas"}
+              value={form.category}
+              onChange={(e) => patch({ category: e.target.value })}
+            />
+          )}
+        </label>
+        {branches.length > 1 ? (
+          <label className={label}>
+            <span className={caption}>Filial</span>
+            <Select
+              value={form.branch_id}
+              onValueChange={onBranchChange}
+              options={[{ value: "", label: "Todas as filiais" }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
+            />
+          </label>
+        ) : null}
+        {type !== "ingredient" ? (
+          <label className={cn(label, "sm:col-span-2")}>
+            <span className={caption}>Descrição no cardápio</span>
+            <textarea
+              className="min-h-16 w-full rounded-lg border bg-white px-2.5 py-2 text-sm outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50 dark:bg-[color:var(--bg-surface)]"
+              placeholder="Ingredientes, acompanhamentos, tamanho da porção..."
+              value={form.description}
+              onChange={(e) => patch({ description: e.target.value })}
+            />
+          </label>
+        ) : null}
+      </div>
+
+      {type === "dish" ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-4">
+            {priceField}
+            <label className={label}>
+              <span className={caption}>Custo</span>
+              <Input type="number" min="0" step="0.01" placeholder="Pela ficha técnica" value={form.cost_price} onChange={(e) => patch({ cost_price: e.target.value })} />
+            </label>
+            <label className={label}>
+              <span className={caption}>Porção</span>
+              <Input placeholder="300 g, serve 2..." value={form.size_label} onChange={(e) => patch({ size_label: e.target.value })} />
+            </label>
+            <label className={label}>
+              <span className={caption}>Tempo de preparo (min)</span>
+              <Input type="number" min="0" step="1" value={form.preparation_time_minutes} onChange={(e) => patch({ preparation_time_minutes: e.target.value })} />
+            </label>
+            {stationField}
+            <label className={cn(checkbox, "self-end sm:col-span-2")}>
+              <input
+                type="checkbox"
+                checked={byWeight}
+                onChange={(e) => patch(e.target.checked ? { unit: "kg", allow_fractional_quantity: true } : { unit: "un", allow_fractional_quantity: false })}
+              />
+              Vendido por quilo (self-service)
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            O estoque dos ingredientes baixa a cada venda pela{" "}
+            <Link to="/app/recipes" className="font-medium text-primary underline-offset-2 hover:underline">
+              ficha técnica
+            </Link>
+            , que também calcula o custo do prato.
+          </p>
+        </>
+      ) : null}
+
+      {type === "resale" ? (
+        <div className="grid gap-3 sm:grid-cols-4">
+          {priceField}
+          <label className={label}>
+            <span className={caption}>Custo</span>
+            <Input type="number" min="0" step="0.01" value={form.cost_price} onChange={(e) => patch({ cost_price: e.target.value })} />
+          </label>
+          <label className={label}>
+            <span className={caption}>Código de barras</span>
+            <Input value={form.barcode} onChange={(e) => patch({ barcode: e.target.value })} />
+          </label>
+          {stationField}
+          <label className={label}>
+            <span className={caption}>Estoque</span>
+            <Input type="number" step="1" value={form.stock_quantity} onChange={(e) => patch({ stock_quantity: e.target.value })} />
+          </label>
+          <label className={label}>
+            <span className={caption}>Avisar abaixo de</span>
+            <Input type="number" min="0" step="1" value={form.min_stock_quantity} onChange={(e) => patch({ min_stock_quantity: e.target.value })} />
+          </label>
+          <label className={cn(checkbox, "self-end sm:col-span-2")}>
+            <input type="checkbox" checked={form.track_inventory} onChange={(e) => patch({ track_inventory: e.target.checked })} />
+            Controlar estoque deste item
+          </label>
+        </div>
+      ) : null}
+
+      {type === "ingredient" ? (
+        <div className="grid gap-3 sm:grid-cols-4">
+          <label className={label}>
+            <span className={caption}>Unidade de medida</span>
+            <Select
+              value={form.unit}
+              onValueChange={(value) => patch({ unit: value, allow_fractional_quantity: value !== "un" && value !== "cx" && value !== "pct" })}
+              options={INGREDIENT_UNITS.map(([value, text]) => ({ value, label: text }))}
+            />
+          </label>
+          <label className={label}>
+            <span className={caption}>Custo por {unitLabel}</span>
+            <Input type="number" min="0" step="0.01" value={form.cost_price} onChange={(e) => patch({ cost_price: e.target.value })} />
+          </label>
+          <label className={label}>
+            <span className={caption}>Estoque ({unitLabel})</span>
+            <Input type="number" step="0.001" value={form.stock_quantity} onChange={(e) => patch({ stock_quantity: e.target.value })} />
+          </label>
+          <label className={label}>
+            <span className={caption}>Avisar abaixo de ({unitLabel})</span>
+            <Input type="number" min="0" step="0.001" value={form.min_stock_quantity} onChange={(e) => patch({ min_stock_quantity: e.target.value })} />
+          </label>
+          <label className={label}>
+            <span className={caption}>Código de barras</span>
+            <Input value={form.barcode} onChange={(e) => patch({ barcode: e.target.value })} />
+          </label>
+          <label className={label}>
+            <span className={caption}>Marca</span>
+            <Input value={form.brand} onChange={(e) => patch({ brand: e.target.value })} />
+          </label>
+          <label className={cn(checkbox, "self-end")}>
+            <input type="checkbox" checked={form.perishable} onChange={(e) => patch({ perishable: e.target.checked })} />
+            Perecível
+          </label>
+        </div>
+      ) : null}
+
+      {editing ? (
+        <label className={cn(checkbox, "w-fit")}>
+          <input type="checkbox" checked={form.active} onChange={(e) => patch({ active: e.target.checked })} />
+          <Power className="size-4 text-muted-foreground" />
+          Ativo
+        </label>
+      ) : null}
+
+      {type !== "ingredient" ? (
+        <OptionGroupsEditor value={form.option_groups} onChange={(next) => patch({ option_groups: next })} />
+      ) : null}
+    </div>
+  )
+}

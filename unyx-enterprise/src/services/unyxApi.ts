@@ -4614,6 +4614,7 @@ export interface ProductInput {
   preparation_time_minutes: number | null
   prep_station?: "kitchen" | "bar" | "none" | null
   option_groups?: ProductOptionGroup[]
+  menu_item?: boolean
 }
 
 export interface ProductCategoryInput {
@@ -5102,7 +5103,7 @@ function normalizeProductInput(input: ProductInput) {
     unit: input.unit.trim() || "un",
     price: Math.max(0, Number(input.price) || 0),
     cost_price: input.cost_price == null ? null : Math.max(0, Number(input.cost_price) || 0),
-    stock_quantity: Math.max(0, Number(input.stock_quantity) || 0),
+    stock_quantity: Number(input.stock_quantity) || 0,
     min_stock_quantity: Math.max(0, Number(input.min_stock_quantity) || 0),
     preparation_time_minutes:
       input.preparation_time_minutes == null
@@ -5133,7 +5134,7 @@ function normalizeVariantInput(input: ProductVariantInput) {
     sku: input.sku?.trim() || null,
     price: Math.max(0, Number(input.price) || 0),
     cost_price: input.cost_price == null ? null : Math.max(0, Number(input.cost_price) || 0),
-    stock_quantity: Math.max(0, Number(input.stock_quantity) || 0),
+    stock_quantity: Number(input.stock_quantity) || 0,
     sort_order: Number(input.sort_order) || 0,
   }
 }

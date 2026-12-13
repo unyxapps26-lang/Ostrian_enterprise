@@ -262,3 +262,30 @@ test("kitchen prints a ticket on demand and auto-prints only new orders", async 
   expect(auto).toContain("Mal passado")
   expect(auto).not.toContain("Batata frita")
 })
+
+test("restaurant product form shows only restaurant fields per item type", async ({ page }) => {
+  await mockRestaurant(page, {})
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/products")
+  await page.getByRole("button", { name: "Novo produto" }).click({ timeout: 20_000 })
+  const dialog = page.getByRole("dialog", { name: "Cadastrar produto" })
+  const types = dialog.getByRole("radiogroup", { name: "Tipo de item" })
+  await expect(types.getByRole("radio", { name: "Prato ou drink" })).toHaveAttribute("aria-checked", "true")
+  for (const hidden of ["Dosagem", "SKU", "Marca / laboratorio", "Exige receita", "Controlado"]) {
+    await expect(dialog.getByText(hidden, { exact: true })).toHaveCount(0)
+  }
+  await expect(dialog.getByText("Porção", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("Opções e adicionais")).toBeVisible()
+  await page.screenshot({ path: "test-results/restaurant-product-dish.png" })
+
+  await types.getByRole("radio", { name: "Insumo" }).click()
+  await expect(dialog.getByText("Unidade de medida")).toBeVisible()
+  await expect(dialog.getByText("Custo por kg")).toBeVisible()
+  await expect(dialog.getByText("Preço de venda *")).toHaveCount(0)
+  await expect(dialog.getByText("Opções e adicionais")).toHaveCount(0)
+  await page.screenshot({ path: "test-results/restaurant-product-ingredient.png" })
+
+  await types.getByRole("radio", { name: "Bebida ou revenda" }).click()
+  await expect(dialog.getByText("Código de barras")).toBeVisible()
+  await expect(dialog.getByText("Controlar estoque deste item")).toBeVisible()
+})

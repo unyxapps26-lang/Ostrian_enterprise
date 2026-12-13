@@ -299,13 +299,12 @@ function tracksInventory(product: Product) {
   return product.track_inventory ?? true
 }
 
-function normalizeQuantity(product: Product, stock: number, value: number) {
+// Estoque pode ficar negativo (vende antes de lançar a compra): a quantidade não é limitada pelo saldo.
+function normalizeQuantity(product: Product, _stock: number, value: number) {
   const min = product.allow_fractional_quantity ? 0.001 : 1
-  const base = product.allow_fractional_quantity
+  return product.allow_fractional_quantity
     ? Math.max(min, Number(value) || min)
     : Math.max(1, Math.round(Number(value) || 1))
-  if (!tracksInventory(product)) return base
-  return Math.min(base, Math.max(min, stock))
 }
 
 function itemHasPrescriptionRule(item: CartItem) {
@@ -832,10 +831,6 @@ export function PosSellPage({
 
   function addToCart(item: SellableItem) {
     setSaleError(null)
-    if (tracksInventory(item.product) && item.stock_quantity <= 0) {
-      setSaleError("Produto sem estoque disponivel.")
-      return
-    }
 
     setCart((current) => {
       const existing = current.findIndex((cartItem) => cartItem.key === item.key)
@@ -1422,16 +1417,6 @@ export function PosSellPage({
       return
     }
 
-    const invalidStock = cart.find((item) => {
-      if (item.half_and_half) return false
-      const stock = item.variant?.stock_quantity ?? item.product.stock_quantity
-      return tracksInventory(item.product) && item.quantity > stock
-    })
-    if (invalidStock) {
-      setSaleError(`Estoque insuficiente para ${cartItemName(invalidStock)}.`)
-      return
-    }
-
     try {
       const saleItems = cart.map((item) => ({
         product_id: item.half_and_half ? null : item.product.id,
@@ -2010,7 +1995,6 @@ export function PosSellPage({
                           type="button"
                           className="min-h-32 rounded-xl border border-gray-800 bg-gray-900 p-3 text-left text-white transition-colors hover:border-blue-500 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-55"
                           onClick={() => addToCart(item)}
-                          disabled={stockBlocked}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">

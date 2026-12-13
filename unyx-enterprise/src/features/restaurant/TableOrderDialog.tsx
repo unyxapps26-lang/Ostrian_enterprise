@@ -108,7 +108,13 @@ export function TableOrderDialog({
   const menu = useMemo(
     () =>
       (products.data ?? [])
-        .filter((p) => p.active !== false && Number(p.price) > 0 && (!p.branch_id || p.branch_id === order.branch_id))
+        .filter(
+          (p) =>
+            p.active !== false &&
+            p.menu_item !== false &&
+            Number(p.price) > 0 &&
+            (!p.branch_id || p.branch_id === order.branch_id)
+        )
         .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
     [order.branch_id, products.data]
   )

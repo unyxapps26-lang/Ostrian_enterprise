@@ -55,6 +55,11 @@ alter table public.products add constraint products_option_groups_check
 comment on column public.products.option_groups is
   'Grupos de opções do cardápio (ponto da carne, tamanho, adicionais): [{id,name,min,max,options:[{id,name,price}]}].';
 
+-- Restaurante: insumo (ingrediente das fichas técnicas) não aparece no cardápio nem entra em comanda.
+alter table public.products add column if not exists menu_item boolean not null default true;
+comment on column public.products.menu_item is
+  'Vai para o cardápio/comanda. Falso = insumo (ingrediente comprado e consumido pelas fichas técnicas).';
+
 -- ---------------------------------------------------------------- itens: opções escolhidas
 alter table public.table_order_items add column if not exists options jsonb not null default '[]'::jsonb;
 comment on column public.table_order_items.options is
@@ -89,8 +94,9 @@ begin
     if v_qty is null or v_qty <= 0 or v_qty > 999 then raise exception 'Quantidade inválida.'; end if;
     select pr.id, pr.name, pr.price, pr.allow_fractional_quantity, pr.option_groups into p from products pr
      where pr.id = nullif(v_item->>'product_id', '')::uuid and pr.organization_id = o.org_id and pr.active
+       and pr.menu_item
        and (pr.branch_id is null or pr.branch_id = o.branch_id);
-    if p.id is null then raise exception 'Produto não encontrado ou inativo.'; end if;
+    if p.id is null then raise exception 'Produto não encontrado, inativo ou fora do cardápio.'; end if;
     if not p.allow_fractional_quantity and v_qty <> trunc(v_qty) then
       raise exception 'O produto % só aceita quantidade inteira.', p.name;
     end if;

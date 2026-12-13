@@ -55,7 +55,8 @@ import {
 } from "@/hooks/useUnyxData"
 import { ProductExtrasPanel } from "@/features/pos/ProductExtrasPanel"
 import { ProductXmlImportDialog } from "@/features/pos/ProductXmlImportDialog"
-import { OptionGroupsEditor } from "@/features/restaurant/OptionGroupsEditor"
+import { RestaurantProductFields } from "@/features/restaurant/RestaurantProductFields"
+import { restaurantTypeDefaults } from "@/features/restaurant/restaurantProduct"
 import { fromGroupDrafts, productGroups, toGroupDrafts, type OptionGroupDraft } from "@/features/restaurant/menuOptions"
 import { formatCurrency } from "@/lib/format"
 import { cellToText, getCell, normalizeColumn, parseSpreadsheet } from "@/lib/spreadsheet"
@@ -149,6 +150,8 @@ type ProductForm = {
   preparation_time_minutes: string
   prep_station: "" | "kitchen" | "bar" | "none"
   option_groups: OptionGroupDraft[]
+  /** Restaurante: falso = insumo (não vai para o cardápio). */
+  menu_item: boolean
   active: boolean
 }
 
@@ -198,6 +201,7 @@ function emptyProductForm(branchId?: string | null): ProductForm {
     preparation_time_minutes: "",
     prep_station: "",
     option_groups: [],
+    menu_item: true,
     active: true,
   }
 }
@@ -243,6 +247,7 @@ function productFormToInput(
   if ("error" in options) throw new Error(options.error)
   return {
     option_groups: options.groups,
+    menu_item: form.menu_item,
     branch_id: form.branch_id || null,
     category_id: form.category_id || null,
     name: form.name.trim(),
@@ -257,7 +262,7 @@ function productFormToInput(
     unit: form.unit.trim() || "un",
     price: Math.max(0, Number(form.price) || 0),
     cost_price: optionalMoney(form.cost_price),
-    stock_quantity: Math.max(0, Number(form.stock_quantity) || 0),
+    stock_quantity: Number(form.stock_quantity) || 0,
     min_stock_quantity: Math.max(0, Number(form.min_stock_quantity) || 0),
     max_stock_quantity: form.max_stock_quantity.trim() ? Math.max(0, Number(form.max_stock_quantity) || 0) : null,
     track_inventory: form.track_inventory,
@@ -290,7 +295,7 @@ function variantFormToInput(
     sku: form.sku.trim() || null,
     price: Math.max(0, Number(form.price) || 0),
     cost_price: optionalMoney(form.cost_price),
-    stock_quantity: Math.max(0, Number(form.stock_quantity) || 0),
+    stock_quantity: Number(form.stock_quantity) || 0,
     sort_order: Math.round(Number(form.sort_order) || 0),
   }
 }
@@ -1022,7 +1027,9 @@ export function PosProductsPage() {
   function openCreateProduct() {
     setEditingProduct(null)
     setFormError(null)
-    setProductForm(emptyProductForm(selectedBranchId))
+    const empty = emptyProductForm(selectedBranchId)
+    // Restaurante começa em "Prato ou drink".
+    setProductForm(isRestaurant ? { ...empty, ...restaurantTypeDefaults("dish") } : empty)
     setProductDialogOpen(true)
   }
 
@@ -1058,6 +1065,7 @@ export function PosProductsPage() {
           : "",
       prep_station: product.prep_station ?? "",
       option_groups: toGroupDrafts(productGroups(product)),
+      menu_item: product.menu_item ?? true,
       active: product.active,
     })
     setProductDialogOpen(true)
@@ -1675,6 +1683,17 @@ export function PosProductsPage() {
             </DialogTitle>
           </DialogHeader>
           <form className="space-y-4" onSubmit={(e) => void handleProductSubmit(e)}>
+            {isRestaurant ? (
+              <RestaurantProductFields
+                form={productForm}
+                patch={(values) => setProductForm((prev) => ({ ...prev, ...values }))}
+                categories={compatibleCategories}
+                branches={allBranches}
+                onBranchChange={handleProductBranchChange}
+                editing={Boolean(editingProduct)}
+              />
+            ) : (
+            <>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1 text-sm sm:col-span-2">
                 <span className="font-medium">Nome *</span>
@@ -1814,7 +1833,6 @@ export function PosProductsPage() {
                 <span className="font-medium">Estoque</span>
                 <Input
                   type="number"
-                  min="0"
                   step={productForm.allow_fractional_quantity ? "0.001" : "1"}
                   value={productForm.stock_quantity}
                   onChange={(e) => setProductField("stock_quantity", e.target.value)}
@@ -1914,12 +1932,8 @@ export function PosProductsPage() {
               ) : null}
             </div>
 
-            {isRestaurant ? (
-              <OptionGroupsEditor
-                value={productForm.option_groups}
-                onChange={(next) => setProductField("option_groups", next)}
-              />
-            ) : null}
+            </>
+            )}
 
             {formError ? (
               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300">
@@ -2145,7 +2159,6 @@ export function PosProductsPage() {
                     <span className="font-medium">Estoque</span>
                     <Input
                       type="number"
-                      min="0"
                       step="0.001"
                       value={variantForm.stock_quantity}
                       onChange={(e) =>

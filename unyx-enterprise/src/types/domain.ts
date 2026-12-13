@@ -716,6 +716,8 @@ export interface Product {
   prep_station?: "kitchen" | "bar" | "none" | null
   /** Restaurante: grupos de opções do cardápio (ponto, tamanho, adicionais). */
   option_groups?: ProductOptionGroup[] | null
+  /** Restaurante: falso = insumo (ingrediente), fora do cardápio. */
+  menu_item?: boolean
   active: boolean
   created_at: string
   updated_at: string

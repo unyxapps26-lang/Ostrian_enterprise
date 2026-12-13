@@ -84,6 +84,8 @@ export function TablesPage() {
   const openOrder = useOpenTableOrder()
   const refresh = useRefresh(["table-orders", "restaurant-tables"])
   const canManage = Boolean(profile && canAccessUser(profile, "pos_cash"))
+  // Valores só para caixa e gerência; o garçom vê o salão sem dinheiro.
+  const showValues = canManage
   const now = useNow()
 
   const [selection, setSelection] = useState<{ id: string; mode: TableDialogMode } | null>(null)
@@ -224,9 +226,11 @@ export function TablesPage() {
                   <BellRing className="size-4" />
                   <b>{bills}</b> {bills === 1 ? "conta pedida" : "contas pedidas"}
                 </span>
-                <span>
-                  <b className="text-foreground">{formatBRL(openValue)}</b> em aberto
-                </span>
+                {showValues ? (
+                  <span>
+                    <b className="text-foreground">{formatBRL(openValue)}</b> em aberto
+                  </span>
+                ) : null}
               </div>
             </div>
 
@@ -277,7 +281,7 @@ export function TablesPage() {
                               </div>
                               <div className="flex justify-between font-medium">
                                 <span>{readyCount > 0 ? `${readyCount} pronto${readyCount > 1 ? "s" : ""}` : ""}</span>
-                                <span>{formatBRL(orderSubtotal(order))}</span>
+                                {showValues ? <span>{formatBRL(orderSubtotal(order))}</span> : null}
                               </div>
                               <UnsentBadge count={unsent} />
                             </div>
@@ -336,7 +340,7 @@ export function TablesPage() {
                           <div className="truncate text-xs text-muted-foreground">{order.customer_name ?? "Sem nome"}</div>
                           <div className="mt-auto flex justify-between text-xs font-medium">
                             <span>{elapsedLabel(minutesSince(order.opened_at, now))}</span>
-                            <span>{formatBRL(orderSubtotal(order))}</span>
+                            {showValues ? <span>{formatBRL(orderSubtotal(order))}</span> : null}
                           </div>
                           {isReady ? (
                             <div className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-600 px-1.5 py-0.5 text-xs font-bold text-white">
@@ -393,7 +397,7 @@ export function TablesPage() {
                               {order.pickup_at ? `Retira ${timeLabel(order.pickup_at)}` : "Sem horário"}
                               {left === null ? "" : late ? ` · atrasado ${elapsedLabel(-left)}` : ` · faltam ${elapsedLabel(left)}`}
                             </span>
-                            <span>{formatBRL(orderSubtotal(order))}</span>
+                            {showValues ? <span>{formatBRL(orderSubtotal(order))}</span> : null}
                           </div>
                           <UnsentBadge count={draftCount(order.id)} />
                           <OrderCardActions

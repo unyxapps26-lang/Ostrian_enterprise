@@ -24,6 +24,16 @@ import type { PaymentMethod } from "@/types/domain"
 
 import { formatBRL, parseDecimal } from "../erp/helpers"
 import { EntityPicker, Field, FormError, Notice } from "../erp/ui"
+import {
+  choiceError,
+  chosenOptions,
+  displayName,
+  optionsExtra,
+  optionsLabel,
+  productGroups,
+  toggleChoice,
+  type ChosenOption,
+} from "./menuOptions"
 import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, perPerson, serviceFee } from "./tableMath"
 
 const STATUS_LABEL: Record<TableItemStatus, string> = {
@@ -53,7 +63,16 @@ const PAYMENT_LABEL: Record<PaymentMethod, string> = {
 
 const money = (value: number) => value.toFixed(2).replace(".", ",")
 
-type Draft = { key: string; productId: string; name: string; price: number; quantity: number; notes: string }
+type Draft = {
+  key: string
+  productId: string
+  name: string
+  price: number
+  quantity: number
+  notes: string
+  optionIds: string[]
+  options: ChosenOption[]
+}
 
 // ================================================================ comanda
 
@@ -79,6 +98,7 @@ export function TableOrderDialog({
   const [productId, setProductId] = useState("")
   const [quantity, setQuantity] = useState("1")
   const [notes, setNotes] = useState("")
+  const [chosen, setChosen] = useState<string[]>([])
   const [draft, setDraft] = useState<Draft[]>([])
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<{ item: TableOrderItem | null } | null>(null)
@@ -97,6 +117,8 @@ export function TableOrderDialog({
     [menu]
   )
 
+  const selected = menu.find((p) => p.id === productId) ?? null
+  const groups = productGroups(selected)
   const items = order.table_order_items
   const live = activeItems(order)
   const subtotal = orderSubtotal(order)
@@ -112,18 +134,25 @@ export function TableOrderDialog({
     if (!product.allow_fractional_quantity && !Number.isInteger(qty)) {
       return setError(`${product.name} só aceita quantidade inteira.`)
     }
+    const productOptions = productGroups(product)
+    const problem = choiceError(productOptions, chosen)
+    if (problem) return setError(problem)
+    const options = chosenOptions(productOptions, chosen)
     setDraft((prev) => [
       ...prev,
       {
         key: `${product.id}-${Date.now()}`,
         productId: product.id,
-        name: product.name,
-        price: Number(product.price),
+        name: displayName(product.name, options),
+        price: Number(product.price) + optionsExtra(options),
         quantity: qty,
         notes: notes.trim(),
+        optionIds: chosen,
+        options,
       },
     ])
     setProductId("")
+    setChosen([])
     setQuantity("1")
     setNotes("")
   }
@@ -133,7 +162,13 @@ export function TableOrderDialog({
     try {
       await addItems.mutateAsync({
         orderId: order.id,
-        items: draft.map((d) => ({ product_id: d.productId, variant_id: null, quantity: d.quantity, notes: d.notes || null })),
+        items: draft.map((d) => ({
+          product_id: d.productId,
+          variant_id: null,
+          quantity: d.quantity,
+          notes: d.notes || null,
+          options: d.optionIds,
+        })),
       })
       setDraft([])
     } catch (e) {
@@ -200,7 +235,15 @@ export function TableOrderDialog({
             <div className="text-sm font-medium">Novo pedido</div>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
               <div className="flex-1">
-                <EntityPicker items={menuItems} value={productId} onChange={setProductId} placeholder="Buscar no cardápio" />
+                <EntityPicker
+                  items={menuItems}
+                  value={productId}
+                  onChange={(id) => {
+                    setProductId(id)
+                    setChosen([])
+                  }}
+                  placeholder="Buscar no cardápio"
+                />
               </div>
               <Input
                 aria-label="Quantidade"
@@ -223,6 +266,43 @@ export function TableOrderDialog({
                 Adicionar
               </Button>
             </div>
+            {groups.length > 0 ? (
+              <div className="space-y-2 rounded-md bg-slate-50 p-2 dark:bg-slate-900">
+                {groups.map((group) => (
+                  <div key={group.id} role="group" aria-label={group.name} className="space-y-1">
+                    <div className="text-xs font-medium">
+                      {group.name}
+                      <span className="font-normal text-muted-foreground">
+                        {group.min > 0 ? " · obrigatório" : ""}
+                        {group.max > 1 ? ` · até ${group.max}` : ""}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.options.map((option) => {
+                        const on = chosen.includes(option.id)
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setChosen((prev) => toggleChoice(groups, prev, option.id))}
+                            className={cn(
+                              "rounded-full border px-2.5 py-1 text-xs",
+                              on
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700"
+                            )}
+                          >
+                            {option.name}
+                            {option.price > 0 ? ` +${formatBRL(option.price)}` : ""}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
             {draft.length > 0 ? (
               <div className="space-y-1">
                 {draft.map((d) => (
@@ -272,6 +352,9 @@ export function TableOrderDialog({
                     <div className={cn("truncate", item.status === "cancelled" && "line-through")}>
                       {item.quantity}× {item.product_name}
                     </div>
+                    {item.options.length > 0 ? (
+                      <div className="truncate text-xs">{optionsLabel(item.options)}</div>
+                    ) : null}
                     {item.notes || item.cancel_reason ? (
                       <div className="truncate text-xs text-muted-foreground">
                         {item.cancel_reason ? `Cancelado: ${item.cancel_reason}` : item.notes}

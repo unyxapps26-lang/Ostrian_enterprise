@@ -10,6 +10,7 @@ import {
   Truck,
   UserRound,
   Users,
+  UtensilsCrossed,
   Wallet,
 } from "lucide-react"
 
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ViewTabs } from "@/features/erp/ui"
 import { localDateKey } from "@/features/operational/utils"
+import { useOrganization } from "@/hooks/useUnyxData"
 import { PeopleReport } from "@/features/reports/PeopleReport"
 
 const SalesReport = lazy(() => import("@/features/reports/tabs/SalesReport"))
@@ -31,6 +33,7 @@ const PurchasesReport = lazy(() => import("@/features/reports/tabs/PurchasesRepo
 const DeliveriesReport = lazy(() => import("@/features/reports/tabs/DeliveriesReport"))
 const OperationsReport = lazy(() => import("@/features/reports/tabs/OperationsReport"))
 const TeamReport = lazy(() => import("@/features/reports/tabs/TeamReport"))
+const SalonReport = lazy(() => import("@/features/reports/tabs/SalonReport"))
 
 type Tab =
   | "pessoas"
@@ -44,10 +47,12 @@ type Tab =
   | "entregas"
   | "operacao"
   | "equipe"
+  | "salao"
 
 const tabs: Array<{ key: Tab; label: string; icon: typeof Users }> = [
   { key: "pessoas", label: "Frequência", icon: Users },
   { key: "vendas", label: "Vendas", icon: ShoppingCart },
+  { key: "salao", label: "Salão", icon: UtensilsCrossed },
   { key: "caixa", label: "Caixa", icon: Wallet },
   { key: "fiscal", label: "Fiscal", icon: FileText },
   { key: "estoque", label: "Estoque", icon: Boxes },
@@ -93,7 +98,11 @@ const presets = [
 ]
 
 export function ReportsPage() {
-  const [tab, setTab] = useState<Tab>(readTab)
+  const [savedTab, setTab] = useState<Tab>(readTab)
+  // Aba do salão (mesas e cozinha) só existe para restaurante.
+  const isRestaurant = useOrganization().data?.segment === "restaurant"
+  const visibleTabs = tabs.filter((item) => item.key !== "salao" || isRestaurant)
+  const tab: Tab = visibleTabs.some((item) => item.key === savedTab) ? savedTab : "pessoas"
   const [startDate, setStartDate] = useState(() => shiftDays(-29))
   const [endDate, setEndDate] = useState(() => shiftDays(0))
   const validPeriod = Boolean(startDate && endDate && startDate <= endDate)
@@ -117,7 +126,7 @@ export function ReportsPage() {
       />
 
       <div className="space-y-4 p-6">
-        <ViewTabs tabs={tabs} value={tab} onChange={changeTab} />
+        <ViewTabs tabs={visibleTabs} value={tab} onChange={changeTab} />
 
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-[color:var(--bg-surface)] p-3 shadow-sm">
           <span className="text-sm font-medium">Período</span>
@@ -164,6 +173,7 @@ export function ReportsPage() {
             {tab === "entregas" ? <DeliveriesReport period={period} /> : null}
             {tab === "operacao" ? <OperationsReport period={period} /> : null}
             {tab === "equipe" ? <TeamReport period={period} /> : null}
+            {tab === "salao" ? <SalonReport period={period} /> : null}
           </Suspense>
         )}
       </div>

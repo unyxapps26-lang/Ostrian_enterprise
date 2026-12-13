@@ -3,6 +3,7 @@
 // e fechar a conta vira uma venda normal do caixa (pos_complete_sale).
 
 import { supabase } from "@/lib/supabase"
+import type { ChosenOption } from "@/features/restaurant/menuOptions"
 import type { PaymentMethod } from "@/types/domain"
 
 export type PrepStation = "kitchen" | "bar" | "none"
@@ -27,6 +28,8 @@ export interface TableOrderItem {
   quantity: number
   unit_price: number
   notes: string | null
+  /** Opções escolhidas (ponto, adicionais); o preço já está em unit_price. */
+  options: ChosenOption[]
   station: PrepStation
   status: TableItemStatus
   added_by_name: string | null
@@ -68,7 +71,12 @@ function normalizeOrder(order: TableOrder): TableOrder {
     ...order,
     service_fee_pct: order.service_fee_pct == null ? null : num(order.service_fee_pct),
     table_order_items: [...(order.table_order_items ?? [])]
-      .map((item) => ({ ...item, quantity: num(item.quantity), unit_price: num(item.unit_price) }))
+      .map((item) => ({
+        ...item,
+        quantity: num(item.quantity),
+        unit_price: num(item.unit_price),
+        options: Array.isArray(item.options) ? item.options : [],
+      }))
       .sort((a, b) => a.created_at.localeCompare(b.created_at)),
   }
 }
@@ -157,7 +165,14 @@ export async function openTableOrder(input: {
 
 export async function addTableOrderItems(
   orderId: string,
-  items: Array<{ product_id: string; variant_id: string | null; quantity: number; notes: string | null }>
+  items: Array<{
+    product_id: string
+    variant_id: string | null
+    quantity: number
+    notes: string | null
+    /** Ids das opções escolhidas (products.option_groups). */
+    options?: string[]
+  }>
 ) {
   const { data, error } = await rpc("add_table_order_items", { p_order: orderId, p_items: items })
   raise(error)

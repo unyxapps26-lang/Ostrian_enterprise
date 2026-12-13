@@ -714,10 +714,29 @@ export interface Product {
   preparation_time_minutes: number | null
   /** Restaurante: para onde o item vai na comanda. Vazio = alimento vai para a cozinha. */
   prep_station?: "kitchen" | "bar" | "none" | null
+  /** Restaurante: grupos de opções do cardápio (ponto, tamanho, adicionais). */
+  option_groups?: ProductOptionGroup[] | null
   active: boolean
   created_at: string
   updated_at: string
   product_categories?: Pick<ProductCategory, "name" | "segment"> | null
+}
+
+/** Restaurante: opção do cardápio (ex.: Bacon, + R$ 4). */
+export interface ProductOption {
+  id: string
+  name: string
+  price: number
+}
+
+/** Restaurante: grupo de opções do produto (ponto da carne, tamanho, adicionais). */
+export interface ProductOptionGroup {
+  id: string
+  name: string
+  /** 0 = opcional; 1 = obrigatório escolher. */
+  min: number
+  max: number
+  options: ProductOption[]
 }
 
 export interface ProductVariant {

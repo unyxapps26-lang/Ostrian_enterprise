@@ -59,3 +59,26 @@ export function waitTone(minutes: number): "" | "warning" | "danger" {
   if (minutes > 15) return "warning"
   return ""
 }
+
+/**
+ * Impressão automática da cozinha: itens que chegaram depois da última olhada (`seen`),
+ * ainda aguardando e da estação desta tela. Um grupo por comanda.
+ */
+export function unseenKitchenItems(
+  orders: TableOrder[],
+  seen: ReadonlySet<string>,
+  station: "kitchen" | "bar" | "all"
+) {
+  return orders
+    .map((order) => ({
+      order,
+      items: order.table_order_items.filter(
+        (item) =>
+          !seen.has(item.id) &&
+          item.status === "pending" &&
+          item.station !== "none" &&
+          (station === "all" || item.station === station)
+      ),
+    }))
+    .filter((group) => group.items.length > 0)
+}

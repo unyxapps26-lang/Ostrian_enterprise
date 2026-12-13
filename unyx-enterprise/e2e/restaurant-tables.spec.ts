@@ -16,14 +16,24 @@ function product(id: string, name: string, extra: Record<string, unknown>) {
 }
 
 const products = [
-  product("p-burger", "X-Burguer", { price: 30 }),
+  product("p-burger", "X-Burguer", {
+    price: 30,
+    option_groups: [
+      { id: "g-ponto", name: "Ponto da carne", min: 1, max: 1, options: [
+        { id: "o-mal", name: "Mal passado", price: 0 }, { id: "o-ponto", name: "Ao ponto", price: 0 },
+      ] },
+      { id: "g-add", name: "Adicionais", min: 0, max: 2, options: [
+        { id: "o-bacon", name: "Bacon", price: 4 }, { id: "o-ovo", name: "Ovo", price: 2.5 },
+      ] },
+    ],
+  }),
   product("p-fries", "Batata frita", { price: 18 }),
   product("p-soda", "Refrigerante lata", { price: 6, product_kind: "retail" }),
 ]
 
 function item(id: string, extra: Record<string, unknown>) {
   return {
-    id, order_id: "o-1", product_id: null, variant_id: null, product_name: "", quantity: 1, unit_price: 0, notes: null,
+    id, order_id: "o-1", product_id: null, variant_id: null, product_name: "", quantity: 1, unit_price: 0, notes: null, options: [],
     station: "kitchen", status: "pending", added_by_name: "Garçom", created_at: now, started_at: null, ready_at: null,
     delivered_at: null, cancel_reason: null, ...extra,
   }
@@ -41,7 +51,8 @@ const openOrders = [
     table_order_items: [
       item("i-1", { product_id: "p-burger", product_name: "X-Burguer", quantity: 2, unit_price: 30, status: "ready", notes: "sem cebola" }),
       item("i-2", { product_id: "p-soda", product_name: "Refrigerante lata", unit_price: 6, station: "none", status: "delivered" }),
-      item("i-3", { product_id: "p-fries", product_name: "Batata frita", unit_price: 18, status: "pending", notes: "bem sequinha" }),
+      item("i-3", { product_id: "p-fries", product_name: "Batata frita", unit_price: 18, status: "pending", notes: "bem sequinha",
+        options: [{ group: "Tamanho", name: "Porção grande", price: 0 }] }),
     ],
   },
 ]
@@ -64,7 +75,30 @@ test.beforeEach(async ({ page }) => {
   }, { userId })
 })
 
-async function mockRestaurant(page: Page, calls: Record<string, unknown[]>) {
+// Guarda o texto de cada impressão (printHtml escreve num iframe oculto e chama print).
+async function capturePrints(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __printed: string[] }
+    w.__printed = []
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        mutation.addedNodes.forEach((node) => {
+          if (node instanceof HTMLIFrameElement) {
+            const frame = node
+            setTimeout(() => {
+              const text = frame.contentDocument?.body?.innerText
+              if (text) w.__printed.push(text)
+            }, 30)
+          }
+        })
+      }
+    }).observe(document, { childList: true, subtree: true })
+  })
+}
+
+const printed = (page: Page) => page.evaluate(() => (window as unknown as { __printed: string[] }).__printed)
+
+async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orders: () => unknown = () => openOrders) {
   await page.route("https://test.supabase.co/**", async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path.endsWith("/auth/v1/user")) {
@@ -81,7 +115,7 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>) {
     }
     if (path.endsWith("/rest/v1/products")) return route.fulfill({ json: products })
     if (path.endsWith("/rest/v1/restaurant_tables")) return route.fulfill({ json: tables })
-    if (path.endsWith("/rest/v1/table_orders")) return route.fulfill({ json: openOrders })
+    if (path.endsWith("/rest/v1/table_orders")) return route.fulfill({ json: orders() })
     if (path.endsWith("/rest/v1/cash_sessions")) return route.fulfill({ json: sessions })
     const rpc = path.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
     if (rpc && rpc in calls) {
@@ -115,7 +149,7 @@ test("waiter adds an order to a table and closes the bill with service fee", asy
   await expect.poll(() => calls.add_table_order_items.length).toBe(1)
   expect(calls.add_table_order_items[0]).toEqual({
     p_order: "o-1",
-    p_items: [{ product_id: "p-fries", variant_id: null, quantity: 2, notes: "para dividir" }],
+    p_items: [{ product_id: "p-fries", variant_id: null, quantity: 2, notes: "para dividir", options: [] }],
   })
 
   // Item pronto: garçom marca entregue.
@@ -158,4 +192,73 @@ test("kitchen screen shows pending items with notes and advances them", async ({
   await page.getByRole("button", { name: "Batata frita: iniciar preparo" }).click()
   await expect.poll(() => calls.set_table_item_status.length).toBe(1)
   expect(calls.set_table_item_status[0]).toEqual({ p_item: "i-3", p_status: "preparing" })
+})
+
+test("waiter picks required and extra options; price includes the extras", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { add_table_order_items: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/tables")
+  await page.getByRole("button", { name: /^1\s*Pedido pronto/ }).click({ timeout: 20_000 })
+
+  const dialog = page.getByRole("dialog", { name: /Mesa 1/ })
+  await dialog.getByPlaceholder("Buscar no cardápio").fill("Burg")
+  await page.getByRole("button", { name: "X-Burguer · R$ 30,00" }).click()
+  await dialog.getByRole("button", { name: "Adicionar" }).click()
+  await expect(dialog).toContainText(`Escolha uma opção em "Ponto da carne".`)
+
+  const ponto = dialog.getByRole("group", { name: "Ponto da carne" })
+  await ponto.getByRole("button", { name: "Mal passado" }).click()
+  await ponto.getByRole("button", { name: "Ao ponto" }).click()
+  await expect(ponto.getByRole("button", { name: "Mal passado" })).toHaveAttribute("aria-pressed", "false")
+  await dialog.getByRole("group", { name: "Adicionais" }).getByRole("button", { name: /Bacon/ }).click()
+  await dialog.getByRole("button", { name: "Adicionar" }).click()
+
+  await expect(dialog).toContainText("1× X-Burguer (Ao ponto, Bacon)")
+  await dialog.getByRole("button", { name: "Enviar pedido (R$ 34,00)" }).click()
+  await expect.poll(() => calls.add_table_order_items.length).toBe(1)
+  expect(calls.add_table_order_items[0]).toEqual({
+    p_order: "o-1",
+    p_items: [{ product_id: "p-burger", variant_id: null, quantity: 1, notes: null, options: ["o-ponto", "o-bacon"] }],
+  })
+  // Item já lançado mostra as opções para o garçom.
+  await expect(dialog).toContainText("Porção grande")
+})
+
+test("kitchen prints a ticket on demand and auto-prints only new orders", async ({ page }) => {
+  await capturePrints(page)
+  const orders = structuredClone(openOrders)
+  await mockRestaurant(page, { set_table_item_status: [] }, () => orders)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/kitchen")
+  await expect(page.getByText("Porção grande")).toBeVisible({ timeout: 20_000 })
+
+  await page.getByRole("button", { name: "Imprimir Mesa 1" }).click()
+  await expect.poll(async () => (await printed(page)).length).toBe(1)
+  const ticket = (await printed(page))[0]
+  expect(ticket).toContain("REIMPRESSÃO")
+  expect(ticket).toContain("Mesa 1")
+  expect(ticket).toContain("1x Batata frita")
+  expect(ticket).toContain("Porção grande")
+  expect(ticket).toContain("** BEM SEQUINHA **")
+  expect(ticket).not.toContain("R$")
+
+  await page.getByRole("button", { name: "Imprimir pedidos novos" }).click()
+  await expect(page.getByRole("button", { name: "Impressão automática ligada" })).toHaveAttribute("aria-pressed", "true")
+  // Chega um pedido novo na mesa: só ele sai na impressora.
+  orders[0].table_order_items.push({
+    ...orders[0].table_order_items[2],
+    id: "i-4",
+    product_name: "Picanha",
+    notes: null,
+    options: [{ group: "Ponto", name: "Mal passado", price: 0 }],
+    created_at: new Date().toISOString(),
+  })
+  await page.getByRole("button", { name: "Atualizar" }).click()
+  await expect.poll(async () => (await printed(page)).length).toBe(2)
+  const auto = (await printed(page))[1]
+  expect(auto).toContain("NOVO PEDIDO")
+  expect(auto).toContain("1x Picanha")
+  expect(auto).toContain("Mal passado")
+  expect(auto).not.toContain("Batata frita")
 })

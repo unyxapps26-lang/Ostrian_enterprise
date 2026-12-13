@@ -11,6 +11,7 @@ import {
   perPerson,
   serviceFee,
   tableState,
+  unseenKitchenItems,
   waitTone,
 } from "./tableMath"
 
@@ -24,6 +25,7 @@ function item(partial: Partial<TableOrderItem>): TableOrderItem {
     quantity: 1,
     unit_price: 10,
     notes: null,
+    options: [],
     station: "kitchen",
     status: "pending",
     added_by_name: null,
@@ -95,5 +97,24 @@ describe("cozinha e mapa", () => {
     expect(waitTone(10)).toBe("")
     expect(waitTone(20)).toBe("warning")
     expect(waitTone(30)).toBe("danger")
+  })
+})
+
+describe("impressão automática da cozinha", () => {
+  it("só pega itens novos, aguardando e da estação da tela", () => {
+    const orders = [
+      order([
+        item({ id: "a" }),
+        item({ id: "b", station: "bar" }),
+        item({ id: "c", status: "preparing" }),
+        item({ id: "d", station: "none" }),
+        item({ id: "e" }),
+      ]),
+      order([item({ id: "f", order_id: "o2" })]),
+    ]
+    const seen = new Set(["e", "f"])
+    expect(unseenKitchenItems(orders, seen, "kitchen").map((g) => g.items.map((i) => i.id))).toEqual([["a"]])
+    expect(unseenKitchenItems(orders, seen, "all").map((g) => g.items.map((i) => i.id))).toEqual([["a", "b"]])
+    expect(unseenKitchenItems(orders, new Set(["a", "b", "e", "f"]), "all")).toEqual([])
   })
 })

@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from "react"
-import { ChefHat, Flame, GlassWater, Hand, RefreshCw, Undo2, UtensilsCrossed } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { ChefHat, Flame, GlassWater, Hand, Printer, RefreshCw, Undo2, UtensilsCrossed } from "lucide-react"
 
 import { PageHeader } from "@/components/shared/PageHeader"
 import { StateBlock } from "@/components/shared/StateBlock"
 import { Button } from "@/components/ui/button"
+import { printHtml } from "@/features/frontstore/formPrint"
 import { useOpenTableOrders, useRestaurantBranch, useSetTableItemStatus } from "@/hooks/useTables"
 import { cn } from "@/lib/utils"
 import type { PrepStation, TableOrderItem } from "@/services/tablesApi"
 
 import { useRefresh } from "../erp/helpers"
 import { MetricGrid, ViewTabs } from "../erp/ui"
-import { elapsedLabel, kitchenPending, minutesSince, waitTone } from "./tableMath"
+import { buildKitchenTicketsHtml } from "./kitchenTicketPrint"
+import { optionsLabel } from "./menuOptions"
+import { elapsedLabel, kitchenPending, minutesSince, unseenKitchenItems, waitTone } from "./tableMath"
 
 type StationFilter = Exclude<PrepStation, "none"> | "all"
 
@@ -30,6 +33,16 @@ function useNow() {
   return now
 }
 
+const AUTO_PRINT_KEY = "unyx.kitchen.autoprint"
+
+function readAutoPrint() {
+  try {
+    return window.localStorage.getItem(AUTO_PRINT_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
 export function KitchenPage() {
   const { branchId, loading } = useRestaurantBranch()
   const orders = useOpenTableOrders(branchId)
@@ -37,6 +50,35 @@ export function KitchenPage() {
   const refresh = useRefresh(["table-orders"])
   const now = useNow()
   const [station, setStation] = useState<StationFilter>("kitchen")
+  // Impressão automática vale para este aparelho (cada cozinha liga na sua tela).
+  const [autoPrint, setAutoPrint] = useState(readAutoPrint)
+  // Itens já vistos nesta tela: o que já estava na fila ao abrir não é impresso de novo.
+  const seen = useRef<{ branch: string; ids: Set<string> } | null>(null)
+
+  useEffect(() => {
+    const data = orders.data
+    if (!data || !branchId) return
+    const allIds = data.flatMap((order) => order.table_order_items.map((item) => item.id))
+    if (!seen.current || seen.current.branch !== branchId) {
+      seen.current = { branch: branchId, ids: new Set(allIds) }
+      return
+    }
+    const fresh = unseenKitchenItems(data, seen.current.ids, station)
+    for (const id of allIds) seen.current.ids.add(id)
+    if (autoPrint && fresh.length > 0) {
+      printHtml(buildKitchenTicketsHtml(fresh.map((group) => ({ ...group, heading: "NOVO PEDIDO" }))))
+    }
+  }, [autoPrint, branchId, orders.data, station])
+
+  function toggleAutoPrint() {
+    const next = !autoPrint
+    setAutoPrint(next)
+    try {
+      window.localStorage.setItem(AUTO_PRINT_KEY, next ? "1" : "0")
+    } catch {
+      // Sem armazenamento: vale só enquanto a tela estiver aberta.
+    }
+  }
 
   // Um cartão por comanda, com os itens ainda na cozinha; o mais antigo primeiro.
   const tickets = useMemo(() => {
@@ -70,9 +112,21 @@ export function KitchenPage() {
         title="Cozinha"
         description="Pedidos das mesas chegando na hora. Toque no item para avançar: aguardando → preparando → pronto."
         action={
-          <Button variant="outline" size="icon" type="button" aria-label="Atualizar" onClick={refresh}>
-            <RefreshCw className="size-4" />
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant={autoPrint ? "default" : "outline"}
+              type="button"
+              aria-pressed={autoPrint}
+              title="Imprime sozinho cada pedido novo que chegar nesta tela"
+              onClick={toggleAutoPrint}
+            >
+              <Printer className="size-4" />
+              {autoPrint ? "Impressão automática ligada" : "Imprimir pedidos novos"}
+            </Button>
+            <Button variant="outline" size="icon" type="button" aria-label="Atualizar" onClick={refresh}>
+              <RefreshCw className="size-4" />
+            </Button>
+          </div>
         }
       />
       <div className="space-y-4 p-6">
@@ -85,6 +139,12 @@ export function KitchenPage() {
           value={station}
           onChange={setStation}
         />
+        {autoPrint ? (
+          <p className="text-xs text-muted-foreground">
+            Cada pedido novo desta aba sai na impressora deste aparelho. Para imprimir sem a janela de confirmação, abra o
+            Chrome da cozinha com a opção --kiosk-printing e deixe a impressora térmica como padrão.
+          </p>
+        ) : null}
         {loading ? (
           <StateBlock type="loading" title="Carregando" />
         ) : !branchId ? (
@@ -112,7 +172,7 @@ export function KitchenPage() {
                   const tone = items.every((i) => i.status === "ready") ? "" : waitTone(minutes)
                   return (
                     <div key={order.id} className={cn("rounded-xl border-2 bg-white shadow-sm dark:bg-[color:var(--bg-surface)]", toneCard[tone])}>
-                      <div className="flex items-baseline justify-between border-b px-3 py-2">
+                      <div className="flex items-center justify-between border-b px-3 py-2">
                         <span className="text-base font-semibold">
                           {order.label} <span className="text-xs font-normal text-muted-foreground">#{order.code}</span>
                         </span>
@@ -124,6 +184,19 @@ export function KitchenPage() {
                           )}
                         >
                           {elapsedLabel(minutes)}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="ml-1 size-7"
+                            aria-label={`Imprimir ${order.label}`}
+                            title="Imprimir este pedido"
+                            onClick={() =>
+                              printHtml(buildKitchenTicketsHtml([{ order, items, heading: "REIMPRESSÃO" }]))
+                            }
+                          >
+                            <Printer className="size-3.5" />
+                          </Button>
                         </span>
                       </div>
                       <div className="divide-y">
@@ -143,6 +216,7 @@ export function KitchenPage() {
                               <span className={cn("font-medium", item.status === "ready" && "line-through")}>
                                 {item.quantity}× {item.product_name}
                               </span>
+                              {item.options.length > 0 ? <span className="text-sm">{optionsLabel(item.options)}</span> : null}
                               {item.notes ? <span className="text-sm font-semibold text-red-700 dark:text-red-300">{item.notes}</span> : null}
                               {station === "all" && item.station === "bar" ? <span className="text-[11px] text-muted-foreground">Bar</span> : null}
                             </button>

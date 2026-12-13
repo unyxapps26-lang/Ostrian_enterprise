@@ -34,6 +34,7 @@ import type {
   StockLot,
   StockMovement,
 } from "@/services/erpApi"
+import type { ReportTableOrder } from "@/features/restaurant/salonReport"
 
 export interface ReportScope {
   organizationId: string
@@ -427,4 +428,25 @@ export async function listReportCommsReads(postIds: string[]) {
     rows.push(...part)
   }
   return rows
+}
+
+/** Restaurante: comandas abertas no período, com itens e o total da venda (quando der para ler). */
+export function listReportTableOrders(scope: ReportScope) {
+  return listInRange<ReportTableOrder>(
+    "table_orders",
+    "id, branch_id, table_id, code, label, status, guests, customer_name, opened_by_name, opened_at, closed_at, sale_id, service_fee_pct, table_order_items(*), sales(total_amount)",
+    "opened_at",
+    scope
+  ).then((rows) =>
+    rows.map((order) => ({
+      ...order,
+      service_fee_pct: order.service_fee_pct == null ? null : Number(order.service_fee_pct),
+      table_order_items: (order.table_order_items ?? []).map((item) => ({
+        ...item,
+        quantity: Number(item.quantity),
+        unit_price: Number(item.unit_price),
+        options: Array.isArray(item.options) ? item.options : [],
+      })),
+    }))
+  )
 }

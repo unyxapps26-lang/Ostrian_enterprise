@@ -76,6 +76,7 @@ import type {
   PosCashMovementType,
   PostAllocation,
   Product,
+  ProductOptionGroup,
   ProductCategory,
   ProductCategorySegment,
   ProductKind,
@@ -4612,6 +4613,7 @@ export interface ProductInput {
   controlled_substance: boolean
   preparation_time_minutes: number | null
   prep_station?: "kitchen" | "bar" | "none" | null
+  option_groups?: ProductOptionGroup[]
 }
 
 export interface ProductCategoryInput {

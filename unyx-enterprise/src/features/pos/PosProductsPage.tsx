@@ -55,6 +55,8 @@ import {
 } from "@/hooks/useUnyxData"
 import { ProductExtrasPanel } from "@/features/pos/ProductExtrasPanel"
 import { ProductXmlImportDialog } from "@/features/pos/ProductXmlImportDialog"
+import { OptionGroupsEditor } from "@/features/restaurant/OptionGroupsEditor"
+import { fromGroupDrafts, productGroups, toGroupDrafts, type OptionGroupDraft } from "@/features/restaurant/menuOptions"
 import { formatCurrency } from "@/lib/format"
 import { cellToText, getCell, normalizeColumn, parseSpreadsheet } from "@/lib/spreadsheet"
 import { useAppStore } from "@/store/useAppStore"
@@ -146,6 +148,7 @@ type ProductForm = {
   controlled_substance: boolean
   preparation_time_minutes: string
   prep_station: "" | "kitchen" | "bar" | "none"
+  option_groups: OptionGroupDraft[]
   active: boolean
 }
 
@@ -194,6 +197,7 @@ function emptyProductForm(branchId?: string | null): ProductForm {
     controlled_substance: false,
     preparation_time_minutes: "",
     prep_station: "",
+    option_groups: [],
     active: true,
   }
 }
@@ -235,7 +239,10 @@ function productFormToInput(
   categories: ProductCategory[]
 ): ProductInput {
   const selectedCategory = categories.find((category) => category.id === form.category_id)
+  const options = fromGroupDrafts(form.option_groups)
+  if ("error" in options) throw new Error(options.error)
   return {
+    option_groups: options.groups,
     branch_id: form.branch_id || null,
     category_id: form.category_id || null,
     name: form.name.trim(),
@@ -1050,6 +1057,7 @@ export function PosProductsPage() {
           ? String(product.preparation_time_minutes)
           : "",
       prep_station: product.prep_station ?? "",
+      option_groups: toGroupDrafts(productGroups(product)),
       active: product.active,
     })
     setProductDialogOpen(true)
@@ -1905,6 +1913,13 @@ export function PosProductsPage() {
                 </label>
               ) : null}
             </div>
+
+            {isRestaurant ? (
+              <OptionGroupsEditor
+                value={productForm.option_groups}
+                onChange={(next) => setProductField("option_groups", next)}
+              />
+            ) : null}
 
             {formError ? (
               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300">

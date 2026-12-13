@@ -1,0 +1,35 @@
+# Melhorias — tela de produtos do restaurante (Cardápio)
+
+Levantada em 2026-12-12 a partir da tela "Catálogo PDV" no segmento restaurante. Nenhum item feito ainda.
+
+## Cabeçalho
+1. [ ] Trocar "Catálogo PDV" por **"Cardápio"** e reescrever o subtítulo na linguagem do restaurante.
+2. [ ] Esconder **Importar XML** e **Variações** no restaurante. Importar XML pode ficar em "Insumos" (nota do fornecedor).
+
+## Organização da lista
+3. [ ] **Agrupar por seção do cardápio** (Lanches, Pratos, Bebidas, Porções), com cabeçalho por grupo.
+4. [ ] Abas **Cardápio** e **Insumos**: ingredientes separados dos pratos.
+5. [ ] Arrastar para ordenar itens e seções (é a ordem em que aparecem na comanda).
+
+## Colunas
+6. [ ] Tirar a coluna **"Segmento"** (repete a seção e mostra "Varejo" / "Alimento / preparo").
+7. [ ] Selo de tipo vira ícone curto: prato, bebida ou insumo.
+8. [ ] **Margem** ao lado do preço (preço − custo, em %), com o custo vindo da ficha técnica; aviso em vermelho quando o prato não tiver ficha técnica.
+9. [ ] Coluna **"Preparo"** (cozinha/bar/direto + tempo) no lugar de "Regras".
+10. [ ] Mostrar quantas opções o item tem (ex.: "3 opções").
+11. [ ] Estoque: para prato, "pela ficha técnica" em vez de "Não controla"; estoque negativo em vermelho com aviso.
+12. [ ] Avisar quando a unidade não combina com o tipo (ex.: BATATA FRIRA aparece como "49 g").
+
+## Ações rápidas
+13. [ ] Botão **"Esgotado hoje"**: tira da comanda até o dia seguinte sem desativar o produto.
+14. [ ] **Editar preço direto na linha**.
+15. [ ] Botão **"Ficha técnica"** na linha (abrir ou criar a receita).
+16. [ ] Trocar os 4 ícones soltos por "Editar" + menu "⋯" (excluir fica escondido).
+
+## Filtros e indicadores
+17. [ ] Filtros do restaurante: seção, tipo, "sem ficha técnica", "esgotados", "estoque baixo ou negativo".
+18. [ ] Indicadores do topo: itens no cardápio, sem ficha técnica, esgotados hoje, insumos abaixo do mínimo.
+
+## Visual
+19. [ ] Foto do prato (opcional), base para um futuro cardápio digital.
+20. [ ] Linhas mais compactas, com menos selos por linha.

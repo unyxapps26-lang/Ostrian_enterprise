@@ -2,6 +2,7 @@ import { escapeHtml } from "@/features/frontstore/formPrint"
 import type { TableOrder, TableOrderItem } from "@/services/tablesApi"
 
 import { optionsLabel } from "./menuOptions"
+import { THERMAL_BASE_STYLES } from "./thermalPrint"
 import { activeItems, orderTitle } from "./tableMath"
 
 // Impressões da conta do restaurante na bobina térmica de 80 mm:
@@ -39,23 +40,19 @@ const dateTime = (date: Date) =>
   date.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
 const time = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
-const styles = `
-  @page { size: 80mm auto; margin: 2mm 3mm; }
-  * { box-sizing: border-box; }
-  body { font-family: "Courier New", Courier, monospace; color: #000; margin: 0; width: 74mm; font-size: 12px; }
+const styles = `${THERMAL_BASE_STYLES}
   .center { text-align: center; }
-  .store { text-align: center; font-size: 15px; font-weight: 700; }
-  .small { font-size: 10.5px; }
-  .title { text-align: center; font-weight: 700; font-size: 13px; letter-spacing: 1px; margin: 1.5mm 0 0.5mm; }
-  .label { text-align: center; font-size: 20px; font-weight: 700; margin: 1mm 0; }
-  .sep { border-top: 1px dashed #000; margin: 1.5mm 0; }
-  .row { display: flex; justify-content: space-between; gap: 2mm; }
-  .item { padding: 0.6mm 0; }
-  .item .name { font-weight: 700; }
-  .item .opts { padding-left: 3mm; font-size: 11px; }
-  .total { font-size: 17px; font-weight: 700; }
-  .muted { font-size: 10.5px; }
-  .box { border: 1px solid #000; padding: 1.5mm; margin-top: 1.5mm; text-align: center; font-weight: 700; }
+  .store { text-align: center; font-size: 18px; font-weight: 900; text-transform: uppercase; }
+  .small { font-size: 12px; }
+  .title { text-align: center; font-weight: 900; font-size: 14px; margin: 1mm 0 0; }
+  .label { text-align: center; font-size: 26px; font-weight: 900; margin: 1mm 0 0.5mm; }
+  .sep { border-top: 2px dashed #000; margin: 2mm 0; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 2mm; }
+  .row > span:last-child { white-space: nowrap; }
+  .item { padding: 0.8mm 0; font-size: 14px; }
+  .item .sub { padding-left: 6mm; font-size: 12px; }
+  .total { font-size: 20px; font-weight: 900; margin-top: 1mm; }
+  .box { border: 2px solid #000; padding: 1.5mm; margin-top: 2mm; text-align: center; font-size: 14px; }
 `
 
 /** Junta itens iguais (mesmo prato, opções e preço) para a conta ficar curta. */
@@ -85,17 +82,17 @@ function orderInfo(order: BillOrder) {
   ].filter(Boolean)
   const waiter = order.table_order_items.find((item) => item.added_by_name)?.added_by_name ?? order.opened_by_name
   return `<div class="label">${escapeHtml(orderTitle(order))}</div>
-    <div class="row small"><span>${lines.join(" · ")}</span></div>
-    ${waiter ? `<div class="small">Atendimento: ${escapeHtml(waiter)}</div>` : ""}`
+    <div class="center small">${lines.join(" · ")}</div>
+    ${waiter ? `<div class="center small">Garçom: ${escapeHtml(waiter)}</div>` : ""}`
 }
 
 function itemsBlock(order: BillOrder) {
   return groupBillItems(activeItems(order))
     .map(
       (item) => `<div class="item">
-        <div class="name">${escapeHtml(item.name)}</div>
-        ${item.options ? `<div class="opts">${escapeHtml(item.options)}</div>` : ""}
-        <div class="row"><span>${qty(item.quantity)} x ${money(item.unitPrice)}</span><span>${money(item.quantity * item.unitPrice)}</span></div>
+        <div class="row"><span>${qty(item.quantity)}x ${escapeHtml(item.name)}</span><span>${money(item.quantity * item.unitPrice)}</span></div>
+        ${item.options ? `<div class="sub">${escapeHtml(item.options)}</div>` : ""}
+        ${item.quantity !== 1 ? `<div class="sub">${qty(item.quantity)} x ${money(item.unitPrice)}</div>` : ""}
       </div>`
     )
     .join("")
@@ -126,7 +123,7 @@ export function buildBillCheckHtml(order: BillOrder, totals: BillTotals, store: 
     ${itemsBlock(order)}
     <div class="sep"></div>
     ${totalsBlock(totals, true)}
-    ${totals.feePct > 0 ? `<div class="muted">A taxa de serviço é opcional.</div>` : ""}
+    ${totals.feePct > 0 ? `<div class="center small">A taxa de serviço é opcional.</div>` : ""}
     <div class="box">Confira os itens e chame o garçom para pagar</div>
     <div class="sep"></div>
     <div class="center muted">Impresso em ${dateTime(now)}</div>`
@@ -156,13 +153,13 @@ export function buildBillReceiptHtml(
     <div class="sep"></div>
     ${totalsBlock(totals, false)}
     <div class="sep"></div>
-    <div class="name"><b>Pagamento</b></div>
+    <div>PAGAMENTO</div>
     ${payments.map((payment) => `<div class="row"><span>${escapeHtml(payment.label)}</span><span>${money(payment.amount)}</span></div>`).join("")}
     <div class="row"><span>Total pago</span><span>${money(paid)}</span></div>
     ${change > 0 ? `<div class="row total"><span>TROCO</span><span>${money(change)}</span></div>` : ""}
     <div class="sep"></div>
-    ${extra.operator ? `<div class="muted">Caixa: ${escapeHtml(extra.operator)}</div>` : ""}
-    <div class="muted">${dateTime(now)}</div>
-    <div class="center" style="margin-top:2mm"><b>Obrigado e volte sempre!</b></div>`
+    ${extra.operator ? `<div class="center small">Caixa: ${escapeHtml(extra.operator)}</div>` : ""}
+    <div class="center small">${dateTime(now)}</div>
+    <div class="center" style="margin-top:2mm;font-size:15px">Obrigado e volte sempre!</div>`
   )
 }

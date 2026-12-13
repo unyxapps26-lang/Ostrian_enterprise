@@ -61,6 +61,7 @@ describe("conta do restaurante impressa", () => {
     expect(html).toContain("Não é documento fiscal")
     expect(html).toContain("Cantina da Ana")
     expect(html).toContain("Mesa 04")
+    expect(html).toContain("3x Batata frita")
     expect(html).toContain("3 x R$")
     expect(html).toContain("Taxa de serviço (10%)")
     expect(html).toContain("A taxa de serviço é opcional.")

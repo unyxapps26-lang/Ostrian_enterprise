@@ -3,6 +3,7 @@ import type { PrepStation, TableOrder, TableOrderItem } from "@/services/tablesA
 
 import { optionsLabel } from "./menuOptions"
 import { orderTitle } from "./tableMath"
+import { THERMAL_BASE_STYLES } from "./thermalPrint"
 
 // Ticket da cozinha para impressora térmica (bobina de 80 mm, altura livre). Letra grande,
 // sem preço: só o que a cozinha precisa (mesa, quantidade, item, opções e observação).
@@ -21,23 +22,21 @@ const qty = (value: number) => (Number.isInteger(value) ? String(value) : value.
 const time = (iso: string) =>
   new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 
-const styles = `
-  @page { size: 80mm auto; margin: 2mm 3mm; }
-  * { box-sizing: border-box; }
-  body { font-family: "Courier New", Courier, monospace; color: #000; margin: 0; width: 74mm; font-size: 13px; }
-  .ticket { padding: 1mm 0 4mm; border-bottom: 1px dashed #000; page-break-after: always; break-after: page; }
+const styles = `${THERMAL_BASE_STYLES}
+  body { padding-bottom: 0; }
+  .ticket { padding: 0 0 8mm; border-bottom: 2px dashed #000; page-break-after: always; break-after: page; }
   .ticket:last-child { page-break-after: auto; break-after: auto; }
-  .heading { text-align: center; font-size: 11px; letter-spacing: 1px; }
-  .label { text-align: center; font-size: 24px; font-weight: 700; margin: 1mm 0; }
-  .meta { display: flex; justify-content: space-between; font-size: 11px; border-bottom: 1px solid #000; padding-bottom: 1mm; }
-  .station { text-align: center; font-weight: 700; font-size: 12px; margin-top: 1.5mm; letter-spacing: 2px; }
+  .heading { text-align: center; font-size: 13px; letter-spacing: 1px; }
+  .label { text-align: center; font-size: 28px; font-weight: 900; margin: 1mm 0; }
+  .meta { display: flex; justify-content: space-between; font-size: 13px; border-bottom: 2px solid #000; padding-bottom: 1mm; }
+  .station { text-align: center; font-weight: 900; font-size: 14px; margin-top: 1.5mm; letter-spacing: 2px; }
   ul { list-style: none; margin: 1.5mm 0 0; padding: 0; }
-  li { padding: 1mm 0; border-bottom: 1px dotted #000; }
+  li { padding: 1.2mm 0; border-bottom: 1px dashed #000; }
   li:last-child { border-bottom: 0; }
-  .item { font-size: 16px; font-weight: 700; }
-  .opts { font-size: 13px; padding-left: 5mm; }
-  .notes { font-size: 14px; font-weight: 700; padding-left: 5mm; text-transform: uppercase; }
-  .takeaway { border: 2px solid #000; text-align: center; font-weight: 700; font-size: 14px; padding: 1mm; margin-top: 1mm; }
+  .item { font-size: 18px; font-weight: 900; }
+  .opts { font-size: 14px; padding-left: 6mm; }
+  .notes { font-size: 15px; font-weight: 900; padding-left: 5mm; text-transform: uppercase; }
+  .takeaway { border: 2px solid #000; text-align: center; font-weight: 900; font-size: 16px; padding: 1mm; margin-top: 1mm; }
 `
 
 function ticketHtml(ticket: KitchenTicket) {

@@ -77,6 +77,7 @@ import {
   withPaymentMethod,
   type PaymentEntry,
 } from "@/features/pos/paymentMath"
+import { CustomerField } from "@/features/pos/CustomerField"
 import { TableBillsWorkspace } from "@/features/restaurant/TableBillsWorkspace"
 import { useOpenTableOrders } from "@/hooks/useTables"
 import { useAppStore } from "@/store/useAppStore"
@@ -386,7 +387,7 @@ export function PosSellPage({
   const verifyOperator = useVerifyPosOperator()
 
   const searchRef = useRef<HTMLInputElement>(null)
-  const customerSelectRef = useRef<HTMLSelectElement>(null)
+  const customerSelectRef = useRef<HTMLInputElement>(null)
   const cartDiscountRef = useRef<HTMLInputElement>(null)
   const payFormRef = useRef<HTMLFormElement>(null)
   const firstPaymentAmountRef = useRef<HTMLInputElement>(null)
@@ -1592,6 +1593,13 @@ export function PosSellPage({
       return
     }
 
+    // F1 abre e fecha o carrinho ampliado.
+    if (key === "F1" && !payDialogOpen && !quickCustomerOpen && !cancelDialogOpen) {
+      event.preventDefault()
+      setCartDialogOpen(!cartDialogOpen)
+      return
+    }
+
     if (cartDialogOpen && !quickCustomerOpen && !cancelDialogOpen && (key === "F8" || key === "F9")) {
       event.preventDefault()
       setCartDialogOpen(false)
@@ -2017,55 +2025,26 @@ export function PosSellPage({
                       variant="ghost"
                       className="h-7 px-2 text-xs text-gray-300 hover:bg-gray-800 hover:text-white"
                       onClick={() => setCartDialogOpen(true)}
-                      title="Abrir o carrinho em tela grande"
+                      title="Abrir o carrinho em tela grande (F1)"
                     >
                       <Maximize2 className="size-3.5" />
                       Ampliar
+                      <ShortcutKey>F1</ShortcutKey>
                     </Button>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="space-y-1 text-sm">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      Cliente cadastrado
-                      <ShortcutKey>F3</ShortcutKey>
-                    </span>
-                    <div className="flex gap-2">
-                      <select
-                        ref={customerSelectRef}
-                        className="h-9 min-w-0 flex-1 rounded-lg border border-gray-700 bg-gray-800 px-2.5 text-sm text-white outline-none transition-colors focus:border-blue-500"
-                        value={selectedCustomerId}
-                        onChange={(event) => applyCustomerById(event.target.value)}
-                      >
-                        <option value="">Cliente avulso</option>
-                        {customerOptions.map((customer) => (
-                          <option key={customer.id} value={customer.id}>
-                            {customer.customer_code} - {customer.name}
-                            {customer.phone ? ` (${customer.phone})` : ""}
-                          </option>
-                        ))}
-                      </select>
-                      <Button
-                        type="button"
-                        className="bg-gray-800 text-blue-300 hover:bg-gray-700 hover:text-blue-200"
-                        size="icon"
-                        onClick={() => setQuickCustomerOpen(true)}
-                        aria-label="Novo cliente"
-                      >
-                        <UserPlus className="size-4" />
-                      </Button>
-                    </div>
-                  </label>
-                  <label className="space-y-1 text-sm">
-                    <span className="font-medium">Nome no cupom</span>
-                    <Input
-                      className="border-gray-700 bg-gray-800 text-white placeholder:text-gray-500"
-                      value={customerName}
-                      onChange={(event) => setCustomerName(event.target.value)}
-                      placeholder="Consumidor final"
-                    />
-                  </label>
-                </div>
+                <CustomerField
+                  ref={customerSelectRef}
+                  customers={customerOptions}
+                  selectedId={selectedCustomerId}
+                  name={customerName}
+                  onSelect={applyCustomerById}
+                  onNameChange={setCustomerName}
+                  onNewCustomer={() => setQuickCustomerOpen(true)}
+                  shortcut={<ShortcutKey>F3</ShortcutKey>}
+                  inputClassName="border-gray-700 bg-gray-800 text-white placeholder:text-gray-500"
+                  buttonClassName="bg-gray-800 text-blue-300 hover:bg-gray-700 hover:text-blue-200"
+                />
               </CardHeader>
               <CardContent className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-2">
                 {cart.length === 0 ? (
@@ -2691,28 +2670,15 @@ export function PosSellPage({
             </div>
 
             <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Cliente cadastrado</span>
-                <div className="flex gap-2">
-                  <Select
-                    aria-label="Cliente cadastrado"
-                    className="min-w-0 flex-1"
-                    value={selectedCustomerId}
-                    onValueChange={(value) => applyCustomerById(value)}
-                    options={[
-                      { value: "", label: "Cliente avulso" },
-                      ...customerOptions.map((customer) => ({ value: customer.id, label: `${customer.customer_code} - ${customer.name}` })),
-                    ]}
-                  />
-                  <Button type="button" variant="outline" size="icon" onClick={() => setQuickCustomerOpen(true)} aria-label="Novo cliente">
-                    <UserPlus className="size-4" />
-                  </Button>
-                </div>
-              </label>
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Nome no cupom</span>
-                <Input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Consumidor final" />
-              </label>
+              <CustomerField
+                customers={customerOptions}
+                selectedId={selectedCustomerId}
+                name={customerName}
+                onSelect={applyCustomerById}
+                onNameChange={setCustomerName}
+                onNewCustomer={() => setQuickCustomerOpen(true)}
+                inputClassName="bg-[color:var(--bg-surface)]"
+              />
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Desconto na venda (R$)</span>
                 <Input

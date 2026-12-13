@@ -18,6 +18,7 @@ function product(id: string, name: string, extra: Record<string, unknown>) {
 const products = [
   product("p-burger", "X-Burguer", {
     price: 30,
+    category: "Lanches",
     option_groups: [
       { id: "g-ponto", name: "Ponto da carne", min: 1, max: 1, options: [
         { id: "o-mal", name: "Mal passado", price: 0 }, { id: "o-ponto", name: "Ao ponto", price: 0 },
@@ -27,8 +28,8 @@ const products = [
       ] },
     ],
   }),
-  product("p-fries", "Batata frita", { price: 18 }),
-  product("p-soda", "Refrigerante lata", { price: 6, product_kind: "retail" }),
+  product("p-fries", "Batata frita", { price: 18, category: "Porções" }),
+  product("p-soda", "Refrigerante lata", { price: 6, product_kind: "retail", category: "Bebidas" }),
 ]
 
 function item(id: string, extra: Record<string, unknown>) {
@@ -142,7 +143,7 @@ test("waiter adds an order to a table and closes the bill with service fee", asy
   await expect(dialog).toContainText("Comanda 3")
   await dialog.getByPlaceholder("Buscar no cardápio").fill("Batata")
   await dialog.getByRole("button", { name: "Batata frita · R$ 18,00" }).click()
-  await dialog.getByLabel("Quantidade").fill("2")
+  await dialog.getByLabel("Quantidade", { exact: true }).fill("2")
   await dialog.getByLabel("Observação").fill("para dividir")
   await dialog.getByRole("button", { name: "Adicionar" }).click()
   await dialog.getByRole("button", { name: /Enviar pedido/ }).click()
@@ -316,4 +317,32 @@ test("unsent order survives closing the dialog and reloading the page", async ({
   await expect.poll(() => calls.add_table_order_items.length).toBe(1)
   await expect(dialog).not.toContainText("Ainda não enviado para a cozinha")
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("unyx.table-draft.")))).toEqual([])
+})
+
+test("waiter browses the menu by section, steps quantity and sends in one tap", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { add_table_order_items: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/tables")
+  await page.getByRole("button", { name: /^1\s*Pedido pronto/ }).click({ timeout: 20_000 })
+  const dialog = page.getByRole("dialog", { name: /Mesa 1/ })
+
+  const tabs = dialog.getByRole("tablist", { name: "Seções do cardápio" })
+  await expect(tabs.getByRole("tab")).toHaveText(["Tudo", "Bebidas", "Lanches", "Porções"])
+  await tabs.getByRole("tab", { name: "Bebidas" }).click()
+  await expect(dialog.getByRole("button", { name: "Refrigerante lata · R$ 6,00" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "X-Burguer · R$ 30,00" })).toHaveCount(0)
+
+  await dialog.getByRole("button", { name: "Refrigerante lata · R$ 6,00" }).click()
+  await dialog.getByRole("button", { name: "Aumentar quantidade" }).click()
+  await dialog.getByRole("button", { name: "Aumentar quantidade" }).click()
+  await dialog.getByRole("button", { name: "Diminuir quantidade" }).click()
+  await expect(dialog.getByLabel("Quantidade", { exact: true })).toHaveValue("2")
+  await dialog.getByRole("button", { name: "Enviar agora" }).click()
+  await expect.poll(() => calls.add_table_order_items.length).toBe(1)
+  expect(calls.add_table_order_items[0]).toEqual({
+    p_order: "o-1",
+    p_items: [{ product_id: "p-soda", variant_id: null, quantity: 2, notes: null, options: [] }],
+  })
+  await expect(dialog.getByRole("button", { name: "Enviar agora" })).toHaveCount(0)
 })

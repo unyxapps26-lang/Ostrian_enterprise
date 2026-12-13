@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { BellRing, Check, ChefHat, GlassWater, Plus, Receipt, Send, Trash2, Undo2, X } from "lucide-react"
+import { BellRing, Check, ChefHat, GlassWater, Minus, Plus, Receipt, Search, Send, Trash2, Undo2, X } from "lucide-react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
 
@@ -24,7 +24,7 @@ import type { RestaurantTable, TableItemStatus, TableOrder, TableOrderItem } fro
 import type { PaymentMethod } from "@/types/domain"
 
 import { formatBRL, parseDecimal } from "../erp/helpers"
-import { EntityPicker, Field, FormError, Notice } from "../erp/ui"
+import { Field, FormError, Notice } from "../erp/ui"
 import {
   choiceError,
   chosenOptions,
@@ -65,6 +65,8 @@ const PAYMENT_LABEL: Record<PaymentMethod, string> = {
 const money = (value: number) => value.toFixed(2).replace(".", ",")
 
 type Draft = DraftItem
+
+const sectionOf = (product: { category?: string | null }) => product.category?.trim() || "Outros"
 
 // ================================================================ comanda
 
@@ -121,10 +123,39 @@ export function TableOrderDialog({
         .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
     [order.branch_id, products.data]
   )
-  const menuItems = useMemo(
-    () => menu.map((p) => ({ id: p.id, label: p.name, hint: formatBRL(Number(p.price)) })),
+  // Seções do cardápio na ordem alfabética; item sem seção vai para "Outros".
+  const sections = useMemo(
+    () => [...new Set(menu.map(sectionOf))].sort((a, b) => (a === "Outros" ? 1 : b === "Outros" ? -1 : a.localeCompare(b, "pt-BR"))),
     [menu]
   )
+  const [section, setSection] = useState("")
+  const [search, setSearch] = useState("")
+  const visibleMenu = useMemo(() => {
+    const term = search
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+    return menu.filter(
+      (p) =>
+        (!section || sectionOf(p) === section) &&
+        (!term || p.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term))
+    )
+  }, [menu, search, section])
+
+  function pick(id: string) {
+    setError(null)
+    setProductId((current) => (current === id ? "" : id))
+    setChosen([])
+    setQuantity("1")
+    setNotes("")
+  }
+
+  function stepQuantity(delta: number) {
+    const current = parseDecimal(quantity)
+    const next = Math.max(1, Math.round((Number.isFinite(current) ? current : 1) + delta))
+    setQuantity(String(next))
+  }
 
   const selected = menu.find((p) => p.id === productId) ?? null
   const groups = productGroups(selected)
@@ -134,44 +165,74 @@ export function TableOrderDialog({
   const draftTotal = draft.reduce((sum, d) => sum + d.price * d.quantity, 0)
   const freeTables = tables.filter((t) => t.id === order.table_id || !busyTableIds.has(t.id))
 
-  function addToDraft() {
+  /** Item escolhido pronto para a lista, ou null (e o erro na tela) se falta algo. */
+  function buildItem(): Draft | null {
     setError(null)
     const product = menu.find((p) => p.id === productId)
-    if (!product) return setError("Escolha um item do cardápio.")
+    if (!product) {
+      setError("Escolha um item do cardápio.")
+      return null
+    }
     const qty = parseDecimal(quantity)
-    if (!Number.isFinite(qty) || qty <= 0) return setError("Quantidade inválida.")
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setError("Quantidade inválida.")
+      return null
+    }
     if (!product.allow_fractional_quantity && !Number.isInteger(qty)) {
-      return setError(`${product.name} só aceita quantidade inteira.`)
+      setError(`${product.name} só aceita quantidade inteira.`)
+      return null
     }
     const productOptions = productGroups(product)
     const problem = choiceError(productOptions, chosen)
-    if (problem) return setError(problem)
+    if (problem) {
+      setError(problem)
+      return null
+    }
     const options = chosenOptions(productOptions, chosen)
-    setDraft((prev) => [
-      ...prev,
-      {
-        key: `${product.id}-${Date.now()}`,
-        productId: product.id,
-        name: displayName(product.name, options),
-        price: Number(product.price) + optionsExtra(options),
-        quantity: qty,
-        notes: notes.trim(),
-        optionIds: chosen,
-        options,
-      },
-    ])
+    return {
+      key: `${product.id}-${Date.now()}`,
+      productId: product.id,
+      name: displayName(product.name, options),
+      price: Number(product.price) + optionsExtra(options),
+      quantity: qty,
+      notes: notes.trim(),
+      optionIds: chosen,
+      options,
+    }
+  }
+
+  function clearPick() {
     setProductId("")
     setChosen([])
     setQuantity("1")
     setNotes("")
   }
 
+  function addToDraft() {
+    const item = buildItem()
+    if (!item) return
+    setDraft((prev) => [...prev, item])
+    clearPick()
+  }
+
+  /** Envia o item escolhido junto com o que já estava na lista, num toque só. */
+  async function sendNow() {
+    const item = buildItem()
+    if (!item) return
+    const sent = await send([...draft, item])
+    if (sent) clearPick()
+  }
+
   async function sendDraft() {
+    await send(draft)
+  }
+
+  async function send(list: Draft[]) {
     setError(null)
     try {
       await addItems.mutateAsync({
         orderId: order.id,
-        items: draft.map((d) => ({
+        items: list.map((d) => ({
           product_id: d.productId,
           variant_id: null,
           quantity: d.quantity,
@@ -180,8 +241,10 @@ export function TableOrderDialog({
         })),
       })
       setDraft([])
+      return true
     } catch (e) {
       setError((e as Error).message)
+      return false
     }
   }
 
@@ -242,39 +305,93 @@ export function TableOrderDialog({
           {/* Novo pedido */}
           <div className="space-y-2 rounded-lg border p-3">
             <div className="text-sm font-medium">Novo pedido</div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <EntityPicker
-                  items={menuItems}
-                  value={productId}
-                  onChange={(id) => {
-                    setProductId(id)
-                    setChosen([])
-                  }}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative sm:w-56">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  aria-label="Buscar no cardápio"
+                  className="pl-8"
                   placeholder="Buscar no cardápio"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <Input
-                aria-label="Quantidade"
-                className="sm:w-20"
-                inputMode="decimal"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-              />
-              <Input
-                aria-label="Observação"
-                className="sm:w-48"
-                placeholder="Obs.: sem cebola, ao ponto..."
-                maxLength={200}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && addToDraft()}
-              />
-              <Button type="button" variant="outline" onClick={addToDraft}>
-                <Plus className="size-4" />
-                Adicionar
-              </Button>
+              <div role="tablist" aria-label="Seções do cardápio" className="flex flex-wrap gap-1">
+                {["", ...sections].map((name) => (
+                  <button
+                    key={name || "all"}
+                    type="button"
+                    role="tab"
+                    aria-selected={section === name}
+                    onClick={() => setSection(name)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-xs font-medium",
+                      section === name ? "border-primary bg-primary text-primary-foreground" : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                    )}
+                  >
+                    {name || "Tudo"}
+                  </button>
+                ))}
+              </div>
             </div>
+            {visibleMenu.length === 0 ? (
+              <p className="py-2 text-center text-sm text-muted-foreground">Nenhum item encontrado.</p>
+            ) : (
+              <div className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                {visibleMenu.map((p) => {
+                  const on = p.id === productId
+                  const price = formatBRL(Number(p.price))
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-label={`${p.name} · ${price}`}
+                      aria-pressed={on}
+                      onClick={() => pick(p.id)}
+                      className={cn(
+                        "flex min-h-12 flex-col justify-between rounded-lg border px-2 py-1.5 text-left text-sm",
+                        on ? "border-primary bg-primary/10 ring-1 ring-primary" : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800"
+                      )}
+                    >
+                      <span className="line-clamp-2 font-medium leading-tight">{p.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {price}
+                        {productGroups(p).length > 0 ? " · opções" : ""}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {selected ? (
+              <div className="flex flex-col gap-2 rounded-md border bg-slate-50 p-2 sm:flex-row sm:items-center dark:bg-slate-900">
+                <div className="min-w-0 flex-1 truncate text-sm font-semibold">{selected.name}</div>
+                <div className="flex items-center gap-1">
+                  <Button type="button" variant="outline" size="icon" aria-label="Diminuir quantidade" onClick={() => stepQuantity(-1)}>
+                    <Minus className="size-4" />
+                  </Button>
+                  <Input
+                    aria-label="Quantidade"
+                    className="w-14 text-center"
+                    inputMode="decimal"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                  />
+                  <Button type="button" variant="outline" size="icon" aria-label="Aumentar quantidade" onClick={() => stepQuantity(1)}>
+                    <Plus className="size-4" />
+                  </Button>
+                </div>
+                <Input
+                  aria-label="Observação"
+                  className="sm:w-52"
+                  placeholder="Obs.: sem cebola, bem passado..."
+                  maxLength={200}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && addToDraft()}
+                />
+              </div>
+            ) : null}
             {groups.length > 0 ? (
               <div className="space-y-2 rounded-md bg-slate-50 p-2 dark:bg-slate-900">
                 {groups.map((group) => (
@@ -311,6 +428,18 @@ export function TableOrderDialog({
                     </div>
                   </div>
                 ))}
+              </div>
+            ) : null}
+            {selected ? (
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="outline" onClick={addToDraft}>
+                  <Plus className="size-4" />
+                  Adicionar à lista
+                </Button>
+                <Button type="button" onClick={() => void sendNow()} disabled={addItems.isPending}>
+                  <Send className="size-4" />
+                  {draft.length > 0 ? `Enviar com a lista (${draft.length + 1})` : "Enviar agora"}
+                </Button>
               </div>
             ) : null}
             {draft.length > 0 ? (

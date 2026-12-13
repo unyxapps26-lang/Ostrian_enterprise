@@ -10,8 +10,8 @@ export type PaymentEntry = {
 export const paymentMethodLabel: Record<PaymentMethod, string> = {
   cash: "Dinheiro",
   pix: "PIX",
-  debit_card: "Cartao de debito",
-  credit_card: "Cartao de credito",
+  debit_card: "Cartão de débito",
+  credit_card: "Cartão de crédito",
   voucher: "Vale / voucher",
   other: "Outro",
 }

@@ -131,6 +131,7 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
 test("waiter adds an order and asks for the bill; the cashier receives it in the PDV", async ({ page }) => {
   const calls: Record<string, unknown[]> = { add_table_order_items: [], close_table_order: [], set_table_item_status: [], update_table_order: [] }
   await mockRestaurant(page, calls)
+  await capturePrints(page)
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto("/app/pos/tables")
   await expect(page.getByRole("heading", { name: "Mesas" }).first()).toBeVisible({ timeout: 20_000 })
@@ -183,6 +184,12 @@ test("waiter adds an order and asks for the bill; the cashier receives it in the
 
   // Consumo 84,00 + 10% = 92,40.
   await expect(page.getByText("Por pessoa (2)")).toBeVisible()
+  await page.getByRole("button", { name: "Imprimir conferência" }).click()
+  await expect.poll(async () => (await printed(page)).length).toBe(1)
+  const check = (await printed(page))[0]
+  expect(check).toContain("CONFERÊNCIA DE CONTA")
+  expect(check).toContain("Não é documento fiscal")
+  expect(check).toContain("92,40")
   await page.getByRole("button", { name: "Receber R$ 92,40" }).click()
   // Mesma tela de pagamento da venda: F2 = PIX com o total, F9 confirma.
   const pay = page.getByRole("dialog", { name: /Pagamento · Mesa 1/ })
@@ -200,6 +207,12 @@ test("waiter adds an order and asks for the bill; the cashier receives it in the
     p_discount_amount: 0,
     p_payments: [{ method: "pix", amount: 92.4, change_amount: 0 }],
   })
+  // Comprovante de pagamento sai sozinho ao fechar.
+  await expect.poll(async () => (await printed(page)).length).toBe(2)
+  const receipt = (await printed(page))[1]
+  expect(receipt).toContain("COMPROVANTE DE PAGAMENTO")
+  expect(receipt).toContain("PIX")
+  expect(receipt).toContain("92,40")
 })
 
 test.afterEach(() => {

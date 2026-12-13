@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { BellRing, Check, ChefHat, GlassWater, ListChecks, Minus, Plus, Search, Send, Trash2, Undo2, Wallet, X } from "lucide-react"
+import { BellRing, Check, ChefHat, GlassWater, ListChecks, Minus, Plus, Printer, Search, Send, Trash2, Undo2, Wallet, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/providers/auth-context"
@@ -31,7 +31,10 @@ import {
   productGroups,
   toggleChoice,
 } from "./menuOptions"
+import { printHtml } from "../frontstore/formPrint"
+import { buildBillCheckHtml } from "./billPrint"
 import { loadDraft, saveDraft, type DraftItem } from "./tableDraft"
+import { useBillStore } from "./useBillStore"
 import { activeItems, elapsedLabel, minutesSince, orderSubtotal, orderTitle, serviceFee } from "./tableMath"
 
 const STATUS_LABEL: Record<TableItemStatus, string> = {
@@ -111,6 +114,7 @@ export function TableOrderDialog({
   }
 
   const canCash = Boolean(profile && canAccessUser(profile, "pos_cash"))
+  const billStore = useBillStore(order.branch_id)
   const menu = useMemo(
     () =>
       (products.data ?? [])
@@ -605,12 +609,43 @@ export function TableOrderDialog({
               <FormError message={error} />
 
               <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="text-sm">
-                  <span className="text-muted-foreground">Consumo </span>
-                  <span className="font-semibold">{formatBRL(subtotal)}</span>
-                  <span className="text-muted-foreground"> · com 10%: {formatBRL(subtotal + serviceFee(subtotal, 10))}</span>
-                </div>
+                {canCash ? (
+                  <div className="text-sm">
+                    <span className="text-muted-foreground">Consumo </span>
+                    <span className="font-semibold">{formatBRL(subtotal)}</span>
+                    <span className="text-muted-foreground"> · com 10%: {formatBRL(subtotal + serviceFee(subtotal, 10))}</span>
+                  </div>
+                ) : (
+                  <span />
+                )}
                 <div className="flex flex-wrap gap-2">
+                  {live.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      title="Imprime a conta para o cliente conferir (com 10% de serviço; não é documento fiscal)"
+                      onClick={() => {
+                        const fee = order.service_type === "table" ? serviceFee(subtotal, 10) : 0
+                        printHtml(
+                          buildBillCheckHtml(
+                            order,
+                            {
+                              subtotal,
+                              feePct: order.service_type === "table" ? 10 : 0,
+                              fee,
+                              discount: 0,
+                              total: subtotal + fee,
+                              people: order.guests,
+                            },
+                            billStore
+                          )
+                        )
+                      }}
+                    >
+                      <Printer className="size-4" />
+                      Conferência
+                    </Button>
+                  ) : null}
                   {live.length === 0 ? (
                     <Button type="button" variant="outline" onClick={() => setCancelling({ item: null })}>
                       <X className="size-4" />

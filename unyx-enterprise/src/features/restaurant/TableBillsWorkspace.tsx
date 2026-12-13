@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { Armchair, CreditCard, LockKeyhole, Receipt, ReceiptText } from "lucide-react"
+import { Armchair, CreditCard, LockKeyhole, Printer, Receipt, ReceiptText } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,9 +9,12 @@ import { cn } from "@/lib/utils"
 import type { TableOrder } from "@/services/tablesApi"
 
 import { PaymentLines, ShortcutKey } from "../pos/PaymentLines"
-import { cashChange, paymentMethodOptions, paymentTotal, withPaymentMethod, type PaymentEntry } from "../pos/paymentMath"
+import { cashChange, paymentMethodLabel, paymentMethodOptions, paymentTotal, withPaymentMethod, type PaymentEntry } from "../pos/paymentMath"
 import { formatBRL, parseDecimal } from "../erp/helpers"
 import { FormError } from "../erp/ui"
+import { printHtml } from "../frontstore/formPrint"
+import { buildBillCheckHtml, buildBillReceiptHtml } from "./billPrint"
+import { useBillStore } from "./useBillStore"
 import { optionsLabel } from "./menuOptions"
 import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, orderTitle, perPerson, serviceFee } from "./tableMath"
 
@@ -119,10 +122,12 @@ export function TableBillsWorkspace({
 
 function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: PdvOperator; onDone: () => void }) {
   const close = useCloseTableOrder()
+  const store = useBillStore(order.branch_id)
   const subtotal = orderSubtotal(order)
   const items = activeItems(order)
 
-  const [feeText, setFeeText] = useState("10")
+  // Taxa de serviço só na mesa; balcão e retirada começam sem.
+  const [feeText, setFeeText] = useState(order.service_type === "table" ? "10" : "0")
   const [discountText, setDiscountText] = useState("")
   const [people, setPeople] = useState(order.guests)
   const [payOpen, setPayOpen] = useState(false)
@@ -139,6 +144,19 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
   const paid = Math.round(paymentTotal(payments) * 100) / 100
   const change = Math.round(cashChange(payments, total) * 100) / 100
   const remaining = Math.max(0, Math.round((total - paid) * 100) / 100)
+
+  const totals = () => ({
+    subtotal,
+    feePct: Number.isFinite(feePct) ? feePct : 0,
+    fee,
+    discount: Number.isFinite(discount) ? discount : 0,
+    total,
+    people,
+  })
+
+  function printCheck() {
+    printHtml(buildBillCheckHtml(order, totals(), store))
+  }
 
   function openPay() {
     setError(null)
@@ -177,6 +195,9 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
     const cashPaid = payments.filter((p) => p.method === "cash").reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
     if (change > 0 && cashPaid < change) return setError("Troco só em dinheiro: o valor pago passou do total.")
     let changeLeft = change
+    const paidLines = payments
+      .filter((p) => Number(p.amount) > 0)
+      .map((p) => ({ label: paymentMethodLabel[p.method], amount: Number(p.amount) }))
     try {
       await close.mutateAsync({
         orderId: order.id,
@@ -194,6 +215,8 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
             return { method: p.method, amount, change_amount: Math.round(changeHere * 100) / 100 }
           }),
       })
+      // Comprovante do pagamento sai na hora, com as formas e o troco.
+      printHtml(buildBillReceiptHtml(order, totals(), paidLines, change, store))
       setPayOpen(false)
       onDone()
     } catch (e) {
@@ -275,7 +298,18 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
       </div>
 
       {!payOpen ? <FormError message={error} /> : null}
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          type="button"
+          size="lg"
+          variant="outline"
+          className="border-gray-700 bg-gray-900 text-white hover:bg-gray-800"
+          onClick={printCheck}
+          title="Imprime a conta para o cliente conferir antes de pagar (não é documento fiscal)"
+        >
+          <Printer className="size-4" />
+          Imprimir conferência
+        </Button>
         <Button type="button" size="lg" className="bg-green-600 text-white hover:bg-green-500" onClick={openPay}>
           <Receipt className="size-4" />
           Receber {formatBRL(total)}
@@ -287,7 +321,7 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ReceiptText className="size-5" />
-              Pagamento · {order.label}
+              Pagamento · {orderTitle(order)}
             </DialogTitle>
           </DialogHeader>
           <form ref={formRef} className="space-y-4" onSubmit={(event) => void submit(event)}>

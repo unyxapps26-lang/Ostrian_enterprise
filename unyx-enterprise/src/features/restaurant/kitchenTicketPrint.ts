@@ -37,6 +37,7 @@ const styles = `
   .item { font-size: 16px; font-weight: 700; }
   .opts { font-size: 13px; padding-left: 5mm; }
   .notes { font-size: 14px; font-weight: 700; padding-left: 5mm; text-transform: uppercase; }
+  .takeaway { border: 2px solid #000; text-align: center; font-weight: 700; font-size: 14px; padding: 1mm; margin-top: 1mm; }
 `
 
 function ticketHtml(ticket: KitchenTicket) {
@@ -65,6 +66,7 @@ function ticketHtml(ticket: KitchenTicket) {
   return `<section class="ticket">
     <div class="heading">${escapeHtml(ticket.heading)}${stations.length === 1 && STATION_LABEL[stations[0]] ? ` · ${STATION_LABEL[stations[0]]}` : ""}</div>
     <div class="label">${escapeHtml(orderTitle(ticket.order))}</div>
+    ${ticket.order.service_type === "pickup" ? `<div class="takeaway">PARA VIAGEM${ticket.order.pickup_at ? ` · RETIRA ${time(ticket.order.pickup_at)}` : ""}</div>` : ""}
     <div class="meta"><span>Comanda ${ticket.order.code} · ${escapeHtml(who)}</span><span>${time(first)}</span></div>
     ${waiter ? `<div class="meta"><span>Garçom: ${escapeHtml(waiter)}</span></div>` : ""}
     ${byStation.join("")}

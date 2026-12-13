@@ -322,6 +322,25 @@ test("kitchen prints a ticket on demand and auto-prints only new orders", async 
   expect(auto).toContain("1x Picanha")
   expect(auto).toContain("Mal passado")
   expect(auto).not.toContain("Batata frita")
+
+  // Pedido lançado com a Cozinha fechada: sai assim que a tela abre de novo,
+  // e o que já tinha saído não repete.
+  await page.goto("/app/pos/tables")
+  orders[0].table_order_items.push({
+    ...orders[0].table_order_items[2],
+    id: "i-5",
+    product_name: "Feijoada",
+    notes: null,
+    options: [],
+    created_at: new Date().toISOString(),
+  })
+  await page.goto("/app/pos/kitchen")
+  await expect(page.getByText("Feijoada")).toBeVisible({ timeout: 20_000 })
+  await expect.poll(async () => (await printed(page)).length).toBe(1)
+  const reopened = (await printed(page))[0]
+  expect(reopened).toContain("1x Feijoada")
+  expect(reopened).not.toContain("Picanha")
+  expect(reopened).not.toContain("Batata frita")
 })
 
 test("restaurant product form shows only restaurant fields per item type", async ({ page }) => {

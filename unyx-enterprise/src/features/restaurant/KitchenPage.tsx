@@ -60,6 +60,28 @@ function saveFlag(key: string, value: boolean) {
   }
 }
 
+// Itens que esta tela já viu (e imprimiu), por loja. Fica salvo no aparelho para
+// que um pedido lançado com a Cozinha fechada ou recarregando saia ao abrir.
+const seenKey = (branchId: string) => `unyx.kitchen.seen:${branchId}`
+
+function readSeen(branchId: string): Set<string> | null {
+  try {
+    const raw = window.localStorage.getItem(seenKey(branchId))
+    const ids: unknown = raw ? JSON.parse(raw) : null
+    return Array.isArray(ids) ? new Set(ids.filter((id): id is string => typeof id === "string")) : null
+  } catch {
+    return null
+  }
+}
+
+function saveSeen(branchId: string, ids: string[]) {
+  try {
+    window.localStorage.setItem(seenKey(branchId), JSON.stringify(ids))
+  } catch {
+    // Sem armazenamento: vale só enquanto a tela estiver aberta.
+  }
+}
+
 /** Dois bipes curtos: pedido novo chegou. */
 function playChime() {
   try {
@@ -113,11 +135,18 @@ export function KitchenPage() {
     if (!data || !branchId) return
     const allIds = data.flatMap((order) => order.table_order_items.map((item) => item.id))
     if (!seen.current || seen.current.branch !== branchId) {
-      seen.current = { branch: branchId, ids: new Set(allIds) }
-      return
+      const stored = readSeen(branchId)
+      seen.current = { branch: branchId, ids: stored ?? new Set(allIds) }
+      // Primeira vez neste aparelho: o que já está na fila não é impresso.
+      if (!stored) {
+        saveSeen(branchId, allIds)
+        return
+      }
     }
     const fresh = unseenKitchenItems(data, seen.current.ids, station)
-    for (const id of allIds) seen.current.ids.add(id)
+    // Guarda só os itens das comandas abertas: a lista não cresce sem fim.
+    seen.current.ids = new Set(allIds)
+    saveSeen(branchId, allIds)
     if (fresh.length === 0) return
     if (sound) playChime()
     if (autoPrint) printHtml(buildKitchenTicketsHtml(fresh.map((group) => ({ ...group, heading: "NOVO PEDIDO" }))))

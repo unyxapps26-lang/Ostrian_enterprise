@@ -289,3 +289,31 @@ test("restaurant product form shows only restaurant fields per item type", async
   await expect(dialog.getByText("Código de barras")).toBeVisible()
   await expect(dialog.getByText("Controlar estoque deste item")).toBeVisible()
 })
+
+test("unsent order survives closing the dialog and reloading the page", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { add_table_order_items: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/tables")
+  await page.getByRole("button", { name: /^1\s*Pedido pronto/ }).click({ timeout: 20_000 })
+
+  const dialog = page.getByRole("dialog", { name: /Mesa 1/ })
+  await dialog.getByPlaceholder("Buscar no cardápio").fill("Batata")
+  await page.getByRole("button", { name: "Batata frita · R$ 18,00" }).click()
+  await dialog.getByRole("button", { name: "Adicionar" }).click()
+  await expect(dialog).toContainText("Ainda não enviado para a cozinha")
+  await page.keyboard.press("Escape")
+  await expect(page.getByText("1 item ficou guardado sem enviar para a cozinha.", { exact: false })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^1\s*Pedido pronto/ })).toContainText("1 não enviado")
+
+  await page.reload()
+  await page.getByRole("button", { name: /^1\s*Pedido pronto/ }).click({ timeout: 20_000 })
+  await expect(dialog).toContainText("1× Batata frita")
+  // Não fecha a conta com item montado e não enviado.
+  await dialog.getByRole("button", { name: "Fechar conta" }).click()
+  await expect(dialog).toContainText("Há itens montados que não foram enviados")
+  await dialog.getByRole("button", { name: /Enviar pedido/ }).click()
+  await expect.poll(() => calls.add_table_order_items.length).toBe(1)
+  await expect(dialog).not.toContainText("Ainda não enviado para a cozinha")
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("unyx.table-draft.")))).toEqual([])
+})

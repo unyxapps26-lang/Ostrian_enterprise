@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { BellRing, Check, ChefHat, GlassWater, Plus, Receipt, Send, Trash2, Undo2, X } from "lucide-react"
 import { Link } from "react-router-dom"
+import { toast } from "sonner"
 
 import { useAuth } from "@/app/providers/auth-context"
 import { Badge } from "@/components/ui/badge"
@@ -32,8 +33,8 @@ import {
   optionsLabel,
   productGroups,
   toggleChoice,
-  type ChosenOption,
 } from "./menuOptions"
+import { loadDraft, saveDraft, type DraftItem } from "./tableDraft"
 import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, perPerson, serviceFee } from "./tableMath"
 
 const STATUS_LABEL: Record<TableItemStatus, string> = {
@@ -63,16 +64,7 @@ const PAYMENT_LABEL: Record<PaymentMethod, string> = {
 
 const money = (value: number) => value.toFixed(2).replace(".", ",")
 
-type Draft = {
-  key: string
-  productId: string
-  name: string
-  price: number
-  quantity: number
-  notes: string
-  optionIds: string[]
-  options: ChosenOption[]
-}
+type Draft = DraftItem
 
 // ================================================================ comanda
 
@@ -99,7 +91,18 @@ export function TableOrderDialog({
   const [quantity, setQuantity] = useState("1")
   const [notes, setNotes] = useState("")
   const [chosen, setChosen] = useState<string[]>([])
-  const [draft, setDraft] = useState<Draft[]>([])
+  // Pedido montado e ainda não enviado fica guardado no aparelho até ser enviado.
+  const [draft, setDraft] = useState<Draft[]>(() => loadDraft(order.id))
+  useEffect(() => saveDraft(order.id, draft), [draft, order.id])
+
+  function close() {
+    if (draft.length > 0) {
+      toast.info(
+        `${order.label}: ${draft.length} ${draft.length === 1 ? "item ficou guardado" : "itens ficaram guardados"} sem enviar para a cozinha.`
+      )
+    }
+    onClose()
+  }
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<{ item: TableOrderItem | null } | null>(null)
   const [closing, setClosing] = useState(false)
@@ -186,7 +189,7 @@ export function TableOrderDialog({
 
   return (
     <>
-      <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <Dialog open onOpenChange={(open) => !open && close()}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
@@ -299,6 +302,7 @@ export function TableOrderDialog({
                                 : "bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700"
                             )}
                           >
+                            {on ? <Check className="mr-1 inline size-3" /> : null}
                             {option.name}
                             {option.price > 0 ? ` +${formatBRL(option.price)}` : ""}
                           </button>
@@ -310,9 +314,12 @@ export function TableOrderDialog({
               </div>
             ) : null}
             {draft.length > 0 ? (
-              <div className="space-y-1">
+              <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-2 dark:border-amber-500/40 dark:bg-amber-500/10">
+                <div className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                  Ainda não enviado para a cozinha. Fica guardado aqui até você tocar em Enviar pedido.
+                </div>
                 {draft.map((d) => (
-                  <div key={d.key} className="flex items-center gap-2 rounded-md bg-slate-50 px-2 py-1 text-sm dark:bg-slate-900">
+                  <div key={d.key} className="flex items-center gap-2 rounded-md bg-white px-2 py-1 text-sm dark:bg-slate-900">
                     <span className="flex-1">
                       {d.quantity}× {d.name}
                       {d.notes ? <span className="text-muted-foreground"> · {d.notes}</span> : null}
@@ -427,7 +434,14 @@ export function TableOrderDialog({
                 </Button>
               ) : null}
               {live.length > 0 ? (
-                <Button type="button" onClick={() => setClosing(true)}>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    draft.length > 0
+                      ? setError("Há itens montados que não foram enviados. Envie o pedido ou tire os itens antes de fechar a conta.")
+                      : setClosing(true)
+                  }
+                >
                   <Receipt className="size-4" />
                   Fechar conta
                 </Button>
@@ -451,6 +465,7 @@ export function TableOrderDialog({
             if (cancelling.item) await cancelItem.mutateAsync({ itemId: cancelling.item.id, reason })
             else {
               await cancelOrder.mutateAsync({ orderId: order.id, reason })
+              saveDraft(order.id, [])
               onClose()
             }
             setCancelling(null)
@@ -465,6 +480,7 @@ export function TableOrderDialog({
           onCancel={() => setClosing(false)}
           onDone={() => {
             setClosing(false)
+            saveDraft(order.id, [])
             onClose()
           }}
         />

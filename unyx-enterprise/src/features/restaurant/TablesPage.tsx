@@ -23,6 +23,7 @@ import type { RestaurantTable, TableOrder } from "@/services/tablesApi"
 import { formatBRL, useRefresh } from "../erp/helpers"
 import { Field, FormError, MetricGrid, SectionCard } from "../erp/ui"
 import { TableOrderDialog } from "./TableOrderDialog"
+import { draftCount } from "./tableDraft"
 import { elapsedLabel, kitchenPending, minutesSince, orderSubtotal, tableState, type TableState } from "./tableMath"
 
 const STATE_STYLE: Record<TableState, { card: string; label: string }> = {
@@ -158,6 +159,7 @@ export function TablesPage() {
                   const order = byTable.get(table.id)
                   const state = tableState(order)
                   const readyCount = order?.table_order_items.filter((i) => i.status === "ready").length ?? 0
+                  const unsent = order ? draftCount(order.id) : 0
                   return (
                     <button
                       key={table.id}
@@ -185,6 +187,11 @@ export function TablesPage() {
                             <span>{readyCount > 0 ? `${readyCount} pronto${readyCount > 1 ? "s" : ""}` : ""}</span>
                             <span>{formatBRL(orderSubtotal(order))}</span>
                           </div>
+                          {unsent > 0 ? (
+                            <div className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+                              {unsent} não enviado{unsent > 1 ? "s" : ""}
+                            </div>
+                          ) : null}
                         </div>
                       ) : (
                         <div className="mt-auto text-xs text-muted-foreground">
@@ -213,6 +220,11 @@ export function TablesPage() {
                       </div>
                       <div className="text-xs text-muted-foreground">{order.customer_name ?? STATE_STYLE[tableState(order)].label}</div>
                       <div className="text-right text-xs font-medium">{formatBRL(orderSubtotal(order))}</div>
+                      {draftCount(order.id) > 0 ? (
+                        <div className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+                          {draftCount(order.id)} não enviado{draftCount(order.id) > 1 ? "s" : ""}
+                        </div>
+                      ) : null}
                     </button>
                   ))}
                 </div>

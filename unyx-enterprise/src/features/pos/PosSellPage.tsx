@@ -19,7 +19,6 @@ import {
   ShieldCheck,
   ShoppingCart,
   Store,
-  Trash2,
   UserPlus,
   Utensils,
   X,
@@ -56,6 +55,7 @@ import {
   useProductVariants,
   useProducts,
   useVerifyPosOperator,
+  useLogPosSaleCancellation,
 } from "@/hooks/useUnyxData"
 import {
   PrintableCoupon,
@@ -77,6 +77,8 @@ import {
   withPaymentMethod,
   type PaymentEntry,
 } from "@/features/pos/paymentMath"
+import { CartDiscountField } from "@/features/pos/CartDiscountField"
+import { cartDiscountAmount } from "@/features/pos/cartDiscount"
 import { CustomerField } from "@/features/pos/CustomerField"
 import { ProductOptionsDialog, type ProductOptions } from "@/features/pos/ProductOptionsDialog"
 import { TableBillsWorkspace } from "@/features/restaurant/TableBillsWorkspace"
@@ -342,6 +344,8 @@ function writeHeldSales(sales: HeldSale[]) {
   window.localStorage.setItem(heldSalesStorageKey, JSON.stringify(sales.slice(0, 30)))
 }
 
+const CANCEL_REASONS = ["Cliente desistiu", "Item errado", "Preço errado", "Venda duplicada", "Teste"]
+
 // Venda em andamento: sobrevive a recarregar ou sair do PDV, separada por filial.
 const currentSaleStorageKey = "unyx-pos-current-sale-v1"
 type CurrentSaleDraft = {
@@ -428,6 +432,7 @@ export function PosSellPage({
   const createDelivery = useCreateDeliveryOrder()
   const createFiscalDocument = useCreateFiscalDocument()
   const verifyOperator = useVerifyPosOperator()
+  const logSaleCancellation = useLogPosSaleCancellation()
 
   const searchRef = useRef<HTMLInputElement>(null)
   const customerSelectRef = useRef<HTMLInputElement>(null)
@@ -487,6 +492,7 @@ export function PosSellPage({
   const [creditInstallments, setCreditInstallments] = useState("1")
   const [creditInterval, setCreditInterval] = useState("30")
   const [cartDiscount_, setCartDiscount_] = useState(initialDraft.cartDiscount)
+  const [cartDiscountOpen, setCartDiscountOpen] = useState(false)
 
   // Trocou de filial: carrega a venda em andamento daquela filial (filiais nunca se misturam).
   if ((selectedBranchId ?? "") !== draftBranchId) {
@@ -520,6 +526,7 @@ export function PosSellPage({
     payments: FiscalCouponPrintPayment[]
   } | null>(null)
   const [cancelReason, setCancelReason] = useState("")
+  const [cancelError, setCancelError] = useState<string | null>(null)
   const [payments, setPayments] = useState<PaymentEntry[]>([])
   const [deliveryEnabled, setDeliveryEnabled] = useState(false)
   const [deliveryCepLoading, setDeliveryCepLoading] = useState(false)
@@ -693,7 +700,7 @@ export function PosSellPage({
     [branchId, heldSales]
   )
 
-  const extraDiscount = Number(cartDiscount_) || 0
+  const extraDiscount = cartDiscountAmount(cartDiscount_, cartTotal(cart))
   const subtotal = cartSubtotal(cart)
   const itemDiscount = cartDiscount(cart)
   const discountTotal = itemDiscount + extraDiscount
@@ -840,6 +847,7 @@ export function PosSellPage({
     setCustomerName("")
     setSelectedCustomerId("")
     setCartDiscount_("")
+    setCartDiscountOpen(false)
     setManagerAuthorization("")
     setPrescriptionConfirmed(false)
     setDeliveryEnabled(false)
@@ -1361,9 +1369,36 @@ export function PosSellPage({
     setHeldSalesPersisted(heldSales.filter((sale) => sale.id !== heldId))
   }
 
-  function confirmCancelCurrentSale() {
-    if (!cancelReason.trim()) {
-      setSaleError("Informe o motivo do cancelamento.")
+  async function confirmCancelCurrentSale() {
+    const reason = cancelReason.trim()
+    if (!reason) {
+      setCancelError("Escolha ou escreva o motivo do cancelamento.")
+      return
+    }
+    if (!profile || !branchId) {
+      setCancelError("Sessão sem usuário ou filial: recarregue a página e tente de novo.")
+      return
+    }
+    setCancelError(null)
+    try {
+      // Fica o rastro de quem cancelou, quanto e por quê (auditoria do caixa).
+      await logSaleCancellation.mutateAsync({
+        profile,
+        branch_id: branchId,
+        session_id: session?.id ?? null,
+        operator_employee_id: selectedOperatorEmployeeId || null,
+        reason,
+        total: finalTotal,
+        items: cart.map((item) => ({
+          name: cartItemName(item),
+          quantity: item.quantity,
+          total: cartItemTotal(item),
+        })),
+      })
+    } catch (error) {
+      setCancelError(
+        `Não foi possível registrar o cancelamento: ${error instanceof Error ? error.message : "erro desconhecido"}. Tente de novo.`
+      )
       return
     }
     setCancelDialogOpen(false)
@@ -2250,20 +2285,42 @@ export function PosSellPage({
                       })}
                     </div>
 
-                    <div className="grid gap-2 border-t border-gray-800 pt-3">
-                      <label className="flex items-center justify-between gap-2 text-sm">
-                        <span className="text-gray-400">Desconto venda R$</span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          placeholder="0,00"
-                          className="h-8 w-28 rounded border border-gray-700 bg-gray-800 px-2 text-sm text-white outline-none focus:border-blue-500"
-                          ref={cartDiscountRef}
-                          value={cartDiscount_}
-                          onChange={(event) => setCartDiscount_(event.target.value)}
-                        />
-                      </label>
+                    <div className="grid gap-2 border-t border-gray-800 pt-2">
+                      {cartDiscountOpen || cartDiscount_ ? (
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                          <span className="text-gray-400">Desconto na venda</span>
+                          <div className="flex items-center gap-1">
+                            <CartDiscountField
+                              ref={cartDiscountRef}
+                              autoFocus={cartDiscountOpen && !cartDiscount_}
+                              value={cartDiscount_}
+                              onChange={setCartDiscount_}
+                              inputClassName="border-gray-700 bg-gray-800 text-white"
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Tirar desconto da venda"
+                              title="Tirar desconto da venda"
+                              onClick={() => {
+                                setCartDiscount_("")
+                                setCartDiscountOpen(false)
+                              }}
+                            >
+                              <X className="size-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="self-start text-sm font-medium text-blue-400 hover:underline"
+                          onClick={() => setCartDiscountOpen(true)}
+                        >
+                          + Desconto na venda
+                        </button>
+                      )}
                       {requiresAuthorization ? (
                         <label className="space-y-1 text-sm">
                           <span className="font-medium">Autorização</span>
@@ -2280,52 +2337,63 @@ export function PosSellPage({
                     </div>
 
                     <div className="rounded-xl border border-gray-800 bg-gray-950 p-3 text-sm">
-                      <div className="flex justify-between text-gray-400">
-                        <span>Subtotal</span>
-                        <span>{formatCurrency(subtotal)}</span>
-                      </div>
-                      {discountTotal > 0 ? (
-                        <div className="flex justify-between text-red-600">
-                          <span>Descontos</span>
-                          <span>- {formatCurrency(discountTotal)}</span>
+                      {discountTotal > 0 || deliveryFee > 0 ? (
+                        <div className="mb-1 space-y-0.5 border-b border-gray-800 pb-2">
+                          <div className="flex justify-between text-gray-400">
+                            <span>Subtotal</span>
+                            <span>{formatCurrency(subtotal)}</span>
+                          </div>
+                          {discountTotal > 0 ? (
+                            <div className="flex justify-between text-red-600">
+                              <span>Descontos</span>
+                              <span>- {formatCurrency(discountTotal)}</span>
+                            </div>
+                          ) : null}
+                          {deliveryFee > 0 ? (
+                            <div className="flex justify-between text-gray-400">
+                              <span>Taxa de entrega</span>
+                              <span>{formatCurrency(deliveryFee)}</span>
+                            </div>
+                          ) : null}
                         </div>
                       ) : null}
-                      {deliveryFee > 0 ? (
-                        <div className="flex justify-between text-gray-400">
-                          <span>Taxa de entrega</span>
-                          <span>{formatCurrency(deliveryFee)}</span>
-                        </div>
-                      ) : null}
-                      <div className="mt-1 flex justify-between border-t border-gray-800 pt-2 text-lg font-black">
+                      <div className="flex justify-between text-lg font-black">
                         <span>Total</span>
                         <span>{formatCurrency(finalTotal)}</span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button type="button" className="bg-green-600 text-white hover:bg-green-500" onClick={openPayDialog}>
-                        <CreditCard className="size-4" />
-                        Pagamento
-                        <ShortcutKey>F8</ShortcutKey>
-                      </Button>
-                      <Button type="button" className="bg-gray-800 text-gray-100 hover:bg-gray-700" onClick={holdCurrentSale}>
-                        <Pause className="size-4" />
-                        Espera
-                        <ShortcutKey>F6</ShortcutKey>
-                      </Button>
+                    <div className="grid gap-2">
                       <Button
                         type="button"
-                        className="bg-gray-800 text-gray-100 hover:bg-gray-700"
-                        onClick={() => setCancelDialogOpen(true)}
+                        className="h-12 justify-between bg-green-600 px-4 text-base font-bold text-white hover:bg-green-500"
+                        onClick={openPayDialog}
                       >
-                        <Ban className="size-4" />
-                        Cancelar
-                        <ShortcutKey>F10</ShortcutKey>
+                        <span className="inline-flex items-center gap-2">
+                          <CreditCard className="size-5" />
+                          Pagamento
+                        </span>
+                        <span className="inline-flex items-center gap-2">
+                          {formatCurrency(finalTotal)}
+                          <ShortcutKey>F8</ShortcutKey>
+                        </span>
                       </Button>
-                      <Button type="button" className="bg-gray-800 text-gray-100 hover:bg-gray-700" onClick={resetCurrentSale}>
-                        <Trash2 className="size-4" />
-                        Limpar
-                      </Button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button type="button" className="bg-gray-800 text-gray-100 hover:bg-gray-700" onClick={holdCurrentSale}>
+                          <Pause className="size-4" />
+                          Espera
+                          <ShortcutKey>F6</ShortcutKey>
+                        </Button>
+                        <Button
+                          type="button"
+                          className="bg-gray-800 text-gray-100 hover:bg-gray-700"
+                          onClick={() => setCancelDialogOpen(true)}
+                        >
+                          <Ban className="size-4" />
+                          Cancelar
+                          <ShortcutKey>F10</ShortcutKey>
+                        </Button>
+                      </div>
                     </div>
                   </>
                 )}
@@ -2741,17 +2809,10 @@ export function PosSellPage({
                 onNewCustomer={() => setQuickCustomerOpen(true)}
                 inputClassName="bg-[color:var(--bg-surface)]"
               />
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Desconto na venda (R$)</span>
-                <Input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0,00"
-                  value={cartDiscount_}
-                  onChange={(event) => setCartDiscount_(event.target.value)}
-                />
-              </label>
+              <div className="space-y-1 text-sm">
+                <span className="font-medium">Desconto na venda</span>
+                <CartDiscountField value={cartDiscount_} onChange={setCartDiscount_} />
+              </div>
               {requiresAuthorization ? (
                 <label className="space-y-1 text-sm">
                   <span className="font-medium">Autorização</span>
@@ -2817,10 +2878,6 @@ export function PosSellPage({
                   <Button type="button" variant="outline" onClick={() => setCancelDialogOpen(true)}>
                     <Ban className="size-4" />
                     Cancelar
-                  </Button>
-                  <Button type="button" variant="outline" onClick={resetCurrentSale}>
-                    <Trash2 className="size-4" />
-                    Limpar
                   </Button>
                 </div>
               </div>
@@ -3365,23 +3422,58 @@ export function PosSellPage({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
+      <Dialog
+        open={cancelDialogOpen}
+        onOpenChange={(open) => {
+          setCancelDialogOpen(open)
+          if (!open) setCancelError(null)
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Ban className="size-5" />
-              Cancelar venda atual
+              Cancelar a venda atual?
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <label className="space-y-1 text-sm">
+            <div className="text-sm text-muted-foreground">
+              {cart.length} {cart.length === 1 ? "item" : "itens"} · {formatCurrency(finalTotal)}. O cancelamento
+              fica registrado com o motivo, no seu nome.
+            </div>
+            <div className="space-y-1.5 text-sm">
               <span className="font-medium">Motivo</span>
-              <textarea
-                className={textareaClass}
+              <div className="flex flex-wrap gap-1.5">
+                {CANCEL_REASONS.map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    onClick={() => {
+                      setCancelReason(reason)
+                      setCancelError(null)
+                    }}
+                    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      cancelReason === reason ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"
+                    }`}
+                  >
+                    {reason}
+                  </button>
+                ))}
+              </div>
+              <Input
                 value={cancelReason}
-                onChange={(event) => setCancelReason(event.target.value)}
+                onChange={(event) => {
+                  setCancelReason(event.target.value)
+                  setCancelError(null)
+                }}
+                placeholder="Ou escreva o motivo"
               />
-            </label>
+            </div>
+            {cancelError ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                {cancelError}
+              </div>
+            ) : null}
             <DialogFooter>
               <Button
                 type="button"
@@ -3393,9 +3485,10 @@ export function PosSellPage({
               <Button
                 type="button"
                 variant="destructive"
-                onClick={confirmCancelCurrentSale}
+                disabled={logSaleCancellation.isPending}
+                onClick={() => void confirmCancelCurrentSale()}
               >
-                Cancelar venda
+                {logSaleCancellation.isPending ? "Registrando..." : "Cancelar venda"}
               </Button>
             </DialogFooter>
           </div>

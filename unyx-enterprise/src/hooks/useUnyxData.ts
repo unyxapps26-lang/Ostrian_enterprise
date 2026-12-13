@@ -12,6 +12,7 @@ import {
   closeCashSession,
   completeChecklistRun,
   completeSale,
+  logPosSaleCancellation,
   copySchedulesFromDate,
   createCustomer,
   createPosCashMovement,
@@ -2856,6 +2857,17 @@ export function useCloseCashSession() {
       toast.success("Caixa fechado.")
     },
     onError: (error) => { toast.error(error.message) },
+  })
+}
+
+export function useLogPosSaleCancellation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ profile, ...input }: Parameters<typeof logPosSaleCancellation>[1] & { profile: UserProfile }) =>
+      logPosSaleCancellation(profile, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["audit-logs"] })
+    },
   })
 }
 

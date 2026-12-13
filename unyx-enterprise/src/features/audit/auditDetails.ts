@@ -134,6 +134,7 @@ export const actionLabels: Record<string, string> = {
   post_allocation_transferred: "Transferência de alocação",
   post_allocation_finalized: "Finalização de alocação",
   // Caixa / sangria
+  pos_sale_cancelled: "Venda cancelada no PDV",
   sangria_confirmada: "Sangria confirmada",
   abertura_caixa: "Abertura de caixa",
   fechamento_caixa: "Fechamento de caixa",

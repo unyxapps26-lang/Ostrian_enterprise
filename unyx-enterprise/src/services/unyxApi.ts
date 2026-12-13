@@ -6219,6 +6219,32 @@ export interface CompleteSaleInput {
   }>
 }
 
+// Venda em andamento cancelada no PDV (nunca foi gravada): fica o rastro de quem cancelou e por quê.
+export async function logPosSaleCancellation(
+  profile: UserProfile,
+  input: {
+    branch_id: string
+    session_id: string | null
+    operator_employee_id: string | null
+    reason: string
+    total: number
+    items: { name: string; quantity: number; total: number }[]
+  }
+) {
+  await createAuditLog(profile, {
+    branch_id: input.branch_id,
+    action: "pos_sale_cancelled",
+    entity_type: "cash_sessions",
+    entity_id: input.session_id,
+    new_value: {
+      reason: input.reason,
+      amount: input.total,
+      operator_employee_id: input.operator_employee_id,
+      items: input.items.map((item) => `${item.quantity}× ${item.name} (${item.total.toFixed(2)})`),
+    },
+  })
+}
+
 export async function completeSale(input: CompleteSaleInput) {
   const { data, error } = await supabase.rpc("pos_complete_sale", {
     p_branch_id:       input.branch_id,

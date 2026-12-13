@@ -1,14 +1,15 @@
-import { useState } from "react"
-import { Armchair, LockKeyhole, Plus, Receipt, X } from "lucide-react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import { Armchair, CreditCard, LockKeyhole, Receipt, ReceiptText } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Select } from "@/components/ui/select"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useCloseTableOrder, useOpenTableOrders } from "@/hooks/useTables"
 import { cn } from "@/lib/utils"
 import type { TableOrder } from "@/services/tablesApi"
-import type { PaymentMethod } from "@/types/domain"
 
+import { PaymentLines, ShortcutKey } from "../pos/PaymentLines"
+import { cashChange, paymentMethodOptions, paymentTotal, withPaymentMethod, type PaymentEntry } from "../pos/paymentMath"
 import { formatBRL, parseDecimal } from "../erp/helpers"
 import { FormError } from "../erp/ui"
 import { optionsLabel } from "./menuOptions"
@@ -17,20 +18,7 @@ import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, perP
 // Aba "Mesas" do PDV: o garçom pede a conta na mesa e ela aparece aqui para o caixa receber.
 // Usa o caixa e o operador já liberados no PDV (sem pedir a senha de novo).
 
-const PAYMENT_LABEL: Record<PaymentMethod, string> = {
-  cash: "Dinheiro",
-  pix: "Pix",
-  debit_card: "Débito",
-  credit_card: "Crédito",
-  voucher: "Vale-refeição",
-  other: "Outro",
-}
-
-const money = (value: number) => value.toFixed(2).replace(".", ",")
-
 const darkInput = "border-gray-700 bg-gray-800 text-white placeholder:text-gray-500"
-
-type PaymentRow = { key: number; method: PaymentMethod; amount: string }
 
 export interface PdvOperator {
   sessionId: string
@@ -137,33 +125,58 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
   const [feeText, setFeeText] = useState("10")
   const [discountText, setDiscountText] = useState("")
   const [people, setPeople] = useState(order.guests)
-  const [rows, setRows] = useState<PaymentRow[]>([{ key: 1, method: "pix", amount: "" }])
+  const [payOpen, setPayOpen] = useState(false)
+  const [payments, setPayments] = useState<PaymentEntry[]>([])
   const [error, setError] = useState<string | null>(null)
+  const firstAmountRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
 
   const feePct = feeText.trim() === "" ? 0 : parseDecimal(feeText)
   const discount = discountText.trim() === "" ? 0 : parseDecimal(discountText)
-  const fee = serviceFee(subtotal, feePct)
-  const total = billTotal(subtotal, feePct, discount)
-  const amounts = rows.map((r) => (r.amount.trim() === "" ? 0 : parseDecimal(r.amount)))
-  const paid = Math.round(amounts.reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0) * 100) / 100
-  const cashIndex = rows.findIndex((r) => r.method === "cash")
-  const change = Math.max(0, Math.round((paid - total) * 100) / 100)
-  const missing = Math.max(0, Math.round((total - paid) * 100) / 100)
+  const fee = serviceFee(subtotal, Number.isFinite(feePct) ? feePct : 0)
+  const total = billTotal(subtotal, Number.isFinite(feePct) ? feePct : 0, Number.isFinite(discount) ? discount : 0)
+  const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0)
+  const paid = Math.round(paymentTotal(payments) * 100) / 100
+  const change = Math.round(cashChange(payments, total) * 100) / 100
+  const remaining = Math.max(0, Math.round((total - paid) * 100) / 100)
 
-  function fillRest(index: number) {
-    const others = amounts.reduce((s, v, i) => (i === index ? s : s + (Number.isFinite(v) ? v : 0)), 0)
-    const rest = Math.max(0, Math.round((total - others) * 100) / 100)
-    setRows((prev) => prev.map((r, i) => (i === index ? { ...r, amount: money(rest) } : r)))
-  }
-
-  async function submit() {
+  function openPay() {
     setError(null)
     if (!Number.isFinite(feePct) || feePct < 0 || feePct > 20) return setError("A taxa de serviço vai de 0 a 20%.")
     if (!Number.isFinite(discount) || discount < 0 || discount > subtotal + fee) return setError("Desconto inválido.")
-    if (amounts.some((v) => !Number.isFinite(v) || v < 0)) return setError("Confira os valores dos pagamentos.")
-    if (missing > 0) return setError(`Faltam ${formatBRL(missing)} para fechar a conta.`)
-    if (change > 0 && cashIndex < 0) return setError("Troco só em dinheiro: o valor pago passou do total.")
-    if (change > 0 && amounts[cashIndex] < change) return setError("O troco é maior que o valor recebido em dinheiro.")
+    setPayments([])
+    setPayOpen(true)
+  }
+
+  // Mesmos atalhos da venda: F1–F6 formas, F8 valor, F9 confirma.
+  useEffect(() => {
+    if (!payOpen) return
+    function onKey(event: KeyboardEvent) {
+      const option = paymentMethodOptions.find((o) => o.shortcut === event.key)
+      if (option) {
+        event.preventDefault()
+        setPayments((current) => withPaymentMethod(current, option.value, total))
+      } else if (event.key === "F8") {
+        event.preventDefault()
+        firstAmountRef.current?.focus()
+        firstAmountRef.current?.select()
+      } else if (event.key === "F9") {
+        event.preventDefault()
+        formRef.current?.requestSubmit()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [payOpen, total])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    if (payments.some((p) => !Number.isFinite(Number(p.amount)) || Number(p.amount) < 0)) return setError("Confira os valores dos pagamentos.")
+    if (remaining > 0.005) return setError(`Pagamento insuficiente. Falta ${formatBRL(remaining)}.`)
+    const cashPaid = payments.filter((p) => p.method === "cash").reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+    if (change > 0 && cashPaid < change) return setError("Troco só em dinheiro: o valor pago passou do total.")
+    let changeLeft = change
     try {
       await close.mutateAsync({
         orderId: order.id,
@@ -172,10 +185,16 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
         operatorPassword: operator.password,
         serviceFeePct: feePct,
         discountAmount: discount,
-        payments: rows
-          .map((r, i) => ({ method: r.method, amount: amounts[i], change_amount: i === cashIndex ? change : 0 }))
-          .filter((p) => p.amount > 0),
+        payments: payments
+          .filter((p) => Number(p.amount) > 0)
+          .map((p) => {
+            const amount = Number(p.amount)
+            const changeHere = p.method === "cash" ? Math.min(changeLeft, amount) : 0
+            changeLeft -= changeHere
+            return { method: p.method, amount, change_amount: Math.round(changeHere * 100) / 100 }
+          }),
       })
+      setPayOpen(false)
       onDone()
     } catch (e) {
       setError((e as Error).message)
@@ -255,72 +274,73 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
         ) : null}
       </div>
 
-      <div className="space-y-2">
-        <div className="text-sm font-semibold">Pagamento</div>
-        {rows.map((row, index) => (
-          <div key={row.key} className="flex items-center gap-2">
-            <Select
-              aria-label={`Forma de pagamento ${index + 1}`}
-              className={cn("w-40", darkInput)}
-              value={row.method}
-              onValueChange={(method) => setRows((prev) => prev.map((r, i) => (i === index ? { ...r, method: method as PaymentMethod } : r)))}
-              options={(Object.keys(PAYMENT_LABEL) as PaymentMethod[]).map((m) => ({ value: m, label: PAYMENT_LABEL[m] }))}
-            />
-            <Input
-              aria-label={`Valor ${index + 1}`}
-              className={darkInput}
-              inputMode="decimal"
-              placeholder="0,00"
-              value={row.amount}
-              onChange={(e) => setRows((prev) => prev.map((r, i) => (i === index ? { ...r, amount: e.target.value } : r)))}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="border-gray-700 bg-gray-800 text-gray-200 hover:bg-gray-700 hover:text-white"
-              onClick={() => fillRest(index)}
-            >
-              Restante
-            </Button>
-            {rows.length > 1 ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="text-gray-300 hover:bg-gray-800 hover:text-white"
-                aria-label={`Tirar pagamento ${index + 1}`}
-                onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-              >
-                <X className="size-4" />
-              </Button>
-            ) : null}
-          </div>
-        ))}
-        <div className="flex items-center justify-between text-sm">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-gray-300 hover:bg-gray-800 hover:text-white"
-            onClick={() => setRows((prev) => [...prev, { key: Date.now(), method: "cash", amount: "" }])}
-          >
-            <Plus className="size-4" />
-            Outra forma
-          </Button>
-          <span className={missing > 0 ? "text-amber-300" : "text-gray-400"}>
-            {missing > 0 ? `Falta ${formatBRL(missing)}` : change > 0 ? `Troco ${formatBRL(change)}` : "Pagamento completo"}
-          </span>
-        </div>
-      </div>
-
-      <FormError message={error} />
+      {!payOpen ? <FormError message={error} /> : null}
       <div className="flex justify-end">
-        <Button type="button" size="lg" className="bg-green-600 text-white hover:bg-green-500" onClick={submit} disabled={close.isPending}>
+        <Button type="button" size="lg" className="bg-green-600 text-white hover:bg-green-500" onClick={openPay}>
           <Receipt className="size-4" />
-          {close.isPending ? "Fechando..." : `Receber ${formatBRL(total)}`}
+          Receber {formatBRL(total)}
         </Button>
       </div>
+
+      <Dialog open={payOpen} onOpenChange={setPayOpen}>
+        <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ReceiptText className="size-5" />
+              Pagamento · {order.label}
+            </DialogTitle>
+          </DialogHeader>
+          <form ref={formRef} className="space-y-4" onSubmit={(event) => void submit(event)}>
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="rounded-lg border bg-slate-50 p-3 dark:bg-slate-800/60">
+                <div className="text-xs text-muted-foreground">Itens</div>
+                <div className="text-xl font-semibold">{totalUnits}</div>
+              </div>
+              <div className="rounded-lg border bg-slate-50 p-3 dark:bg-slate-800/60">
+                <div className="text-xs text-muted-foreground">Total</div>
+                <div className="text-xl font-semibold">{formatBRL(total)}</div>
+              </div>
+              <div className="rounded-lg border bg-slate-50 p-3 dark:bg-slate-800/60">
+                <div className="text-xs text-muted-foreground">Falta</div>
+                <div className={remaining > 0.005 ? "text-xl font-semibold text-red-600" : "text-xl font-semibold text-emerald-700 dark:text-emerald-300"}>
+                  {formatBRL(remaining)}
+                </div>
+              </div>
+            </div>
+
+            <PaymentLines payments={payments} onChange={setPayments} total={total} firstAmountRef={firstAmountRef} />
+
+            <div className="rounded-lg border p-3 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Total pago</span>
+                <span className={paid >= total ? "text-emerald-700 dark:text-emerald-300" : "text-red-600"}>{formatBRL(paid)}</span>
+              </div>
+              {change > 0 ? (
+                <div className="flex justify-between font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span>Troco</span>
+                  <span>{formatBRL(change)}</span>
+                </div>
+              ) : null}
+              {remaining > 0.005 ? (
+                <div className="flex justify-between font-semibold text-red-600">
+                  <span>Falta pagar</span>
+                  <span>{formatBRL(remaining)}</span>
+                </div>
+              ) : null}
+            </div>
+
+            <FormError message={error} />
+
+            <DialogFooter>
+              <Button type="submit" disabled={close.isPending}>
+                <CreditCard className="size-4" />
+                {close.isPending ? "Fechando..." : "Confirmar pagamento"}
+                <ShortcutKey>F9</ShortcutKey>
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

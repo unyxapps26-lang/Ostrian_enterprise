@@ -183,8 +183,13 @@ test("waiter adds an order and asks for the bill; the cashier receives it in the
 
   // Consumo 84,00 + 10% = 92,40.
   await expect(page.getByText("Por pessoa (2)")).toBeVisible()
-  await page.getByRole("button", { name: "Restante" }).click()
   await page.getByRole("button", { name: "Receber R$ 92,40" }).click()
+  // Mesma tela de pagamento da venda: F2 = PIX com o total, F9 confirma.
+  const pay = page.getByRole("dialog", { name: /Pagamento · Mesa 1/ })
+  await expect(pay).toBeVisible()
+  await page.keyboard.press("F2")
+  await expect(pay.getByLabel("Valor 1")).toHaveValue("92.40")
+  await page.keyboard.press("F9")
   await expect.poll(() => calls.close_table_order.length).toBe(1)
   expect(calls.close_table_order[0]).toMatchObject({
     p_order: "o-1",

@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   Ban,
   Barcode,
-  Clock3,
   ClipboardList,
   CreditCard,
   History,
@@ -29,6 +28,7 @@ import {
   Armchair,
   ChevronUp,
   LayoutGrid,
+  Maximize2,
 } from "lucide-react"
 import { Link } from "react-router-dom"
 
@@ -71,6 +71,14 @@ import { setSelectedCashSessionId as persistSelectedCashSessionId } from "@/lib/
 import { creditProblem } from "@/lib/credit"
 import { getCustomerCredit, posAttachCommercial } from "@/services/erpApi"
 import { formatCep, lookupCep } from "@/services/viaCep"
+import { PaymentLines, ShortcutKey } from "@/features/pos/PaymentLines"
+import {
+  cashChange,
+  paymentMethodOptions,
+  paymentTotal,
+  withPaymentMethod,
+  type PaymentEntry,
+} from "@/features/pos/paymentMath"
 import { TableBillsWorkspace } from "@/features/restaurant/TableBillsWorkspace"
 import { useOpenTableOrders } from "@/hooks/useTables"
 import { useAppStore } from "@/store/useAppStore"
@@ -88,32 +96,6 @@ const textareaClass =
   "min-h-16 w-full rounded-lg border bg-white px-2.5 py-2 text-sm outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50 dark:bg-[color:var(--bg-surface)]"
 
 const heldSalesStorageKey = "unyx-pos-held-sales-v1"
-
-const paymentMethodLabel: Record<PaymentMethod, string> = {
-  cash: "Dinheiro",
-  pix: "PIX",
-  debit_card: "Cartao de debito",
-  credit_card: "Cartao de credito",
-  voucher: "Vale / voucher",
-  other: "Outro",
-}
-
-const paymentMethodShortcut: Record<PaymentMethod, string> = {
-  cash: "F1",
-  pix: "F2",
-  debit_card: "F3",
-  credit_card: "F4",
-  voucher: "F5",
-  other: "F6",
-}
-
-const paymentMethodOptions = (Object.keys(paymentMethodLabel) as PaymentMethod[]).map(
-  (method) => ({
-    value: method,
-    label: paymentMethodLabel[method],
-    shortcut: paymentMethodShortcut[method],
-  })
-)
 
 const saleModeLabel: Record<BusinessSegment, string> = {
   retail_store: "Varejo",
@@ -197,11 +179,6 @@ type HalfAndHalfPart = {
   product_id: string
   variant_id: string | null
   unit_price: number
-}
-
-type PaymentEntry = {
-  method: PaymentMethod
-  amount: string
 }
 
 type HeldSale = {
@@ -298,15 +275,6 @@ function cartDiscount(cart: CartItem[]): number {
 
 function cartTotal(cart: CartItem[]): number {
   return Math.max(0, cartSubtotal(cart) - cartDiscount(cart))
-}
-
-function paymentTotal(payments: PaymentEntry[]): number {
-  return payments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0)
-}
-
-function cashChange(payments: PaymentEntry[], total: number): number {
-  const paid = paymentTotal(payments)
-  return Math.max(0, paid - total)
 }
 
 function cartItemName(item: CartItem) {
@@ -407,14 +375,6 @@ function cashSessionDescription(session: CashSession) {
   return `${operator} - Aberto em ${formatDateTimeBR(session.opened_at)}`
 }
 
-function ShortcutKey({ children }: { children: string }) {
-  return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border bg-white px-1.5 font-mono text-[11px] font-semibold leading-none text-slate-900 shadow-sm dark:bg-[color:var(--bg-surface)] dark:text-slate-200">
-      {children}
-    </kbd>
-  )
-}
-
 export function PosSellPage({
   initialWorkspace = "sale",
 }: {
@@ -502,6 +462,7 @@ export function PosSellPage({
   const [halfAndHalfFirstKey, setHalfAndHalfFirstKey] = useState("")
   const [halfAndHalfSecondKey, setHalfAndHalfSecondKey] = useState("")
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false)
+  const [cartDialogOpen, setCartDialogOpen] = useState(false)
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
   const [autoPrintCoupon, setAutoPrintCoupon] = useState<{
     document: FiscalDocument
@@ -822,6 +783,7 @@ export function PosSellPage({
   }
 
   function resetCurrentSale() {
+    setCartDialogOpen(false)
     setCart([])
     setSelectedCartItemKey("")
     setCustomerName("")
@@ -1176,69 +1138,7 @@ export function PosSellPage({
   }
 
   function choosePaymentMethod(method: PaymentMethod) {
-    setPayments((current) => {
-      if (current.length === 0) {
-        return [{ method, amount: finalTotal.toFixed(2) }]
-      }
-
-      const replaceableIndex = current.findIndex(
-        (payment) => !payment.amount || Number(payment.amount) <= 0
-      )
-      if (replaceableIndex >= 0) {
-        const paidByOthers = current.reduce(
-          (sum, payment, index) =>
-            sum + (index === replaceableIndex ? 0 : Number(payment.amount) || 0),
-          0
-        )
-        const next = [...current]
-        next[replaceableIndex] = {
-          method,
-          amount: Math.max(0, finalTotal - paidByOthers).toFixed(2),
-        }
-        return next
-      }
-
-      const singleFullPayment =
-        current.length === 1 &&
-        Math.abs((Number(current[0].amount) || 0) - finalTotal) <= 0.005
-
-      if (singleFullPayment) {
-        return [{ method, amount: finalTotal.toFixed(2) }]
-      }
-
-      const paid = current.reduce(
-        (sum, payment) => sum + (Number(payment.amount) || 0),
-        0
-      )
-      return [
-        ...current,
-        { method, amount: Math.max(0, finalTotal - paid).toFixed(2) },
-      ]
-    })
-  }
-
-  function removePaymentLine(index: number) {
-    setPayments((current) => current.filter((_, idx) => idx !== index))
-  }
-
-  function updatePaymentMethod(index: number, method: PaymentMethod) {
-    setPayments((current) =>
-      current.map((payment, idx) => (idx === index ? { ...payment, method } : payment))
-    )
-  }
-
-  function updatePaymentAmount(index: number, amount: string) {
-    setPayments((current) =>
-      current.map((payment, idx) => (idx === index ? { ...payment, amount } : payment))
-    )
-  }
-
-  function fillPaymentRemaining(index: number) {
-    const paidByOthers = payments.reduce(
-      (sum, payment, idx) => sum + (idx === index ? 0 : Number(payment.amount) || 0),
-      0
-    )
-    updatePaymentAmount(index, Math.max(0, finalTotal - paidByOthers).toFixed(2))
+    setPayments((current) => withPaymentMethod(current, method, finalTotal))
   }
 
   async function fillDeliveryAddressFromCep() {
@@ -1616,6 +1516,11 @@ export function PosSellPage({
     }
 
     function closeTopDialog() {
+      if (cartDialogOpen && !payDialogOpen && !quickCustomerOpen && !cancelDialogOpen) {
+        setCartDialogOpen(false)
+        focusSearch()
+        return true
+      }
       if (payDialogOpen) {
         setPayDialogOpen(false)
         focusSearch()
@@ -1698,7 +1603,15 @@ export function PosSellPage({
       return
     }
 
+    if (cartDialogOpen && !quickCustomerOpen && !cancelDialogOpen && (key === "F8" || key === "F9")) {
+      event.preventDefault()
+      setCartDialogOpen(false)
+      openPayDialog()
+      return
+    }
+
     if (
+      cartDialogOpen ||
       quickCustomerOpen ||
       cancelDialogOpen ||
       cashSessionDialogOpen ||
@@ -1962,7 +1875,7 @@ export function PosSellPage({
           <ProductionOrdersPage embedded />
         ) : (
           <div className="min-h-0 flex-1">
-            <div className="grid h-full xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <div className="grid h-full xl:grid-cols-[minmax(0,1fr)_26rem] 2xl:grid-cols-[minmax(0,1fr)_30rem]">
           <div className="min-h-0">
             <Card className="flex min-h-[34rem] flex-col rounded-none border-0 bg-gray-950 text-white shadow-none xl:h-full">
               <CardHeader className="shrink-0 space-y-1.5 border-b border-gray-800 px-3 py-2">
@@ -2112,9 +2025,22 @@ export function PosSellPage({
                     <ShoppingCart className="size-5" />
                     Carrinho
                   </CardTitle>
-                  <Badge variant="secondary">
-                    {cart.length} {cart.length === 1 ? "item" : "itens"}
-                  </Badge>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="secondary">
+                      {cart.length} {cart.length === 1 ? "item" : "itens"}
+                    </Badge>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-gray-300 hover:bg-gray-800 hover:text-white"
+                      onClick={() => setCartDialogOpen(true)}
+                      title="Abrir o carrinho em tela grande"
+                    >
+                      <Maximize2 className="size-3.5" />
+                      Ampliar
+                    </Button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1 text-sm">
@@ -2222,6 +2148,7 @@ export function PosSellPage({
                               </Button>
                             </div>
 
+                            {isSelected ? (
                             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-500">
                               <span className="inline-flex items-center gap-1">
                                 Quantidade
@@ -2233,7 +2160,17 @@ export function PosSellPage({
                                 <ShortcutKey>F5</ShortcutKey>
                               </span>
                             </div>
+                            ) : null}
 
+                            {!isSelected ? (
+                              <div className="mt-1 flex items-center justify-between gap-2 text-xs text-gray-400">
+                                <span>
+                                  {formatQuantity(item.quantity)} × {formatCurrency(item.unit_price)}
+                                  {item.discount > 0 ? ` · desc. ${formatCurrency(item.discount)}` : ""}
+                                </span>
+                                {item.notes.trim() ? <span className="truncate italic">{item.notes}</span> : null}
+                              </div>
+                            ) : (
                             <div className="mt-1.5 grid grid-cols-[auto_64px_auto_1fr] items-center gap-1.5">
                               <Button
                                 type="button"
@@ -2301,7 +2238,9 @@ export function PosSellPage({
                               </div>
                             </div>
 
-                            {(saleMode === "restaurant" || saleMode === "pharmacy" || needsPrescription) ? (
+                            )}
+
+                            {isSelected && (saleMode === "restaurant" || saleMode === "pharmacy" || needsPrescription) ? (
                               <div className="mt-2 space-y-2">
                                 {saleMode === "restaurant" ? (
                                   <label className="space-y-1 text-xs">
@@ -2640,6 +2579,246 @@ export function PosSellPage({
         </DialogContent>
       </Dialog>
 
+      <Dialog open={cartDialogOpen} onOpenChange={setCartDialogOpen}>
+        <DialogContent className="flex h-[88vh] max-w-6xl flex-col gap-3 sm:max-w-6xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShoppingCart className="size-5" />
+              Carrinho
+              <Badge variant="secondary">
+                {cart.length} {cart.length === 1 ? "item" : "itens"}
+              </Badge>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="min-h-0 overflow-y-auto rounded-lg border">
+              {cart.length === 0 ? (
+                <div className="flex h-full min-h-40 flex-col items-center justify-center text-center text-muted-foreground">
+                  <ShoppingCart className="mb-2 size-8" />
+                  <div className="text-sm font-semibold">Carrinho vazio</div>
+                  <div className="text-xs">Adicione produtos para iniciar.</div>
+                </div>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-slate-50 text-xs text-muted-foreground dark:bg-slate-800">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-medium">Produto</th>
+                      <th className="px-2 py-2 text-center font-medium">Quantidade</th>
+                      <th className="px-2 py-2 text-left font-medium">Preço un.</th>
+                      <th className="px-2 py-2 text-left font-medium">Desconto R$</th>
+                      <th className="px-2 py-2 text-right font-medium">Total</th>
+                      <th className="w-10" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {cart.map((item) => {
+                      const needsPrescription = itemHasPrescriptionRule(item)
+                      const fractional = !item.half_and_half && item.product.allow_fractional_quantity
+                      return (
+                        <tr key={item.key} className="align-top">
+                          <td className="px-3 py-2">
+                            <div className="font-medium">{cartItemName(item)}</div>
+                            <div className="flex flex-wrap gap-1 pt-1">
+                              {itemHasPriceChange(item) ? (
+                                <Badge variant="destructive">
+                                  <ShieldCheck className="size-3" />
+                                  Preço
+                                </Badge>
+                              ) : null}
+                              {needsPrescription ? (
+                                <Badge variant="destructive">
+                                  <Pill className="size-3" />
+                                  Receita
+                                </Badge>
+                              ) : null}
+                            </div>
+                            {saleMode === "restaurant" ? (
+                              <Input
+                                aria-label={`Observação de ${cartItemName(item)}`}
+                                className="mt-1.5 h-8 text-xs"
+                                value={item.notes}
+                                onChange={(event) => updateItemNotes(item.key, event.target.value)}
+                                placeholder="Observação: sem cebola, ponto da carne..."
+                              />
+                            ) : null}
+                            {needsPrescription ? (
+                              <label className="mt-1.5 flex items-center gap-2 text-xs font-medium">
+                                <input
+                                  type="checkbox"
+                                  checked={item.prescription_checked}
+                                  onChange={(event) => togglePrescriptionCheck(item.key, event.target.checked)}
+                                />
+                                Receita/conferência do item
+                              </label>
+                            ) : null}
+                          </td>
+                          <td className="px-2 py-2">
+                            <div className="flex items-center justify-center gap-1">
+                              <Button type="button" variant="outline" size="icon-sm" aria-label={`Menos ${cartItemName(item)}`} onClick={() => updateQuantity(item.key, -1)}>
+                                <Minus className="size-3" />
+                              </Button>
+                              <input
+                                type="number"
+                                min={fractional ? "0.001" : "1"}
+                                step={fractional ? "0.001" : "1"}
+                                aria-label={`Quantidade de ${cartItemName(item)}`}
+                                className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:border-ring w-20 text-center"
+                                value={formatQuantity(item.quantity)}
+                                onChange={(event) => updateQuantityValue(item.key, event.target.value)}
+                              />
+                              <Button type="button" variant="outline" size="icon-sm" aria-label={`Mais ${cartItemName(item)}`} onClick={() => updateQuantity(item.key, 1)}>
+                                <Plus className="size-3" />
+                              </Button>
+                            </div>
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              aria-label={`Preço de ${cartItemName(item)}`}
+                              className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:border-ring w-24"
+                              value={item.unit_price}
+                              onChange={(event) => updateItemPrice(item.key, event.target.value)}
+                            />
+                          </td>
+                          <td className="px-2 py-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              placeholder="0,00"
+                              aria-label={`Desconto de ${cartItemName(item)}`}
+                              className="h-8 rounded-md border bg-background px-2 text-sm outline-none focus:border-ring w-24"
+                              value={item.discount || ""}
+                              onChange={(event) => updateItemDiscount(item.key, event.target.value)}
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-right font-semibold tabular-nums">{formatCurrency(cartItemTotal(item))}</td>
+                          <td className="px-1 py-2">
+                            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remover ${cartItemName(item)}`} onClick={() => removeFromCart(item.key)}>
+                              <X className="size-4" />
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+              <label className="space-y-1 text-sm">
+                <span className="font-medium">Cliente cadastrado</span>
+                <div className="flex gap-2">
+                  <Select
+                    aria-label="Cliente cadastrado"
+                    className="min-w-0 flex-1"
+                    value={selectedCustomerId}
+                    onValueChange={(value) => applyCustomerById(value)}
+                    options={[
+                      { value: "", label: "Cliente avulso" },
+                      ...customerOptions.map((customer) => ({ value: customer.id, label: `${customer.customer_code} - ${customer.name}` })),
+                    ]}
+                  />
+                  <Button type="button" variant="outline" size="icon" onClick={() => setQuickCustomerOpen(true)} aria-label="Novo cliente">
+                    <UserPlus className="size-4" />
+                  </Button>
+                </div>
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="font-medium">Nome no cupom</span>
+                <Input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Consumidor final" />
+              </label>
+              <label className="space-y-1 text-sm">
+                <span className="font-medium">Desconto na venda (R$)</span>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0,00"
+                  value={cartDiscount_}
+                  onChange={(event) => setCartDiscount_(event.target.value)}
+                />
+              </label>
+              {requiresAuthorization ? (
+                <label className="space-y-1 text-sm">
+                  <span className="font-medium">Autorização</span>
+                  <Input value={managerAuthorization} onChange={(event) => setManagerAuthorization(event.target.value)} placeholder="Responsavel" />
+                </label>
+              ) : null}
+
+              <div className="rounded-lg border p-3 text-sm">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Subtotal</span>
+                  <span>{formatCurrency(subtotal)}</span>
+                </div>
+                {discountTotal > 0 ? (
+                  <div className="flex justify-between text-red-600">
+                    <span>Descontos</span>
+                    <span>- {formatCurrency(discountTotal)}</span>
+                  </div>
+                ) : null}
+                {deliveryFee > 0 ? (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Taxa de entrega</span>
+                    <span>{formatCurrency(deliveryFee)}</span>
+                  </div>
+                ) : null}
+                <div className="mt-1 flex justify-between border-t pt-2 text-xl font-black">
+                  <span>Total</span>
+                  <span>{formatCurrency(finalTotal)}</span>
+                </div>
+              </div>
+
+              {saleError ? (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                  {saleError}
+                </div>
+              ) : null}
+
+              <div className="mt-auto grid gap-2">
+                <Button
+                  type="button"
+                  size="lg"
+                  className="bg-green-600 text-white hover:bg-green-500"
+                  onClick={() => {
+                    setCartDialogOpen(false)
+                    openPayDialog()
+                  }}
+                >
+                  <CreditCard className="size-4" />
+                  Pagamento
+                  <ShortcutKey>F8</ShortcutKey>
+                </Button>
+                <div className="grid grid-cols-3 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      holdCurrentSale()
+                      setCartDialogOpen(false)
+                    }}
+                  >
+                    <Pause className="size-4" />
+                    Espera
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setCancelDialogOpen(true)}>
+                    <Ban className="size-4" />
+                    Cancelar
+                  </Button>
+                  <Button type="button" variant="outline" onClick={resetCurrentSale}>
+                    <Trash2 className="size-4" />
+                    Limpar
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={payDialogOpen} onOpenChange={setPayDialogOpen}>
         <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
@@ -2893,58 +3072,12 @@ export function PosSellPage({
               ) : null}
             </div>
 
-            <div className="grid gap-2">
-              <div className="flex flex-wrap gap-1">
-                {paymentMethodOptions.map((option) => (
-                  <Button
-                    key={option.value}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => choosePaymentMethod(option.value)}
-                  >
-                    {option.label}
-                    <ShortcutKey>{option.shortcut}</ShortcutKey>
-                  </Button>
-                ))}
-              </div>
-              {payments.map((payment, index) => (
-                <div key={index} className="grid grid-cols-[1fr_120px_auto_auto] gap-2">
-                  <Select value={payment.method} onValueChange={(value) => updatePaymentMethod(index, value as PaymentMethod)} options={[...paymentMethodOptions.map((option) => ({ value: option.value, label: option.label }))]} />
-                  <Input
-                    ref={index === 0 ? firstPaymentAmountRef : undefined}
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0,00"
-                    value={payment.amount}
-                    onChange={(event) => updatePaymentAmount(index, event.target.value)}
-                  />
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    onClick={() => fillPaymentRemaining(index)}
-                    aria-label="Preencher restante"
-                  >
-                    <Clock3 className="size-4" />
-                  </Button>
-                  {payments.length > 1 ? (
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => removePaymentLine(index)}
-                      aria-label="Remover pagamento"
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  ) : (
-                    <span />
-                  )}
-                </div>
-              ))}
-            </div>
+            <PaymentLines
+              payments={payments}
+              onChange={setPayments}
+              total={finalTotal}
+              firstAmountRef={firstPaymentAmountRef}
+            />
 
             <div className="grid gap-2 rounded-lg border p-3 text-sm">
               <div className="flex flex-wrap items-center gap-2">

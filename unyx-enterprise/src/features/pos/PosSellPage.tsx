@@ -3,14 +3,12 @@ import type { FormEvent, KeyboardEvent } from "react"
 import {
   AlertTriangle,
   Ban,
-  Barcode,
   ClipboardList,
   CreditCard,
   History,
   LockKeyhole,
   MapPin,
   Minus,
-  PackageCheck,
   Pause,
   Percent,
   Pill,
@@ -103,14 +101,6 @@ const saleModeLabel: Record<BusinessSegment, string> = {
   restaurant: "Restaurante",
   pharmacy: "Farmacia",
   other: "Geral",
-}
-
-const saleModeIcon: Record<BusinessSegment, typeof Store> = {
-  retail_store: Store,
-  supermarket: Barcode,
-  restaurant: Utensils,
-  pharmacy: Pill,
-  other: PackageCheck,
 }
 
 type DeliveryFormState = {
@@ -436,7 +426,6 @@ export function PosSellPage({
   const organizationMode = organization.data?.segment ?? "retail_store"
 
   const saleMode = organizationMode
-  const ModeIcon = saleModeIcon[saleMode]
   const canOpenProduction = Boolean(
     profile && canAccessUser(profile, "production_orders")
   )
@@ -1829,12 +1818,7 @@ export function PosSellPage({
             >
               {cashSessionTitle(session)}
             </button>
-            <span className="hidden lg:inline">{cashSessionDescription(session)}</span>
-            <span className="rounded-md bg-gray-800 px-2 py-0.5">
-              <ModeIcon className="mr-1 inline size-3" />
-              {saleModeLabel[saleMode]}
-            </span>
-            {!operatorReady ? (
+            {!operatorReady && (
               <button
                 type="button"
                 onClick={openOperatorDialog}
@@ -1843,8 +1827,6 @@ export function PosSellPage({
                 <LockKeyhole className="size-3" />
                 Liberar PDV
               </button>
-            ) : (
-              <span className="rounded-md bg-green-900/50 px-2 py-0.5 font-semibold text-green-300">Operador liberado</span>
             )}
           </div>
           <div className="flex justify-end">

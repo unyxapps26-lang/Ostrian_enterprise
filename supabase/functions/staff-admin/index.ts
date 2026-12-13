@@ -171,14 +171,14 @@ Deno.serve(async (req) => {
         ? [...new Set(body.permissions.filter((item): item is string => typeof item === "string"))]
         : []
 
-      if (name.length < 2) throw new HttpError(400, "Informe o nome do fiscal.")
+      if (name.length < 2) throw new HttpError(400, "Informe o nome.")
       if (!/^[a-z0-9]{2,20}$/.test(code)) {
         throw new HttpError(400, "O código de acesso deve ter de 2 a 20 letras ou números, sem espaços.")
       }
       checkPassword(password)
-      if (permissions.length === 0) throw new HttpError(400, "Libere pelo menos uma tela para o fiscal.")
+      if (permissions.length === 0) throw new HttpError(400, "Libere pelo menos uma tela.")
       if (permissions.some((item) => !STAFF_PERMISSIONS.has(item))) {
-        throw new HttpError(400, "Uma das telas escolhidas não pode ser liberada para fiscais.")
+        throw new HttpError(400, "Uma das telas escolhidas não pode ser liberada para acessos por código.")
       }
 
       const { data: sameCode } = await admin
@@ -187,7 +187,7 @@ Deno.serve(async (req) => {
         .eq("organization_id", organizationId)
         .ilike("login_code", code)
         .maybeSingle()
-      if (sameCode) throw new HttpError(409, "Já existe um fiscal com esse código de acesso.")
+      if (sameCode) throw new HttpError(409, "Já existe alguém com esse código de acesso.")
 
       if (branchId) {
         const { data: branch } = await admin
@@ -211,7 +211,7 @@ Deno.serve(async (req) => {
         const duplicated = /already|registered|exists/i.test(createError?.message ?? "")
         throw new HttpError(
           duplicated ? 409 : 400,
-          duplicated ? "Já existe um fiscal com esse código de acesso." : (createError?.message ?? "Não foi possível criar o acesso.")
+          duplicated ? "Já existe alguém com esse código de acesso." : (createError?.message ?? "Não foi possível criar o acesso.")
         )
       }
 
@@ -234,7 +234,7 @@ Deno.serve(async (req) => {
       if (profileError || !profile) {
         // Não deixa um login órfão sem perfil.
         await admin.auth.admin.deleteUser(created.user.id)
-        throw new HttpError(400, profileError?.message ?? "Não foi possível criar o perfil do fiscal.")
+        throw new HttpError(400, profileError?.message ?? "Não foi possível criar o perfil.")
       }
       return json({ profile, prefix })
     }
@@ -266,7 +266,7 @@ Deno.serve(async (req) => {
       if (profileError) {
         throw new HttpError(
           400,
-          "Não foi possível remover: este fiscal tem registros no sistema. Desative o acesso em vez de remover."
+          "Não foi possível remover: este acesso tem registros no sistema. Desative o acesso em vez de remover."
         )
       }
       await admin.auth.admin.deleteUser(target.auth_user_id)

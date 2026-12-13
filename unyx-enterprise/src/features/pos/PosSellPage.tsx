@@ -78,6 +78,7 @@ import {
   type PaymentEntry,
 } from "@/features/pos/paymentMath"
 import { CustomerField } from "@/features/pos/CustomerField"
+import { ProductOptionsDialog, type ProductOptions } from "@/features/pos/ProductOptionsDialog"
 import { TableBillsWorkspace } from "@/features/restaurant/TableBillsWorkspace"
 import { useOpenTableOrders } from "@/hooks/useTables"
 import { useAppStore } from "@/store/useAppStore"
@@ -449,6 +450,7 @@ export function PosSellPage({
   const [payDialogOpen, setPayDialogOpen] = useState(false)
   const [cashSessionDialogOpen, setCashSessionDialogOpen] = useState(false)
   const [halfAndHalfDialogOpen, setHalfAndHalfDialogOpen] = useState(false)
+  const [optionsItem, setOptionsItem] = useState<SellableItem | null>(null)
   const [halfAndHalfFirstKey, setHalfAndHalfFirstKey] = useState("")
   const [halfAndHalfSecondKey, setHalfAndHalfSecondKey] = useState("")
   const [quickCustomerOpen, setQuickCustomerOpen] = useState(false)
@@ -824,41 +826,56 @@ export function PosSellPage({
     applyCustomer(findCustomer(customerId))
   }
 
-  function addToCart(item: SellableItem) {
+  function addToCart(item: SellableItem, options?: ProductOptions) {
     setSaleError(null)
+    const quantity = options?.quantity ?? 1
+    const discount = options?.discount ?? 0
+    const notes = options?.notes ?? ""
+    // Itens com observação viram uma linha própria (cada prato com seu pedido).
+    const existingLine = notes
+      ? null
+      : cart.find((cartItem) => cartItem.key === item.key && !cartItem.notes.trim()) ?? null
+    let lineKey = existingLine?.key ?? item.key
+    for (let line = 2; !existingLine && cart.some((cartItem) => cartItem.key === lineKey); line += 1) {
+      lineKey = `${item.key}#${line}`
+    }
 
     setCart((current) => {
-      const existing = current.findIndex((cartItem) => cartItem.key === item.key)
+      const existing = current.findIndex((cartItem) => cartItem.key === lineKey)
       if (existing >= 0) {
         const updated = [...current]
         const nextQuantity = normalizeQuantity(
           updated[existing].product,
           item.stock_quantity,
-          updated[existing].quantity + 1
+          updated[existing].quantity + quantity
         )
         if (nextQuantity === updated[existing].quantity && tracksInventory(item.product)) {
           setSaleError("Quantidade limitada pelo estoque.")
         }
-        updated[existing] = { ...updated[existing], quantity: nextQuantity }
+        updated[existing] = {
+          ...updated[existing],
+          quantity: nextQuantity,
+          discount: updated[existing].discount + discount,
+        }
         return updated
       }
 
       return [
         ...current,
         {
-          key: item.key,
+          key: lineKey,
           product: item.product,
           variant: item.variant,
-          quantity: 1,
+          quantity: normalizeQuantity(item.product, item.stock_quantity, quantity),
           unit_price: item.unit_price,
           base_price: item.unit_price,
-          discount: 0,
-          notes: "",
+          discount,
+          notes,
           prescription_checked: false,
         },
       ]
     })
-    setSelectedCartItemKey(item.key)
+    setSelectedCartItemKey(lineKey)
     setSearch("")
     setProductsExpanded(false)
     focusSearch()
@@ -1531,6 +1548,11 @@ export function PosSellPage({
         focusSearch()
         return true
       }
+      if (optionsItem) {
+        setOptionsItem(null)
+        focusSearch()
+        return true
+      }
       if (halfAndHalfDialogOpen) {
         setHalfAndHalfDialogOpen(false)
         setSaleError(null)
@@ -1594,7 +1616,7 @@ export function PosSellPage({
     }
 
     // F1 abre e fecha o carrinho ampliado.
-    if (key === "F1" && !payDialogOpen && !quickCustomerOpen && !cancelDialogOpen) {
+    if (key === "F1" && !payDialogOpen && !quickCustomerOpen && !cancelDialogOpen && !optionsItem) {
       event.preventDefault()
       setCartDialogOpen(!cartDialogOpen)
       return
@@ -1613,6 +1635,7 @@ export function PosSellPage({
       cancelDialogOpen ||
       cashSessionDialogOpen ||
       halfAndHalfDialogOpen ||
+      optionsItem ||
       operatorDialogOpen
     ) {
       return
@@ -1962,7 +1985,7 @@ export function PosSellPage({
                           key={item.key}
                           type="button"
                           className="min-h-32 rounded-xl border border-gray-800 bg-gray-900 p-3 text-left text-white transition-colors hover:border-blue-500 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-55"
-                          onClick={() => addToCart(item)}
+                          onClick={() => setOptionsItem(item)}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -2415,6 +2438,30 @@ export function PosSellPage({
           </div>
         </DialogContent>
       </Dialog>
+
+      <ProductOptionsDialog
+        target={
+          optionsItem
+            ? {
+                key: optionsItem.key,
+                name: optionsItem.name,
+                category: optionsItem.category,
+                unit: optionsItem.product.unit,
+                unit_price: optionsItem.unit_price,
+                allow_fractional_quantity: optionsItem.product.allow_fractional_quantity,
+              }
+            : null
+        }
+        showNotes={saleMode === "restaurant"}
+        onClose={() => {
+          setOptionsItem(null)
+          focusSearch()
+        }}
+        onAdd={(options) => {
+          if (optionsItem) addToCart(optionsItem, options)
+          setOptionsItem(null)
+        }}
+      />
 
       <Dialog
         open={halfAndHalfDialogOpen}

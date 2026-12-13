@@ -218,9 +218,24 @@ test("kitchen screen shows pending items with notes and advances them", async ({
   // Refrigerante vai direto: não aparece na cozinha.
   await expect(page.getByText("Refrigerante lata")).toHaveCount(0)
 
+  // O pronto fica aguardando o garçom: a cozinha não dá baixa de entrega.
+  await expect(page.getByText("Prontos · aguardando o garçom")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Entregue|Retirado/ })).toHaveCount(0)
+
   await page.getByRole("button", { name: "Batata frita: iniciar preparo" }).click()
   await expect.poll(() => calls.set_table_item_status.length).toBe(1)
   expect(calls.set_table_item_status[0]).toEqual({ p_item: "i-3", p_status: "preparing" })
+})
+
+test("waiter sees what is ready in the kitchen and confirms the pickup", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { set_table_item_status: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/tables")
+  await expect(page.getByText("Prontos na cozinha · busque e confirme")).toBeVisible({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Peguei Mesa 1" }).click()
+  await expect.poll(() => calls.set_table_item_status.length).toBe(1)
+  expect(calls.set_table_item_status[0]).toEqual({ p_item: "i-1", p_status: "delivered" })
 })
 
 test("waiter picks required and extra options; price includes the extras", async ({ page }) => {

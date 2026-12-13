@@ -31,6 +31,7 @@ import {
   useRestaurantBranch,
   useRestaurantTables,
   useSaveRestaurantTable,
+  useSetTableItemStatus,
 } from "@/hooks/useTables"
 import { canAccessUser } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
@@ -46,6 +47,7 @@ import {
   minutesSince,
   minutesUntil,
   orderSubtotal,
+  orderTitle,
   tableState,
   type TableState,
 } from "./tableMath"
@@ -82,6 +84,7 @@ export function TablesPage() {
   const tables = useRestaurantTables(branchId)
   const orders = useOpenTableOrders(branchId)
   const openOrder = useOpenTableOrder()
+  const setItemStatus = useSetTableItemStatus()
   const refresh = useRefresh(["table-orders", "restaurant-tables"])
   const canManage = Boolean(profile && canAccessUser(profile, "pos_cash"))
   // Valores só para caixa e gerência; o garçom vê o salão sem dinheiro.
@@ -115,6 +118,13 @@ export function TablesPage() {
   const bills = orderList.filter((order) => order.status === "bill_requested").length
   const openValue = orderList.reduce((sum, order) => sum + orderSubtotal(order), 0)
   const occupied = tableList.filter((t) => byTable.has(t.id)).length
+  // Pratos prontos esperando o garçom buscar na cozinha (passe ou janela).
+  const readyToPick = orderList
+    .map((order) => ({ order, items: order.table_order_items.filter((item) => item.status === "ready") }))
+    .filter((group) => group.items.length > 0)
+    .sort((a, b) =>
+      (a.items[0].ready_at ?? a.items[0].created_at).localeCompare(b.items[0].ready_at ?? b.items[0].created_at)
+    )
 
   async function startOrder(
     type: TableServiceType,
@@ -233,6 +243,46 @@ export function TablesPage() {
                 ) : null}
               </div>
             </div>
+
+            {readyToPick.length > 0 ? (
+              <section className="space-y-2 rounded-xl border-2 border-emerald-400 bg-emerald-50 p-3 dark:border-emerald-500/50 dark:bg-emerald-500/10">
+                <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+                  <BellRing className="size-4" />
+                  Prontos na cozinha · busque e confirme
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  {readyToPick.map(({ order, items }) => {
+                    const since = items.reduce((min, i) => ((i.ready_at ?? i.created_at) < min ? (i.ready_at ?? i.created_at) : min), items[0].ready_at ?? items[0].created_at)
+                    return (
+                      <div
+                        key={order.id}
+                        className="flex items-center gap-3 rounded-lg border bg-white px-3 py-2 text-sm shadow-sm dark:bg-[color:var(--bg-surface)]"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold">{orderTitle(order)}</div>
+                          <div className="max-w-64 truncate text-xs text-muted-foreground">
+                            {items.map((item) => `${item.quantity}× ${item.product_name}`).join(", ")}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">pronto há {elapsedLabel(minutesSince(since, now))}</div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="bg-emerald-600 text-white hover:bg-emerald-500"
+                          aria-label={`Peguei ${orderTitle(order)}`}
+                          disabled={setItemStatus.isPending}
+                          onClick={() => {
+                            for (const item of items) setItemStatus.mutate({ itemId: item.id, status: "delivered" })
+                          }}
+                        >
+                          Peguei
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            ) : null}
 
             {show("table") ? (
               <section className="space-y-2">

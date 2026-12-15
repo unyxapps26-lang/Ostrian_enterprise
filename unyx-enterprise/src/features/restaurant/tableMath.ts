@@ -27,6 +27,15 @@ export function perPerson(total: number, people: number) {
   return Math.ceil((total / people) * 100) / 100
 }
 
+/** Divide o total em partes iguais, em centavos, sem sobrar nem faltar (os centavos extras vão nas primeiras). */
+export function splitEvenly(total: number, parts: number): number[] {
+  const n = Math.max(1, Math.floor(parts))
+  const cents = Math.round(total * 100)
+  const base = Math.floor(cents / n)
+  const rest = cents - base * n
+  return Array.from({ length: n }, (_, i) => (base + (i < rest ? 1 : 0)) / 100)
+}
+
 export function minutesSince(iso: string, now = Date.now()) {
   return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000))
 }

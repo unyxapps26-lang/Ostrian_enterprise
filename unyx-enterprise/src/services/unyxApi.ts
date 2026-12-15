@@ -4615,6 +4615,12 @@ export interface ProductInput {
   prep_station?: "kitchen" | "bar" | "none" | null
   option_groups?: ProductOptionGroup[]
   menu_item?: boolean
+  /** Restaurante: data (AAAA-MM-DD) em que o item está esgotado; some da comanda só nesse dia. */
+  sold_out_on?: string | null
+  /** Restaurante: ordem dentro da seção do cardápio. */
+  menu_sort?: number
+  /** Restaurante: foto do prato. */
+  image_url?: string | null
 }
 
 export interface ProductCategoryInput {
@@ -4622,6 +4628,8 @@ export interface ProductCategoryInput {
   name: string
   description: string | null
   segment: ProductCategorySegment
+  /** Ordem da seção no cardápio. */
+  sort_order?: number
 }
 
 export interface ProductVariantInput {

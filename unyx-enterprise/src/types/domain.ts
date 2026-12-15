@@ -681,6 +681,8 @@ export interface ProductCategory {
   name: string
   description: string | null
   segment: ProductCategorySegment
+  /** Ordem da seção no cardápio do restaurante. */
+  sort_order?: number
   active: boolean
   created_at: string
   updated_at: string
@@ -718,6 +720,12 @@ export interface Product {
   option_groups?: ProductOptionGroup[] | null
   /** Restaurante: falso = insumo (ingrediente), fora do cardápio. */
   menu_item?: boolean
+  /** Restaurante: esgotado neste dia (AAAA-MM-DD); some da comanda só nesse dia. */
+  sold_out_on?: string | null
+  /** Restaurante: ordem dentro da seção do cardápio. */
+  menu_sort?: number
+  /** Restaurante: foto do prato. */
+  image_url?: string | null
   active: boolean
   created_at: string
   updated_at: string

@@ -93,6 +93,7 @@ import type {
   Product,
   ProductVariant,
 } from "@/types/domain"
+import { isSoldOutToday, todayInSaoPaulo } from "@/features/restaurant/menuView"
 
 const textareaClass =
   "min-h-16 w-full rounded-lg border bg-white px-2.5 py-2 text-sm outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50 dark:bg-[color:var(--bg-surface)]"
@@ -602,7 +603,9 @@ export function PosSellPage({
   }, [activeVariants])
 
   const sellableItems = useMemo<SellableItem[]>(() => {
-    return allProducts.flatMap((product): SellableItem[] => {
+    // Restaurante: o que foi marcado "Esgotado hoje" no Cardápio não aparece para vender.
+    const today = todayInSaoPaulo()
+    return allProducts.filter((product) => !isSoldOutToday(product, today)).flatMap((product): SellableItem[] => {
       const variants = variantsByProduct.get(product.id) ?? []
       if (variants.length > 0) {
         return variants.map((variant) => ({

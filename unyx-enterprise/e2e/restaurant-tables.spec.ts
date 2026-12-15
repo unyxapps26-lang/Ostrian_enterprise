@@ -114,7 +114,18 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
     if (path.endsWith("/rest/v1/branches")) {
       return route.fulfill({ json: [{ id: branchId, organization_id: organizationId, name: "Centro", active: true, created_at: now, updated_at: now }] })
     }
-    if (path.endsWith("/rest/v1/products")) return route.fulfill({ json: products })
+    if (path.endsWith("/rest/v1/products")) {
+      const request = route.request()
+      const id = new URL(request.url()).searchParams.get("id")?.replace("eq.", "")
+      const one = products.find((p) => p.id === id) ?? products[0]
+      if (request.method() === "PATCH") {
+        calls.products_patch?.push({ id, ...request.postDataJSON() })
+        return route.fulfill({ json: { ...one, ...request.postDataJSON() } })
+      }
+      if ((request.headers()["accept"] ?? "").includes("vnd.pgrst.object")) return route.fulfill({ json: one })
+      return route.fulfill({ json: id ? [one] : products })
+    }
+    if (path.endsWith("/rest/v1/recipes")) return route.fulfill({ json: [] })
     if (path.endsWith("/rest/v1/restaurant_tables")) return route.fulfill({ json: tables })
     if (path.endsWith("/rest/v1/table_orders")) return route.fulfill({ json: orders() })
     if (path.endsWith("/rest/v1/cash_sessions")) return route.fulfill({ json: sessions })
@@ -122,7 +133,7 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
     if (rpc === "pos_verify_operator") return route.fulfill({ json: [{ employee_id: "e-1", name: "Ana" }] })
     if (rpc && rpc in calls) {
       calls[rpc].push(route.request().postDataJSON())
-      return route.fulfill({ json: rpc === "close_table_order" ? "sale-1" : null })
+      return route.fulfill({ json: rpc === "close_table_order" ? "sale-1" : rpc === "split_table_order" ? "o-new" : null })
     }
     return route.fulfill({ json: [] })
   })
@@ -347,7 +358,7 @@ test("restaurant product form shows only restaurant fields per item type", async
   await mockRestaurant(page, {})
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto("/app/pos/products")
-  await page.getByRole("button", { name: "Novo produto" }).click({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Novo item" }).first().click({ timeout: 20_000 })
   const dialog = page.getByRole("dialog", { name: "Cadastrar produto" })
   const types = dialog.getByRole("radiogroup", { name: "Tipo de item" })
   await expect(types.getByRole("radio", { name: "Prato ou drink" })).toHaveAttribute("aria-checked", "true")
@@ -421,4 +432,58 @@ test("waiter browses the menu by section and adjusts quantities in the order", a
     p_order: "o-1",
     p_items: [{ product_id: "p-soda", variant_id: null, quantity: 2, notes: null, options: [] }],
   })
+})
+
+test("restaurant menu groups by section, flags dishes without recipe and marks sold out today", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { products_patch: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/products")
+  await expect(page.getByRole("heading", { name: "Cardápio" }).first()).toBeVisible({ timeout: 20_000 })
+  // Seções do cardápio no lugar da tabela do supermercado.
+  for (const section of ["Bebidas", "Lanches", "Porções"]) {
+    await expect(page.getByRole("heading", { name: new RegExp(`^${section}`) })).toBeVisible()
+  }
+  await expect(page.getByText("Segmento", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("4 opções").first()).toBeVisible()
+  // Prato feito na casa sem ficha técnica aparece em vermelho; refrigerante (revenda) não.
+  await page.getByRole("button", { name: "Sem ficha técnica" }).click()
+  await expect(page.getByText("X-Burguer")).toBeVisible()
+  await expect(page.getByText("Refrigerante lata")).toHaveCount(0)
+  await page.getByRole("button", { name: "Tudo" }).click()
+
+  await page.getByRole("button", { name: "Esgotado hoje" }).nth(1).click()
+  await expect.poll(() => calls.products_patch.length).toBeGreaterThan(0)
+  const patch = calls.products_patch.at(-1) as { sold_out_on: string }
+  expect(patch.sold_out_on).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  await page.screenshot({ path: "test-results/restaurant-menu.png" })
+})
+
+test("waiter splits the bill by items and merges tables", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { split_table_order: [], move_table_order_items: [] }
+  const orders = structuredClone(openOrders) as Array<Record<string, unknown>>
+  orders.push({ ...structuredClone(openOrders[0]), id: "o-2", table_id: "t-2", code: 4, label: "Mesa 2", table_order_items: [] })
+  await mockRestaurant(page, calls, () => orders)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/tables")
+  await expect(page.getByRole("heading", { name: "Mesas" }).first()).toBeVisible({ timeout: 20_000 })
+  await page.getByRole("button", { name: /Detalhes/ }).first().click()
+  const dialog = page.getByRole("dialog").first()
+
+  await dialog.getByRole("button", { name: "Dividir conta" }).click()
+  const split = page.getByRole("dialog", { name: /Dividir a conta/ })
+  await split.getByLabel("1× Refrigerante lata").check()
+  await split.getByLabel("Nome na conta separada (opcional)").fill("João")
+  await split.getByRole("button", { name: "Separar conta" }).click()
+  await expect.poll(() => calls.split_table_order.length).toBe(1)
+  expect(calls.split_table_order[0]).toEqual({ p_order: "o-1", p_items: ["i-2"], p_customer_name: "João" })
+
+  await page.getByRole("button", { name: /Detalhes/ }).first().click()
+  await page.getByRole("dialog").first().getByRole("button", { name: "Juntar com outra mesa" }).click()
+  const merge = page.getByRole("dialog", { name: /Juntar com outra mesa/ })
+  await merge.getByLabel("Comanda de destino").click()
+  await page.getByRole("option", { name: /Mesa 2/ }).click()
+  await merge.getByRole("button", { name: "Juntar" }).click()
+  await expect.poll(() => calls.move_table_order_items.length).toBe(1)
+  expect(calls.move_table_order_items[0]).toEqual({ p_items: ["i-1", "i-2", "i-3"], p_target: "o-2" })
 })

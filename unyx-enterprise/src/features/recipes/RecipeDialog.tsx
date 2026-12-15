@@ -40,15 +40,18 @@ export function RecipeDialog({
   recipe,
   products,
   recipes,
+  initialProductId,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   recipe: Recipe | null
   products: Product[]
   recipes: Recipe[]
+  /** Nova ficha já com o prato escolhido (vindo do Cardápio). */
+  initialProductId?: string
 }) {
   const save = useSaveRecipe()
-  const [productId, setProductId] = useState(recipe?.product_id ?? "")
+  const [productId, setProductId] = useState(recipe?.product_id ?? initialProductId ?? "")
   const [yieldText, setYieldText] = useState(recipe ? decimalText(recipe.yield_portions) : "1")
   const [instructions, setInstructions] = useState(recipe?.instructions ?? "")
   const [note, setNote] = useState("")

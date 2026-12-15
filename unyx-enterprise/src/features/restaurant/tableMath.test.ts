@@ -15,6 +15,7 @@ import {
   tableState,
   unseenKitchenItems,
   waitTone,
+  splitEvenly,
 } from "./tableMath"
 
 function item(partial: Partial<TableOrderItem>): TableOrderItem {
@@ -141,5 +142,13 @@ describe("minutesUntil", () => {
     const now = new Date(2026, 11, 13, 19, 40).getTime()
     expect(minutesUntil(new Date(2026, 11, 13, 19, 30).toISOString(), now)).toBe(-10)
     expect(minutesUntil(new Date(2026, 11, 13, 20, 0).toISOString(), now)).toBe(20)
+  })
+})
+
+describe("splitEvenly", () => {
+  it("divide sem sobrar centavo", () => {
+    expect(splitEvenly(100, 3)).toEqual([33.34, 33.33, 33.33])
+    expect(splitEvenly(92.4, 2)).toEqual([46.2, 46.2])
+    expect(splitEvenly(10, 1)).toEqual([10])
   })
 })

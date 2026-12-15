@@ -483,6 +483,8 @@ export function TablesPage() {
           tables={tableList}
           busyTableIds={new Set(byTable.keys())}
           initialMode={selection?.mode}
+          orders={orderList}
+          onSwitchOrder={(orderId) => setSelection(orderId ? { id: orderId, mode: "details" } : null)}
           onClose={() => setSelection(null)}
         />
       ) : null}

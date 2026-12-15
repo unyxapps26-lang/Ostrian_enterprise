@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import { Armchair, CreditCard, LockKeyhole, Printer, Receipt, ReceiptText } from "lucide-react"
+import { Armchair, CreditCard, LockKeyhole, Printer, Receipt, ReceiptText, Split, Users } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,9 +14,10 @@ import { formatBRL, parseDecimal } from "../erp/helpers"
 import { FormError } from "../erp/ui"
 import { printHtml } from "../frontstore/formPrint"
 import { buildBillCheckHtml, buildBillReceiptHtml } from "./billPrint"
+import { MoveItemsDialog } from "./MoveItemsDialog"
 import { useBillStore } from "./useBillStore"
 import { optionsLabel } from "./menuOptions"
-import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, orderTitle, perPerson, serviceFee } from "./tableMath"
+import { activeItems, billTotal, elapsedLabel, minutesSince, orderSubtotal, orderTitle, perPerson, serviceFee, splitEvenly } from "./tableMath"
 
 // Aba "Mesas" do PDV: o garçom pede a conta na mesa e ela aparece aqui para o caixa receber.
 // Usa o caixa e o operador já liberados no PDV (sem pedir a senha de novo).
@@ -113,14 +114,33 @@ export function TableBillsWorkspace({
             </Button>
           </div>
         ) : (
-          <BillPanel key={selected.id} order={selected} operator={operator} onDone={() => setSelectedId(null)} />
+          <BillPanel
+            key={selected.id}
+            order={selected}
+            orders={list}
+            operator={operator}
+            onSelect={setSelectedId}
+            onDone={() => setSelectedId(null)}
+          />
         )}
       </section>
     </div>
   )
 }
 
-function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: PdvOperator; onDone: () => void }) {
+function BillPanel({
+  order,
+  orders,
+  operator,
+  onSelect,
+  onDone,
+}: {
+  order: TableOrder
+  orders: TableOrder[]
+  operator: PdvOperator
+  onSelect: (orderId: string) => void
+  onDone: () => void
+}) {
   const close = useCloseTableOrder()
   const store = useBillStore(order.branch_id)
   const subtotal = orderSubtotal(order)
@@ -133,6 +153,7 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
   const [payOpen, setPayOpen] = useState(false)
   const [payments, setPayments] = useState<PaymentEntry[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [splitting, setSplitting] = useState(false)
   const firstAmountRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -299,6 +320,19 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
 
       {!payOpen ? <FormError message={error} /> : null}
       <div className="flex flex-wrap justify-end gap-2">
+        {items.length > 1 ? (
+          <Button
+            type="button"
+            size="lg"
+            variant="outline"
+            className="mr-auto border-gray-700 bg-gray-900 text-white hover:bg-gray-800"
+            onClick={() => setSplitting(true)}
+            title="Separa itens numa conta à parte, para cada um pagar o seu"
+          >
+            <Split className="size-4" />
+            Dividir por itens
+          </Button>
+        ) : null}
         <Button
           type="button"
           size="lg"
@@ -315,6 +349,20 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
           Receber {formatBRL(total)}
         </Button>
       </div>
+
+      {splitting ? (
+        <MoveItemsDialog
+          order={order}
+          orders={orders}
+          mode="split"
+          showValues
+          onCancel={() => setSplitting(false)}
+          onDone={(created) => {
+            setSplitting(false)
+            if (created) onSelect(created)
+          }}
+        />
+      ) : null}
 
       <Dialog open={payOpen} onOpenChange={setPayOpen}>
         <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
@@ -341,6 +389,18 @@ function BillPanel({ order, operator, onDone }: { order: TableOrder; operator: P
                 </div>
               </div>
             </div>
+
+            {people > 1 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPayments(splitEvenly(total, people).map((amount) => ({ method: "pix", amount: amount.toFixed(2) })))}
+              >
+                <Users className="size-4" />
+                Dividir em {people} pagamentos iguais
+              </Button>
+            ) : null}
 
             <PaymentLines payments={payments} onChange={setPayments} total={total} firstAmountRef={firstAmountRef} />
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { BellRing, Check, ChefHat, GlassWater, ListChecks, Minus, Plus, Printer, Search, Send, Trash2, Undo2, Wallet, X } from "lucide-react"
+import { ArrowRightLeft, BellRing, Check, ChefHat, Combine, GlassWater, ListChecks, Minus, Plus, Printer, Search, Send, Split, Trash2, Undo2, Wallet, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { useAuth } from "@/app/providers/auth-context"
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { useProducts } from "@/hooks/useUnyxData"
+import { useProductCategories, useProducts } from "@/hooks/useUnyxData"
 import {
   useAddTableOrderItems,
   useCancelTableItem,
@@ -33,6 +33,8 @@ import {
 } from "./menuOptions"
 import { printHtml } from "../frontstore/formPrint"
 import { buildBillCheckHtml } from "./billPrint"
+import { isSoldOutToday, todayInSaoPaulo } from "./menuView"
+import { MoveItemsDialog, type MoveMode } from "./MoveItemsDialog"
 import { loadDraft, saveDraft, type DraftItem } from "./tableDraft"
 import { useBillStore } from "./useBillStore"
 import { activeItems, elapsedLabel, minutesSince, orderSubtotal, orderTitle, serviceFee } from "./tableMath"
@@ -74,10 +76,16 @@ export function TableOrderDialog({
   tables,
   busyTableIds,
   initialMode = "details",
+  orders = [],
+  onSwitchOrder,
   onClose,
 }: {
   order: TableOrder
   tables: RestaurantTable[]
+  /** Comandas abertas da filial: destino ao transferir ou juntar. */
+  orders?: TableOrder[]
+  /** Depois de dividir ou juntar, abre a comanda que ficou (ou fecha, com null). */
+  onSwitchOrder?: (orderId: string | null) => void
   busyTableIds: Set<string>
   /** "order": abre no cardápio para lançar; "details": o que já foi pedido e as ações da mesa. */
   initialMode?: TableDialogMode
@@ -85,6 +93,7 @@ export function TableOrderDialog({
 }) {
   const { profile } = useAuth()
   const products = useProducts(order.branch_id)
+  const categories = useProductCategories(order.branch_id)
   const addItems = useAddTableOrderItems()
   const setStatus = useSetTableItemStatus()
   const cancelItem = useCancelTableItem()
@@ -103,6 +112,7 @@ export function TableOrderDialog({
   useEffect(() => saveDraft(order.id, draft), [draft, order.id])
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<{ item: TableOrderItem | null } | null>(null)
+  const [moving, setMoving] = useState<MoveMode | null>(null)
 
   function close() {
     if (draft.length > 0) {
@@ -125,18 +135,24 @@ export function TableOrderDialog({
             Number(p.price) > 0 &&
             (!p.branch_id || p.branch_id === order.branch_id)
         )
-        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+        .sort((a, b) => (a.menu_sort ?? 0) - (b.menu_sort ?? 0) || a.name.localeCompare(b.name, "pt-BR")),
     [order.branch_id, products.data]
   )
-  // Seções do cardápio na ordem alfabética; item sem seção vai para "Outros".
-  const sections = useMemo(
-    () => [...new Set(menu.map(sectionOf))].sort((a, b) => (a === "Outros" ? 1 : b === "Outros" ? -1 : a.localeCompare(b, "pt-BR"))),
-    [menu]
-  )
+  // Seções na ordem do Cardápio (depois alfabética); item sem seção vai para "Outros".
+  const sections = useMemo(() => {
+    const sortOf = new Map((categories.data ?? []).map((c) => [c.name, c.sort_order ?? 0]))
+    return [...new Set(menu.map(sectionOf))].sort((a, b) =>
+      a === "Outros" ? 1 : b === "Outros" ? -1 : (sortOf.get(a) ?? 0) - (sortOf.get(b) ?? 0) || a.localeCompare(b, "pt-BR")
+    )
+  }, [categories.data, menu])
+  const today = todayInSaoPaulo()
   const visibleMenu = useMemo(() => {
     const term = normalizeText(search)
-    return menu.filter((p) => (!section || sectionOf(p) === section) && (!term || normalizeText(p.name).includes(term)))
-  }, [menu, search, section])
+    const order = new Map(sections.map((name, index) => [name, index]))
+    return menu
+      .filter((p) => (!section || sectionOf(p) === section) && (!term || normalizeText(p.name).includes(term)))
+      .sort((a, b) => (order.get(sectionOf(a)) ?? 0) - (order.get(sectionOf(b)) ?? 0))
+  }, [menu, search, section, sections])
 
   const selected = menu.find((p) => p.id === productId) ?? null
   const groups = productGroups(selected)
@@ -337,24 +353,27 @@ export function TableOrderDialog({
                     const price = formatBRL(Number(p.price))
                     const inDraft = draft.filter((d) => d.productId === p.id).reduce((sum, d) => sum + d.quantity, 0)
                     const on = p.id === productId
+                    const soldOut = isSoldOutToday(p, today)
                     return (
                       <button
                         key={p.id}
                         type="button"
-                        aria-label={`${p.name} · ${price}`}
+                        aria-label={soldOut ? `${p.name} · esgotado hoje` : `${p.name} · ${price}`}
                         aria-pressed={on}
-                        onClick={() => tapItem(p)}
+                        onClick={() => (soldOut ? setError(`${p.name} está esgotado hoje.`) : tapItem(p))}
                         className={cn(
                           "relative flex min-h-12 flex-col justify-between rounded-lg border px-2 py-1.5 text-left text-sm",
-                          on || inDraft
-                            ? "border-primary bg-primary/10 ring-1 ring-primary"
-                            : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800"
+                          soldOut
+                            ? "cursor-not-allowed border-dashed bg-muted/50 text-muted-foreground"
+                            : on || inDraft
+                              ? "border-primary bg-primary/10 ring-1 ring-primary"
+                              : "bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800"
                         )}
                       >
-                        <span className="line-clamp-2 pr-5 font-medium leading-tight">{p.name}</span>
+                        <span className={cn("line-clamp-2 pr-5 font-medium leading-tight", soldOut && "line-through")}>{p.name}</span>
                         <span className="text-xs text-muted-foreground">
-                          {price}
-                          {productGroups(p).length > 0 ? " · opções" : ""}
+                          {soldOut ? "Esgotado hoje" : price}
+                          {!soldOut && productGroups(p).length > 0 ? " · opções" : ""}
                         </span>
                         {inDraft ? (
                           <span className="absolute right-1.5 top-1.5 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
@@ -581,7 +600,7 @@ export function TableOrderDialog({
                           {STATUS_LABEL[item.status]}
                         </span>
                       ) : null}
-                      <span className="w-20 text-right tabular-nums">{formatBRL(item.quantity * item.unit_price)}</span>
+                      {canCash ? <span className="w-20 text-right tabular-nums">{formatBRL(item.quantity * item.unit_price)}</span> : null}
                       {item.status === "ready" ? (
                         <Button type="button" size="sm" variant="outline" onClick={() => setStatus.mutate({ itemId: item.id, status: "delivered" })}>
                           <Check className="size-4" />
@@ -605,6 +624,25 @@ export function TableOrderDialog({
                   ))}
                 </div>
               )}
+
+              {live.length > 0 ? (
+                <div className="flex flex-wrap gap-1">
+                  {live.length > 1 ? (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setMoving("split")}>
+                      <Split className="size-4" />
+                      Dividir conta
+                    </Button>
+                  ) : null}
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setMoving("move")}>
+                    <ArrowRightLeft className="size-4" />
+                    Transferir itens
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setMoving("merge")}>
+                    <Combine className="size-4" />
+                    Juntar com outra mesa
+                  </Button>
+                </div>
+              ) : null}
 
               <FormError message={error} />
 
@@ -685,6 +723,21 @@ export function TableOrderDialog({
           )}
         </DialogContent>
       </Dialog>
+
+      {moving ? (
+        <MoveItemsDialog
+          order={order}
+          orders={orders}
+          mode={moving}
+          showValues={canCash}
+          onCancel={() => setMoving(null)}
+          onDone={(next) => {
+            setMoving(null)
+            if (next && next !== order.id && onSwitchOrder) onSwitchOrder(next)
+            else if (next !== order.id) onClose()
+          }}
+        />
+      ) : null}
 
       {cancelling ? (
         <ReasonDialog

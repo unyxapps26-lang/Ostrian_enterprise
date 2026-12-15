@@ -12,9 +12,11 @@ import {
   listClosedTableOrders,
   listOpenTableOrders,
   listRestaurantTables,
+  moveTableOrderItems,
   openTableOrder,
   saveRestaurantTable,
   setTableItemStatus,
+  splitTableOrder,
   updateTableOrder,
 } from "@/services/tablesApi"
 import { useAppStore } from "@/store/useAppStore"
@@ -123,3 +125,5 @@ export const useCloseTableOrder = () =>
     ["pos-sales", "pos-sessions", "pos-current-session", "pos-products"],
     false
   )
+export const useMoveTableOrderItems = () => useOrdersMutation(moveTableOrderItems, "Itens transferidos.", [], false)
+export const useSplitTableOrder = () => useOrdersMutation(splitTableOrder, "Conta dividida.", [], false)

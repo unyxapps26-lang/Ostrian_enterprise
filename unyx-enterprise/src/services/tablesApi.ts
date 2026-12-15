@@ -246,3 +246,21 @@ export async function closeTableOrder(input: {
   raise(error)
   return data as string
 }
+
+/** Transfere itens para outra comanda aberta (juntar mesas, item lançado na mesa errada). */
+export async function moveTableOrderItems(input: { itemIds: string[]; targetOrderId: string }) {
+  const { data, error } = await rpc("move_table_order_items", { p_items: input.itemIds, p_target: input.targetOrderId })
+  raise(error)
+  return Number(data ?? 0)
+}
+
+/** Separa itens numa comanda nova, para pagar à parte. */
+export async function splitTableOrder(input: { orderId: string; itemIds: string[]; customerName?: string | null }) {
+  const { data, error } = await rpc("split_table_order", {
+    p_order: input.orderId,
+    p_items: input.itemIds,
+    p_customer_name: input.customerName ?? null,
+  })
+  raise(error)
+  return data as string
+}

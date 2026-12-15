@@ -55,6 +55,7 @@ import {
 } from "@/hooks/useUnyxData"
 import { ProductExtrasPanel } from "@/features/pos/ProductExtrasPanel"
 import { ProductXmlImportDialog } from "@/features/pos/ProductXmlImportDialog"
+import { RestaurantMenuView } from "@/features/restaurant/RestaurantMenuView"
 import { RestaurantProductFields } from "@/features/restaurant/RestaurantProductFields"
 import { restaurantTypeDefaults } from "@/features/restaurant/restaurantProduct"
 import { fromGroupDrafts, productGroups, toGroupDrafts, type OptionGroupDraft } from "@/features/restaurant/menuOptions"
@@ -1033,6 +1034,13 @@ export function PosProductsPage() {
     setProductDialogOpen(true)
   }
 
+  function openCreateRestaurantItem(kind: "menu" | "ingredient") {
+    setEditingProduct(null)
+    setFormError(null)
+    setProductForm({ ...emptyProductForm(selectedBranchId), ...restaurantTypeDefaults(kind === "menu" ? "dish" : "ingredient") })
+    setProductDialogOpen(true)
+  }
+
   function openEditProduct(product: Product) {
     setEditingProduct(product)
     setFormError(null)
@@ -1232,12 +1240,115 @@ export function PosProductsPage() {
     await deleteVariant.mutateAsync(variant.id)
   }
 
+  const categoriesCard = (
+              <Card className="border bg-white shadow-sm dark:bg-[color:var(--bg-surface)]">
+                <CardHeader>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <CardTitle>{isRestaurant ? "Seções do cardápio" : "Categorias do catálogo"}</CardTitle>
+                    <Button type="button" onClick={openCreateCategory}>
+                      <Plus className="size-4" />
+                      Nova categoria
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {allCategories.length === 0 ? (
+                    <StateBlock
+                      title="Nenhuma categoria cadastrada"
+                      description="Crie categorias para organizar supermercados, restaurantes, farmacias e varejo."
+                    />
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b text-left text-muted-foreground">
+                            <th className="px-4 py-3 font-medium">Categoria</th>
+                            <th className="px-4 py-3 font-medium">Segmento</th>
+                            <th className="px-4 py-3 font-medium">Filial</th>
+                            <th className="px-4 py-3 font-medium">Status</th>
+                            <th className="px-4 py-3" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {allCategories.map((category) => (
+                            <tr
+                              key={category.id}
+                              className="border-b last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800"
+                            >
+                              <td className="px-4 py-3">
+                                <div className="font-medium">{category.name}</div>
+                                {category.description ? (
+                                  <div className="text-xs text-muted-foreground">
+                                    {category.description}
+                                  </div>
+                                ) : null}
+                              </td>
+                              <td className="px-4 py-3">
+                                {segmentLabel[category.segment] ?? category.segment}
+                              </td>
+                              <td className="px-4 py-3 text-muted-foreground">
+                                {branchName(allBranches, category.branch_id)}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Badge
+                                  variant={category.active ? "outline" : "secondary"}
+                                >
+                                  {category.active ? "Ativa" : "Inativa"}
+                                </Badge>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="flex justify-end gap-1">
+                                  <Button
+                                    variant="outline"
+                                    size="icon"
+                                    type="button"
+                                    onClick={() => openEditCategory(category)}
+                                    aria-label={`Editar ${category.name}`}
+                                  >
+                                    <Pencil className="size-4" />
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="icon"
+                                    type="button"
+                                    onClick={() => void toggleCategoryActive(category)}
+                                    aria-label={
+                                      category.active ? "Desativar" : "Ativar"
+                                    }
+                                  >
+                                    <Power className="size-4" />
+                                  </Button>
+                                  <Button
+                                    variant="destructive"
+                                    size="icon"
+                                    type="button"
+                                    onClick={() => void handleDeleteCategory(category)}
+                                    aria-label={`Excluir ${category.name}`}
+                                  >
+                                    <Trash2 className="size-4" />
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+  )
+
   return (
     <>
       <PageHeader
         large
-        title="Catálogo PDV"
-        description="Produtos, categorias, tamanhos e regras comerciais por segmento."
+        title={isRestaurant ? "Cardápio" : "Catálogo PDV"}
+        description={
+          isRestaurant
+            ? "Pratos, bebidas e insumos: preço, margem pela ficha técnica, preparo e o que acabou hoje."
+            : "Produtos, categorias, tamanhos e regras comerciais por segmento."
+        }
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -1253,14 +1364,14 @@ export function PosProductsPage() {
               branches={allBranches}
               selectedBranchId={selectedBranchId}
             />
-            <ProductXmlImportDialog products={allProducts} branchId={selectedBranchId ?? null} />
+            {isRestaurant ? null : <ProductXmlImportDialog products={allProducts} branchId={selectedBranchId ?? null} />}
             <Button variant="outline" type="button" onClick={openCreateCategory}>
               <Tags className="size-4" />
-              Nova categoria
+              {isRestaurant ? "Nova seção" : "Nova categoria"}
             </Button>
-            <Button type="button" onClick={openCreateProduct}>
+            <Button type="button" onClick={isRestaurant ? () => openCreateRestaurantItem("menu") : openCreateProduct}>
               <Plus className="size-4" />
-              Novo produto
+              {isRestaurant ? "Novo item" : "Novo produto"}
             </Button>
           </div>
         }
@@ -1277,6 +1388,19 @@ export function PosProductsPage() {
           />
         ) : (
           <>
+            {isRestaurant ? (
+              <RestaurantMenuView
+                products={allProducts}
+                categories={allCategories}
+                onCreate={openCreateRestaurantItem}
+                onEdit={openEditProduct}
+                onDelete={(product) => void handleDeleteProduct(product)}
+                onToggleActive={(product) => void toggleProductActive(product)}
+                sectionsPanel={categoriesCard}
+                ingredientsActions={<ProductXmlImportDialog products={allProducts} branchId={selectedBranchId ?? null} />}
+              />
+            ) : (
+            <>
             <BentoGrid>
               <MetricCard
                 title="Produtos"
@@ -1574,102 +1698,9 @@ export function PosProductsPage() {
                 </CardContent>
               </Card>
             ) : (
-              <Card className="border bg-white shadow-sm dark:bg-[color:var(--bg-surface)]">
-                <CardHeader>
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <CardTitle>Categorias do catálogo</CardTitle>
-                    <Button type="button" onClick={openCreateCategory}>
-                      <Plus className="size-4" />
-                      Nova categoria
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  {allCategories.length === 0 ? (
-                    <StateBlock
-                      title="Nenhuma categoria cadastrada"
-                      description="Crie categorias para organizar supermercados, restaurantes, farmacias e varejo."
-                    />
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm">
-                        <thead>
-                          <tr className="border-b text-left text-muted-foreground">
-                            <th className="px-4 py-3 font-medium">Categoria</th>
-                            <th className="px-4 py-3 font-medium">Segmento</th>
-                            <th className="px-4 py-3 font-medium">Filial</th>
-                            <th className="px-4 py-3 font-medium">Status</th>
-                            <th className="px-4 py-3" />
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {allCategories.map((category) => (
-                            <tr
-                              key={category.id}
-                              className="border-b last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800"
-                            >
-                              <td className="px-4 py-3">
-                                <div className="font-medium">{category.name}</div>
-                                {category.description ? (
-                                  <div className="text-xs text-muted-foreground">
-                                    {category.description}
-                                  </div>
-                                ) : null}
-                              </td>
-                              <td className="px-4 py-3">
-                                {segmentLabel[category.segment] ?? category.segment}
-                              </td>
-                              <td className="px-4 py-3 text-muted-foreground">
-                                {branchName(allBranches, category.branch_id)}
-                              </td>
-                              <td className="px-4 py-3">
-                                <Badge
-                                  variant={category.active ? "outline" : "secondary"}
-                                >
-                                  {category.active ? "Ativa" : "Inativa"}
-                                </Badge>
-                              </td>
-                              <td className="px-4 py-3">
-                                <div className="flex justify-end gap-1">
-                                  <Button
-                                    variant="outline"
-                                    size="icon"
-                                    type="button"
-                                    onClick={() => openEditCategory(category)}
-                                    aria-label={`Editar ${category.name}`}
-                                  >
-                                    <Pencil className="size-4" />
-                                  </Button>
-                                  <Button
-                                    variant="outline"
-                                    size="icon"
-                                    type="button"
-                                    onClick={() => void toggleCategoryActive(category)}
-                                    aria-label={
-                                      category.active ? "Desativar" : "Ativar"
-                                    }
-                                  >
-                                    <Power className="size-4" />
-                                  </Button>
-                                  <Button
-                                    variant="destructive"
-                                    size="icon"
-                                    type="button"
-                                    onClick={() => void handleDeleteCategory(category)}
-                                    aria-label={`Excluir ${category.name}`}
-                                  >
-                                    <Trash2 className="size-4" />
-                                  </Button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+              categoriesCard
+            )}
+            </>
             )}
           </>
         )}

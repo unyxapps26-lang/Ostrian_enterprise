@@ -683,6 +683,8 @@ export interface ProductCategory {
   segment: ProductCategorySegment
   /** Ordem da seção no cardápio do restaurante. */
   sort_order?: number
+  /** Restaurante: falso = a seção inteira fica fora do cardápio digital. */
+  show_online?: boolean
   active: boolean
   created_at: string
   updated_at: string
@@ -726,6 +728,8 @@ export interface Product {
   menu_sort?: number
   /** Restaurante: foto do prato. */
   image_url?: string | null
+  /** Restaurante: falso = não aparece no cardápio digital (QR Code), só no salão. */
+  show_online?: boolean
   active: boolean
   created_at: string
   updated_at: string

@@ -4621,6 +4621,8 @@ export interface ProductInput {
   menu_sort?: number
   /** Restaurante: foto do prato. */
   image_url?: string | null
+  /** Restaurante: falso = fora do cardápio digital. */
+  show_online?: boolean
 }
 
 export interface ProductCategoryInput {
@@ -4630,6 +4632,8 @@ export interface ProductCategoryInput {
   segment: ProductCategorySegment
   /** Ordem da seção no cardápio. */
   sort_order?: number
+  /** Falso = seção fora do cardápio digital. */
+  show_online?: boolean
 }
 
 export interface ProductVariantInput {

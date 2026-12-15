@@ -32,6 +32,7 @@ import { buildKitchenTicketsHtml } from "./kitchenTicketPrint"
 import { optionsLabel } from "./menuOptions"
 import { useNow } from "./useNow"
 import { elapsedLabel, kitchenPending, minutesSince, minutesUntil, orderTitle, unseenKitchenItems, waitTone } from "./tableMath"
+import { playChime } from "./chime"
 
 type StationFilter = Exclude<PrepStation, "none"> | "all"
 
@@ -83,29 +84,6 @@ function saveSeen(branchId: string, ids: string[]) {
   }
 }
 
-/** Dois bipes curtos: pedido novo chegou. */
-function playChime() {
-  try {
-    const AudioCtx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AudioCtx) return
-    const ctx = new AudioCtx()
-    ;[0, 0.22].forEach((offset) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = "sine"
-      osc.frequency.value = 880
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime + offset)
-      gain.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + offset + 0.02)
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + offset + 0.18)
-      osc.connect(gain).connect(ctx.destination)
-      osc.start(ctx.currentTime + offset)
-      osc.stop(ctx.currentTime + offset + 0.2)
-    })
-    window.setTimeout(() => void ctx.close(), 800)
-  } catch {
-    // Navegador sem áudio: segue sem som.
-  }
-}
 
 function ServiceIcon({ order }: { order: TableOrder }) {
   if (order.service_type === "pickup") return <ShoppingBag className="size-4 shrink-0" />

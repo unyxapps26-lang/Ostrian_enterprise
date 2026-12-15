@@ -44,6 +44,7 @@ import type { RestaurantTable, TableOrder, TableServiceType } from "@/services/t
 
 import { formatBRL, useRefresh } from "../erp/helpers"
 import { Field, FormError } from "../erp/ui"
+import { OnlineOrdersPanel } from "./OnlineOrdersPanel"
 import { ReservationsDialog } from "./ReservationsDialog"
 import { TableOrderDialog, type TableDialogMode } from "./TableOrderDialog"
 import { dayRange, localDateInput, timeOf, upcomingByTable } from "./reservations"
@@ -287,6 +288,8 @@ export function TablesPage() {
                 ) : null}
               </div>
             </div>
+
+            <OnlineOrdersPanel branchId={branchId} showValues={showValues} now={now} />
 
             {readyToPick.length > 0 ? (
               <section className="space-y-2 rounded-xl border-2 border-emerald-400 bg-emerald-50 p-3 dark:border-emerald-500/50 dark:bg-emerald-500/10">

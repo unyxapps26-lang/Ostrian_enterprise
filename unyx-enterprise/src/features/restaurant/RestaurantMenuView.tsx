@@ -7,6 +7,8 @@ import {
   ChevronUp,
   CircleSlash,
   Coffee,
+  Eye,
+  EyeOff,
   GlassWater,
   ImagePlus,
   Layers,
@@ -36,7 +38,6 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { useRecipes } from "@/hooks/useRecipes"
 import { useOrganization, useUpdateProduct, useUpdateProductCategory } from "@/hooks/useUnyxData"
-import { useAppStore } from "@/store/useAppStore"
 import { cn } from "@/lib/utils"
 import { removeProductImage, uploadProductImage } from "@/services/productImages"
 import type { Product, ProductCategory } from "@/types/domain"
@@ -48,13 +49,14 @@ import { MenuQrDialog } from "./MenuQrDialog"
 import { buildMenuRows, groupBySection, marginTone, reorder, todayInSaoPaulo, type MenuRow } from "./menuView"
 
 type Tab = "menu" | "ingredients" | "sections"
-type Filter = "all" | "no_recipe" | "sold_out" | "stock" | "inactive"
+type Filter = "all" | "no_recipe" | "sold_out" | "stock" | "offline" | "inactive"
 
 const FILTERS: Array<{ key: Filter; label: string }> = [
   { key: "all", label: "Tudo" },
   { key: "no_recipe", label: "Sem ficha técnica" },
   { key: "sold_out", label: "Esgotados hoje" },
   { key: "stock", label: "Estoque baixo ou negativo" },
+  { key: "offline", label: "Fora do cardápio digital" },
   { key: "inactive", label: "Inativos" },
 ]
 
@@ -111,7 +113,6 @@ export function RestaurantMenuView({
 }) {
   const { profile } = useAuth()
   const organization = useOrganization()
-  const selectedBranchId = useAppStore((state) => state.selectedBranchId)
   const [qrOpen, setQrOpen] = useState(false)
   const recipes = useRecipes()
   const updateProduct = useUpdateProduct()
@@ -171,6 +172,7 @@ export function RestaurantMenuView({
     if (filter === "no_recipe") return row.needsRecipe
     if (filter === "sold_out") return row.soldOut
     if (filter === "stock") return row.stock.tone !== ""
+    if (filter === "offline") return !isOnline(row, categories)
     return true
   }
   const visibleMenu = menuRows.filter(matches)
@@ -183,6 +185,16 @@ export function RestaurantMenuView({
   async function setSoldOut(product: Product, soldOut: boolean) {
     await updateProduct.mutateAsync({ productId: product.id, values: { sold_out_on: soldOut ? today : null } })
     toast.info(soldOut ? `${product.name} saiu da comanda até amanhã.` : `${product.name} voltou para a comanda.`)
+  }
+
+  async function setShowOnline(product: Product, show: boolean) {
+    await updateProduct.mutateAsync({ productId: product.id, values: { show_online: show } })
+    toast.info(show ? `${product.name} voltou para o cardápio digital.` : `${product.name} saiu do cardápio digital (continua no salão).`)
+  }
+
+  async function setSectionOnline(category: ProductCategory, show: boolean) {
+    await updateCategory.mutateAsync({ categoryId: category.id, values: { show_online: show } })
+    toast.info(show ? `Seção ${category.name} voltou para o cardápio digital.` : `Seção ${category.name} saiu do cardápio digital.`)
   }
 
   async function moveItem(row: MenuRow, direction: -1 | 1) {
@@ -253,6 +265,10 @@ export function RestaurantMenuView({
                 Tirar foto
               </DropdownMenuItem>
             ) : null}
+            <DropdownMenuItem onSelect={() => void setShowOnline(row.product, row.product.show_online === false)}>
+              {row.product.show_online === false ? <Eye className="mr-2 size-3.5" /> : <EyeOff className="mr-2 size-3.5" />}
+              {row.product.show_online === false ? "Mostrar no cardápio digital" : "Ocultar do cardápio digital"}
+            </DropdownMenuItem>
           </>
         ) : null}
         <DropdownMenuItem onSelect={() => onToggleActive(row.product)}>
@@ -388,7 +404,25 @@ export function RestaurantMenuView({
                   <header className="flex items-center gap-2 bg-muted/50 px-3 py-1.5">
                     <h3 className="flex-1 text-sm font-semibold">
                       {group.section} <span className="font-normal text-muted-foreground">· {group.rows.length}</span>
+                      {group.category?.show_online === false ? (
+                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                          Fora do cardápio digital
+                        </span>
+                      ) : null}
                     </h3>
+                    {group.category ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        title="O cliente vê (ou não) esta seção no cardápio do QR Code; no salão nada muda"
+                        onClick={() => void setSectionOnline(group.category as ProductCategory, group.category?.show_online === false)}
+                      >
+                        {group.category.show_online === false ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+                        {group.category.show_online === false ? "Mostrar no digital" : "Ocultar do digital"}
+                      </Button>
+                    ) : null}
                     {group.category && position >= 0 ? (
                       <>
                         <Button
@@ -431,6 +465,7 @@ export function RestaurantMenuView({
                           onPhoto={() => choosePhoto(row.product)}
                           uploading={uploading && photoFor?.id === row.product.id}
                           menu={rowMenu(row)}
+                          hiddenOnline={row.product.show_online === false}
                         />
                       )
                     })}
@@ -445,7 +480,6 @@ export function RestaurantMenuView({
       {qrOpen && profile ? (
         <MenuQrDialog
           orgId={profile.organization_id}
-          branchId={selectedBranchId ?? null}
           store={organization.data?.trade_name || organization.data?.name || "Cardápio"}
           onClose={() => setQrOpen(false)}
         />
@@ -478,6 +512,7 @@ function MenuLine({
   onPhoto,
   uploading,
   menu,
+  hiddenOnline,
 }: {
   row: MenuRow
   first: boolean
@@ -490,6 +525,7 @@ function MenuLine({
   onPhoto: () => void
   uploading: boolean
   menu: ReactNode
+  hiddenOnline: boolean
 }) {
   const { product } = row
   const [priceText, setPriceText] = useState<string | null>(null)
@@ -532,6 +568,15 @@ function MenuLine({
             </span>
           ) : null}
           {!product.active ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">Inativo</span> : null}
+          {hiddenOnline ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+              title="Não aparece no cardápio do QR Code; o garçom continua lançando"
+            >
+              <EyeOff className="size-3" />
+              Só no salão
+            </span>
+          ) : null}
           {row.optionCount > 0 ? (
             <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
               {row.optionCount} {row.optionCount === 1 ? "opção" : "opções"}
@@ -625,4 +670,11 @@ function MenuLine({
       </div>
     </div>
   )
+}
+
+/** O cliente vê o item no cardápio digital (item e seção não ocultos). */
+function isOnline(row: MenuRow, categories: ProductCategory[]) {
+  if (row.product.show_online === false) return false
+  const category = categories.find((c) => c.id === row.product.category_id)
+  return category?.show_online !== false
 }

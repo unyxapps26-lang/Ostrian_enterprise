@@ -1,24 +1,43 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useParams, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { ChefHat, Search, UtensilsCrossed, X } from "lucide-react"
+import { ChefHat, Plus, Search, Smartphone, UtensilsCrossed, X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
-import { getPublicMenu, type PublicMenu } from "@/services/tablesApi"
+import { callWaiter, getPublicMenu, getPublicOrders, placePublicOrder, type PublicMenu, type TableCallKind } from "@/services/tablesApi"
+
+import { CartBar, CartSheet, ItemOrderSheet, OrdersSheet, TableActions } from "./PublicMenuOrdering"
+import {
+  addLine,
+  buildLine,
+  loadCart,
+  loadName,
+  loadOrderIds,
+  money,
+  reconcileCart,
+  rememberOrder,
+  saveCart,
+  saveName,
+  setLineQty,
+  toOrderItems,
+  type CartLine,
+} from "./publicCart"
 
 type MenuItem = PublicMenu["items"][number]
 
-const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+const UUID = /^[0-9a-f-]{36}$/i
 
 /** Cardápio digital (QR Code da mesa): só leitura, sem login, pensado para o celular. */
 export function PublicMenuPage() {
   const { orgId = "" } = useParams()
   const [params] = useSearchParams()
   const branchId = params.get("filial")
+  const tableParam = params.get("mesa")
+  const tableToken = tableParam && UUID.test(tableParam) ? tableParam : null
   const menu = useQuery({
-    queryKey: ["public-menu", orgId, branchId],
-    queryFn: () => getPublicMenu(orgId, branchId),
-    enabled: /^[0-9a-f-]{36}$/i.test(orgId),
+    queryKey: ["public-menu", orgId, branchId, tableToken],
+    queryFn: () => getPublicMenu(orgId, branchId, tableToken),
+    enabled: UUID.test(orgId),
     staleTime: 60_000,
     retry: 1,
   })
@@ -27,6 +46,8 @@ export function PublicMenuPage() {
   const [open, setOpen] = useState<MenuItem | null>(null)
 
   const sections = useMemo(() => groupSections(menu.data), [menu.data])
+  const ordering = Boolean(tableToken && menu.data?.ordering && menu.data.table)
+  const order = useTableOrdering(ordering ? tableToken : null, menu.data?.items)
 
   useEffect(() => {
     if (menu.data?.store) document.title = `Cardápio · ${menu.data.store}`
@@ -52,7 +73,7 @@ export function PublicMenuPage() {
   const total = menu.data.items.length
 
   return (
-    <Shell>
+    <Shell padBottom={order.cart.length > 0}>
       <header className="relative overflow-hidden bg-gradient-to-br from-stone-900 via-stone-800 to-amber-900 px-5 pb-6 pt-10 text-white">
         <div className="pointer-events-none absolute -right-10 -top-10 size-44 rounded-full bg-amber-400/20 blur-2xl" />
         <div className="pointer-events-none absolute -bottom-16 -left-10 size-44 rounded-full bg-orange-500/20 blur-2xl" />
@@ -66,6 +87,12 @@ export function PublicMenuPage() {
             {menu.data.branch ? `${menu.data.branch} · ` : ""}
             {total} {total === 1 ? "item" : "itens"}
           </p>
+          {ordering ? (
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-sm font-bold text-stone-900">
+              <Smartphone className="size-4" />
+              Mesa {menu.data.table} · peça pelo celular
+            </p>
+          ) : null}
           {total > 4 ? (
             <label className="mt-5 flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-stone-900 shadow-lg">
               <Search className="size-5 shrink-0 text-stone-400" />
@@ -111,6 +138,18 @@ export function PublicMenuPage() {
       ) : null}
 
       <main className="mx-auto max-w-2xl px-4 pb-6">
+        {ordering ? (
+          <div className="pt-5">
+            <TableActions
+              ordersCount={order.orderIds.length}
+              calling={order.calling}
+              called={order.called}
+              onCall={(kind) => void order.call(kind)}
+              onOrders={() => order.setOrdersOpen(true)}
+            />
+            {order.notice ? <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-center text-sm font-medium text-red-700">{order.notice}</p> : null}
+          </div>
+        ) : null}
         {sections.length === 0 ? <EmptyState title="Nenhum item agora" text="Volte daqui a pouco ou fale com o garçom." /> : null}
         {sections.length > 0 && visible.length === 0 ? (
           <EmptyState title="Nada encontrado" text={`Nenhum item com “${query}”.`} />
@@ -127,7 +166,11 @@ export function PublicMenuPage() {
             <ul className="space-y-3">
               {s.items.map((item) => (
                 <li key={item.id}>
-                  <ItemCard item={item} onOpen={() => setOpen(item)} />
+                  <ItemCard
+                    item={item}
+                    onOpen={() => setOpen(item)}
+                    onQuickAdd={ordering && !item.sold_out && item.options.length === 0 ? () => order.add(buildLine(item, [], 1, null)) : undefined}
+                  />
                 </li>
               ))}
             </ul>
@@ -136,18 +179,60 @@ export function PublicMenuPage() {
 
         <div className="mt-10 rounded-2xl bg-stone-900 px-5 py-4 text-center text-white">
           <p className="text-sm font-semibold">Gostou de algo?</p>
-          <p className="text-sm text-white/70">Faça o seu pedido com o garçom.</p>
+          <p className="text-sm text-white/70">
+            {ordering ? "Toque no prato, monte o pedido e envie: ele vai direto para a equipe." : "Faça o seu pedido com o garçom."}
+          </p>
         </div>
       </main>
 
-      {open ? <ItemSheet item={open} onClose={() => setOpen(null)} /> : null}
+      {open && ordering ? (
+        <ItemOrderSheet
+          item={open}
+          image={<ItemImage item={open} className="h-52 w-full [&>span]:text-7xl" />}
+          onClose={() => setOpen(null)}
+          onAdd={(line) => {
+            order.add(line)
+            setOpen(null)
+          }}
+        />
+      ) : open ? (
+        <ItemSheet item={open} onClose={() => setOpen(null)} />
+      ) : null}
+
+      {ordering ? (
+        <>
+          <CartBar cart={order.cart} onOpen={() => order.setCartOpen(true)} />
+          {order.cartOpen ? (
+            <CartSheet
+              cart={order.cart}
+              table={menu.data.table ?? ""}
+              name={order.name}
+              sending={order.sending}
+              error={order.sendError}
+              onName={order.setName}
+              onQty={order.setQty}
+              onSend={() => void order.send()}
+              onClose={() => order.setCartOpen(false)}
+            />
+          ) : null}
+          {order.ordersOpen ? (
+            <OrdersSheet orders={order.orders} loading={order.ordersLoading} onClose={() => order.setOrdersOpen(false)} />
+          ) : null}
+          {order.justSent ? (
+            <div role="status" className="fixed inset-x-0 top-4 z-[60] mx-auto w-fit rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-xl">
+              Pedido enviado!
+            </div>
+          ) : null}
+        </>
+      ) : null}
     </Shell>
   )
 }
 
-function ItemCard({ item, onOpen }: { item: MenuItem; onOpen: () => void }) {
+function ItemCard({ item, onOpen, onQuickAdd }: { item: MenuItem; onOpen: () => void; onQuickAdd?: () => void }) {
   const extras = item.options.reduce((n, g) => n + g.options.length, 0)
   return (
+    <div className="relative">
     <button
       type="button"
       onClick={onOpen}
@@ -178,6 +263,17 @@ function ItemCard({ item, onOpen }: { item: MenuItem; onOpen: () => void }) {
       </div>
       <ItemImage item={item} className="size-24 rounded-xl" />
     </button>
+    {onQuickAdd ? (
+      <button
+        type="button"
+        aria-label={`Adicionar ${item.name} ao pedido`}
+        onClick={onQuickAdd}
+        className="absolute bottom-1.5 right-1.5 flex size-9 items-center justify-center rounded-full bg-stone-900 text-white shadow-lg ring-2 ring-white active:scale-95"
+      >
+        <Plus className="size-5" />
+      </button>
+    ) : null}
+    </div>
   )
 }
 
@@ -330,14 +426,106 @@ function groupSections(menu: PublicMenu | null | undefined) {
   return [...map.entries()].map(([name, items]) => ({ name, items }))
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, padBottom }: { children: React.ReactNode; padBottom?: boolean }) {
   return (
     <div className="min-h-screen bg-[#faf7f2] text-stone-900 antialiased">
       {children}
-      <div className="flex items-center justify-center gap-1 pb-8 pt-2 text-[11px] text-stone-400">
+      <div className={cn("flex items-center justify-center gap-1 pt-2 text-[11px] text-stone-400", padBottom ? "pb-28" : "pb-8")}>
         <UtensilsCrossed className="size-3" />
         Unyx Enterprise
       </div>
     </div>
   )
+}
+
+/** Estado do pedido pelo celular de uma mesa: carrinho, envio, acompanhamento e chamadas. */
+function useTableOrdering(token: string | null, items: MenuItem[] | undefined) {
+  const [rawCart, setCart] = useState<CartLine[]>(() => (token ? loadCart(token) : []))
+  // O cardápio mudou (esgotou, saiu, mudou o preço): o carrinho acompanha.
+  const cart = useMemo(() => (items ? reconcileCart(rawCart, items) : rawCart), [items, rawCart])
+  const [orderIds, setOrderIds] = useState(() => (token ? loadOrderIds(token).map((o) => o.id) : []))
+  const [name, setNameState] = useState(loadName)
+  const [cartOpen, setCartOpen] = useState(false)
+  const [ordersOpen, setOrdersOpen] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const [justSent, setJustSent] = useState(false)
+  const [calling, setCalling] = useState<TableCallKind | null>(null)
+  const [called, setCalled] = useState<TableCallKind | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (token) saveCart(token, cart)
+  }, [cart, token])
+
+  const orders = useQuery({
+    queryKey: ["public-orders", token, orderIds],
+    queryFn: () => getPublicOrders(orderIds),
+    enabled: Boolean(token) && orderIds.length > 0,
+    refetchInterval: 10_000,
+  })
+
+  const add = useCallback((line: CartLine) => setCart((current) => addLine(current, line)), [])
+  const setQty = useCallback((key: string, qty: number) => setCart((current) => setLineQty(current, key, qty)), [])
+  const setName = useCallback((value: string) => {
+    setNameState(value)
+    saveName(value)
+  }, [])
+
+  async function send() {
+    if (!token || cart.length === 0) return
+    setSending(true)
+    setSendError(null)
+    try {
+      const id = await placePublicOrder({ tableToken: token, customerName: name.trim() || null, items: toOrderItems(cart) })
+      setOrderIds(rememberOrder(token, id).map((o) => o.id))
+      setCart([])
+      setCartOpen(false)
+      setOrdersOpen(true)
+      setJustSent(true)
+      window.setTimeout(() => setJustSent(false), 3000)
+    } catch (error) {
+      setSendError((error as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function call(kind: TableCallKind) {
+    if (!token) return
+    setCalling(kind)
+    setNotice(null)
+    try {
+      await callWaiter({ tableToken: token, kind })
+      setCalled(kind)
+      window.setTimeout(() => setCalled(null), 6000)
+    } catch (error) {
+      setNotice((error as Error).message)
+    } finally {
+      setCalling(null)
+    }
+  }
+
+  return {
+    cart,
+    add,
+    setQty,
+    name,
+    setName,
+    cartOpen,
+    setCartOpen,
+    ordersOpen,
+    setOrdersOpen,
+    sending,
+    sendError,
+    send,
+    justSent,
+    orderIds,
+    orders: orders.data ?? [],
+    ordersLoading: orders.isLoading,
+    calling,
+    called,
+    call,
+    notice,
+  }
 }

@@ -360,24 +360,177 @@ export async function setReservationStatus(input: { id: string; status: Reservat
 
 // ---------------------------------------------------------------- cardápio digital
 
+export type PublicMenuItem = {
+  id: string
+  name: string
+  description: string | null
+  price: number
+  section: string
+  image_url: string | null
+  sold_out: boolean
+  options: Array<{ id: string; name: string; min: number; max: number; options: Array<{ id: string; name: string; price: number }> }>
+}
+
 export interface PublicMenu {
   store: string
   branch: string | null
-  items: Array<{
-    id: string
-    name: string
-    description: string | null
-    price: number
-    section: string
-    image_url: string | null
-    sold_out: boolean
-    options: Array<{ id: string; name: string; min: number; max: number; options: Array<{ id: string; name: string; price: number }> }>
-  }>
+  /** Mesa do QR Code (quando o link é de uma mesa). */
+  table?: string | null
+  /** O cliente pode pedir pelo celular (mesa do QR + pedidos ligados na filial). */
+  ordering?: boolean
+  items: PublicMenuItem[]
 }
 
-/** Cardápio público do QR Code (sem login). */
-export async function getPublicMenu(orgId: string, branchId: string | null) {
-  const { data, error } = await rpc("public_menu", { p_org: orgId, p_branch: branchId })
+/** Cardápio público do QR Code (sem login). tableToken = código secreto da mesa no QR. */
+export async function getPublicMenu(orgId: string, branchId: string | null, tableToken: string | null = null) {
+  const { data, error } = await rpc("public_menu", { p_org: orgId, p_branch: branchId, ...(tableToken ? { p_table: tableToken } : {}) })
   raise(error)
   return (data ?? null) as PublicMenu | null
+}
+
+export interface PublicCartLine {
+  product_id: string
+  quantity: number
+  notes: string | null
+  options: string[]
+}
+
+/** Cliente envia o pedido da mesa; devolve o id para acompanhar. */
+export async function placePublicOrder(input: { tableToken: string; customerName: string | null; items: PublicCartLine[] }) {
+  const { data, error } = await rpc("public_place_order", {
+    p_table: input.tableToken,
+    p_customer_name: input.customerName,
+    p_items: input.items,
+  })
+  raise(error)
+  return data as string
+}
+
+export type OnlineOrderStatus = "pending" | "accepted" | "rejected"
+
+export interface PublicOrderStatus {
+  id: string
+  status: OnlineOrderStatus
+  reject_reason: string | null
+  created_at: string
+  total: number
+  table: string
+  items: Array<{ name: string; quantity: number; status: TableItemStatus | null }>
+}
+
+export async function getPublicOrders(ids: string[]) {
+  if (ids.length === 0) return []
+  const { data, error } = await rpc("public_online_orders", { p_ids: ids })
+  raise(error)
+  return ((data ?? []) as PublicOrderStatus[]).map((o) => ({ ...o, total: num(o.total) }))
+}
+
+export async function callWaiter(input: { tableToken: string; kind: TableCallKind }) {
+  const { error } = await rpc("public_call_waiter", { p_table: input.tableToken, p_kind: input.kind })
+  raise(error)
+}
+
+// ---------------------------------------------------------------- pedidos pelo celular (equipe)
+
+export type OnlineOrdersMode = "off" | "approve" | "auto"
+export type TableCallKind = "waiter" | "bill"
+
+export interface OnlineOrder {
+  id: string
+  branch_id: string
+  table_id: string | null
+  table_label: string
+  customer_name: string | null
+  items: Array<{ product_id: string; quantity: number; notes: string | null; name: string; option_names: string[]; unit_price: number }>
+  total: number
+  status: OnlineOrderStatus
+  created_at: string
+}
+
+export interface TableCall {
+  id: string
+  table_id: string | null
+  table_label: string
+  kind: TableCallKind
+  created_at: string
+}
+
+const missingOnline = (message: string) => /restaurant_(online_orders|table_calls|settings)|schema cache|does not exist/i.test(message)
+const ONLINE_SQL_MESSAGE = "Pedido pelo celular ainda não liberado: rode o script restaurant_online_orders.sql no Supabase."
+
+export async function getOnlineOrdersMode(branchId: string): Promise<OnlineOrdersMode | null> {
+  const { data, error } = await supabase
+    .from("restaurant_settings" as never)
+    .select("online_orders")
+    .eq("branch_id", branchId)
+    .maybeSingle()
+  // null = script ainda não rodou (a tela esconde a função sem quebrar).
+  if (error && missingOnline(error.message)) return null
+  raise(error)
+  return ((data as { online_orders?: OnlineOrdersMode } | null)?.online_orders ?? "off") as OnlineOrdersMode
+}
+
+export async function saveOnlineOrdersMode(input: { branchId: string; mode: OnlineOrdersMode }) {
+  const { error } = await rpc("save_restaurant_settings", { p_branch: input.branchId, p_online_orders: input.mode })
+  if (error && missingOnline(error.message)) throw new Error(ONLINE_SQL_MESSAGE)
+  raise(error)
+}
+
+/** Mesas com o código do QR (só para quem cuida do cardápio). */
+export async function listTableQrTokens(branchId: string) {
+  const { data, error } = await supabase
+    .from("restaurant_tables" as never)
+    .select("id, label, area, sort, qr_token")
+    .eq("branch_id", branchId)
+    .eq("active", true)
+    .order("sort")
+  if (error && /qr_token/i.test(error.message)) throw new Error(ONLINE_SQL_MESSAGE)
+  raise(error)
+  return (data ?? []) as unknown as Array<{ id: string; label: string; area: string | null; sort: number; qr_token: string }>
+}
+
+export async function resetTableQr(tableId: string) {
+  const { data, error } = await rpc("reset_table_qr", { p_table: tableId })
+  raise(error)
+  return data as string
+}
+
+export async function listPendingOnlineOrders(branchId: string) {
+  const { data, error } = await supabase
+    .from("restaurant_online_orders" as never)
+    .select("id, branch_id, table_id, table_label, customer_name, items, total, status, created_at")
+    .eq("branch_id", branchId)
+    .eq("status", "pending")
+    .order("created_at")
+  if (error && missingOnline(error.message)) return []
+  raise(error)
+  return ((data ?? []) as unknown as OnlineOrder[]).map((o) => ({ ...o, total: num(o.total) }))
+}
+
+export async function acceptOnlineOrder(id: string) {
+  const { data, error } = await rpc("accept_online_order", { p_id: id })
+  raise(error)
+  return data as string
+}
+
+export async function rejectOnlineOrder(input: { id: string; reason: string | null }) {
+  const { error } = await rpc("reject_online_order", { p_id: input.id, p_reason: input.reason })
+  raise(error)
+}
+
+export async function listOpenTableCalls(branchId: string) {
+  const { data, error } = await supabase
+    .from("restaurant_table_calls" as never)
+    .select("id, table_id, table_label, kind, created_at")
+    .eq("branch_id", branchId)
+    .is("resolved_at", null)
+    .order("created_at")
+  if (error && missingOnline(error.message)) return []
+  raise(error)
+  return (data ?? []) as unknown as TableCall[]
+}
+
+export async function resolveTableCall(id: string) {
+  const { error } = await rpc("resolve_table_call", { p_id: id })
+  raise(error)
 }

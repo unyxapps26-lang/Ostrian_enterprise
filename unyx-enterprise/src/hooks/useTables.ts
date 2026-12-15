@@ -4,6 +4,15 @@ import { toast } from "sonner"
 import { useAuth } from "@/app/providers/auth-context"
 import { useBranches } from "@/hooks/useUnyxData"
 import {
+  acceptOnlineOrder,
+  getOnlineOrdersMode,
+  listOpenTableCalls,
+  listPendingOnlineOrders,
+  listTableQrTokens,
+  rejectOnlineOrder,
+  resetTableQr,
+  resolveTableCall,
+  saveOnlineOrdersMode,
   addTableOrderItems,
   archiveRestaurantTable,
   cancelTableItem,
@@ -29,6 +38,7 @@ import { useAppStore } from "@/store/useAppStore"
 const ORDERS = "table-orders"
 const TABLES = "restaurant-tables"
 const RESERVATIONS = "restaurant-reservations"
+const ONLINE = "restaurant-online"
 
 /**
  * Filial em que o salão funciona: a escolhida no topo, a do usuário ou a única da empresa.
@@ -148,3 +158,68 @@ export function useReservations(branchId: string | null, fromIso: string, toIso:
 }
 export const useSaveReservation = () => useOrdersMutation(saveReservation, "Reserva salva.", [RESERVATIONS], false)
 export const useSetReservationStatus = () => useOrdersMutation(setReservationStatus, undefined, [RESERVATIONS])
+
+// ---------------------------------------------------------------- pedidos pelo celular
+
+/** Modo da filial: off / approve / auto. null = script do banco ainda não rodou. */
+export function useOnlineOrdersMode(branchId: string | null) {
+  return useQuery({
+    queryKey: [ONLINE, "mode", branchId],
+    queryFn: () => getOnlineOrdersMode(branchId as string),
+    enabled: Boolean(branchId),
+    staleTime: 60_000,
+  })
+}
+
+export function useSaveOnlineOrdersMode() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: saveOnlineOrdersMode,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ONLINE] }),
+    onError: (error: Error) => toast.error(error.message),
+  })
+}
+
+export function useTableQrTokens(branchId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [ONLINE, "qr", branchId],
+    queryFn: () => listTableQrTokens(branchId as string),
+    enabled: Boolean(branchId) && enabled,
+    retry: false,
+  })
+}
+
+export function useResetTableQr() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: resetTableQr,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [ONLINE, "qr"] })
+      toast.success("QR Code trocado. Imprima o novo para esta mesa.")
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+}
+
+/** Pedidos do celular aguardando o garçom e chamadas das mesas (confere a cada 10 s). */
+export function usePendingOnlineOrders(branchId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [ONLINE, "pending", branchId],
+    queryFn: () => listPendingOnlineOrders(branchId as string),
+    enabled: Boolean(branchId) && enabled,
+    refetchInterval: 10_000,
+  })
+}
+
+export function useOpenTableCalls(branchId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [ONLINE, "calls", branchId],
+    queryFn: () => listOpenTableCalls(branchId as string),
+    enabled: Boolean(branchId) && enabled,
+    refetchInterval: 10_000,
+  })
+}
+
+export const useAcceptOnlineOrder = () => useOrdersMutation(acceptOnlineOrder, undefined, [ONLINE], false)
+export const useRejectOnlineOrder = () => useOrdersMutation(rejectOnlineOrder, "Pedido recusado.", [ONLINE])
+export const useResolveTableCall = () => useOrdersMutation(resolveTableCall, undefined, [ONLINE])

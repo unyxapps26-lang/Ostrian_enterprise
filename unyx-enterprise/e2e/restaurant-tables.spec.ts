@@ -59,6 +59,7 @@ const openOrders = [
 ]
 
 const reservations: Array<Record<string, unknown>> = []
+const online: { mode: string; orders: unknown[]; calls: unknown[] } = { mode: "off", orders: [], calls: [] }
 
 const sessions = [
   {
@@ -130,6 +131,9 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
     if (path.endsWith("/rest/v1/recipes")) return route.fulfill({ json: [] })
     if (path.endsWith("/rest/v1/restaurant_reservations")) return route.fulfill({ json: reservations })
     if (path.endsWith("/rest/v1/restaurant_tables")) return route.fulfill({ json: tables })
+    if (path.endsWith("/rest/v1/restaurant_settings")) return route.fulfill({ json: [{ online_orders: online.mode }] })
+    if (path.endsWith("/rest/v1/restaurant_online_orders")) return route.fulfill({ json: online.orders })
+    if (path.endsWith("/rest/v1/restaurant_table_calls")) return route.fulfill({ json: online.calls })
     if (path.endsWith("/rest/v1/table_orders")) return route.fulfill({ json: orders() })
     if (path.endsWith("/rest/v1/cash_sessions")) return route.fulfill({ json: sessions })
     const rpc = path.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
@@ -141,6 +145,7 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
         split_table_order: "o-new",
         open_delivery_order: "o-d",
         open_table_order: "o-r",
+        accept_online_order: "o-2",
       }
       return route.fulfill({ json: answers[rpc] ?? null })
     }
@@ -519,7 +524,11 @@ test("delivery opens with address and fee, then goes out for delivery", async ({
   await dialog.getByRole("button", { name: "Abrir pedido" }).click()
   await expect.poll(() => calls.open_delivery_order.length).toBe(1)
   expect(calls.open_delivery_order[0]).toMatchObject({ p_customer_name: "Carla", p_address: "Rua das Flores, 10", p_fee: 7 })
+  // A comanda nova abre sozinha: espera abrir para fechar.
+  const opened = page.getByRole("dialog", { name: /Delivery · Carla/ })
+  await expect(opened).toBeVisible()
   await page.keyboard.press("Escape")
+  await expect(opened).toHaveCount(0)
 
   await expect(page.getByText("Rua das Flores, 10")).toBeVisible()
   await page.getByRole("button", { name: "Saiu para entrega Delivery · Carla" }).click()
@@ -599,4 +608,117 @@ test("public digital menu opens without login and shows what is sold out", async
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await page.getByRole("button", { name: "Pratos" }).click()
   await expect(page.getByText("X-Burguer")).toHaveCount(0)
+})
+
+test("staff accepts a phone order and answers the table call", async ({ page }) => {
+  online.mode = "approve"
+  online.orders = [{
+    id: "oo-1", branch_id: branchId, table_id: "t-2", table_label: "2", customer_name: "Bia", total: 36, status: "pending", created_at: now,
+    items: [{ product_id: "p-fries", quantity: 2, notes: "sem sal", name: "Batata frita", option_names: [], unit_price: 18 }],
+  }]
+  online.calls = [{ id: "c-1", table_id: "t-1", table_label: "1", kind: "bill", created_at: now }]
+  try {
+    const calls: Record<string, unknown[]> = { accept_online_order: [], reject_online_order: [], resolve_table_call: [] }
+    await mockRestaurant(page, calls)
+    await page.setViewportSize({ width: 1400, height: 1000 })
+    await page.goto("/app/pos/tables")
+    const panel = page.locator("section", { hasText: "Pelo celular" })
+    await expect(panel).toContainText("1 pedido aguardando", { timeout: 20_000 })
+    await expect(panel).toContainText("Mesa 2 · Bia")
+    await expect(panel).toContainText("Obs.: sem sal")
+    await expect(panel).toContainText("Mesa 1 pediu a conta")
+    await panel.getByRole("button", { name: "Aceitar" }).click()
+    await expect.poll(() => calls.accept_online_order).toEqual([{ p_id: "oo-1" }])
+    await panel.getByRole("button", { name: "Atendido" }).click()
+    await expect.poll(() => calls.resolve_table_call).toEqual([{ p_id: "c-1" }])
+  } finally {
+    online.mode = "off"
+    online.orders = []
+    online.calls = []
+  }
+})
+
+test("owner hides an item from the digital menu; the menu screen is called Cardápio", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { products_patch: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/products")
+  await expect(page.getByRole("button", { name: "Vendas · Cardápio" })).toBeVisible({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Mais ações de Batata frita" }).click()
+  await page.getByRole("menuitem", { name: "Ocultar do cardápio digital" }).click()
+  await expect.poll(() => calls.products_patch.length).toBe(1)
+  expect(calls.products_patch[0]).toMatchObject({ id: "p-fries", show_online: false })
+})
+
+test("customer orders from the table QR code and calls the waiter", async ({ page }) => {
+  const token = "55555555-5555-4555-8555-555555555555"
+  const placed: unknown[] = []
+  const waiter: unknown[] = []
+  await page.route("https://test.supabase.co/**", async (route) => {
+    const rpc = new URL(route.request().url()).pathname.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
+    if (rpc === "public_menu") {
+      return route.fulfill({
+        json: {
+          store: "Cantina da Ana", branch: null, table: "5", ordering: true,
+          items: [
+            { id: "p-burger", name: "X-Burguer", description: null, price: 30, section: "Lanches", image_url: null, sold_out: false,
+              options: products[0].option_groups },
+            { id: "p-fries", name: "Batata frita", description: null, price: 18, section: "Porções", image_url: null, sold_out: false, options: [] },
+          ],
+        },
+      })
+    }
+    if (rpc === "public_place_order") {
+      placed.push(route.request().postDataJSON())
+      return route.fulfill({ json: "oo-9" })
+    }
+    if (rpc === "public_online_orders") {
+      return route.fulfill({ json: [{ id: "oo-9", status: "pending", reject_reason: null, created_at: now, total: 52, table: "5",
+        items: [{ name: "Batata frita", quantity: 1, status: null }, { name: "X-Burguer (Ao ponto, Bacon)", quantity: 1, status: null }] }] })
+    }
+    if (rpc === "public_call_waiter") {
+      waiter.push(route.request().postDataJSON())
+      return route.fulfill({ json: null })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/cardapio/${organizationId}?mesa=${token}`)
+  await expect(page.getByText("Mesa 5 · peça pelo celular")).toBeVisible({ timeout: 20_000 })
+
+  // Sem opções: o "+" do cartão põe direto no pedido.
+  await page.getByRole("button", { name: "Adicionar Batata frita ao pedido" }).click()
+  await expect(page.getByRole("button", { name: /Ver pedido/ })).toContainText("R$ 18,00")
+
+  // Com opções: abre a escolha e confere o obrigatório.
+  await page.getByRole("button", { name: /^X-Burguer/ }).click()
+  const sheet = page.getByRole("dialog", { name: "X-Burguer" })
+  await sheet.getByRole("button", { name: /^Adicionar/ }).click()
+  await expect(sheet).toContainText('Escolha uma opção em "Ponto da carne".')
+  await sheet.getByLabel("Ao ponto").check()
+  await sheet.getByLabel("Bacon").check()
+  await sheet.getByRole("button", { name: /^Adicionar R\$ 34,00/ }).click()
+  await expect(page.getByRole("button", { name: /Ver pedido/ })).toContainText("R$ 52,00")
+
+  await page.getByRole("button", { name: /Ver pedido/ }).click()
+  const cart = page.getByRole("dialog", { name: "Seu pedido" })
+  await cart.getByPlaceholder("Para o garçom saber de quem é").fill("Bia")
+  await cart.getByRole("button", { name: /Enviar pedido/ }).click()
+  await expect.poll(() => placed.length).toBe(1)
+  expect(placed[0]).toEqual({
+    p_table: token,
+    p_customer_name: "Bia",
+    p_items: [
+      { product_id: "p-fries", quantity: 1, notes: null, options: [] },
+      { product_id: "p-burger", quantity: 1, notes: null, options: ["o-ponto", "o-bacon"] },
+    ],
+  })
+  const mine = page.getByRole("dialog", { name: "Meus pedidos" })
+  await expect(mine).toContainText("Aguardando o garçom confirmar")
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: /Ver pedido/ })).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Chamar garçom" }).click()
+  await expect.poll(() => waiter).toEqual([{ p_table: token, p_kind: "waiter" }])
+  await expect(page.getByText("Já avisamos o garçom")).toBeVisible()
 })

@@ -156,7 +156,7 @@ export function AppLayout() {
     return <Navigate to="/app/pos/sell" replace />
   }
 
-  const visibleNavGroups =
+  const visibleNavGroups = (
     accessMode === "pos"
       ? navGroups
           .filter((group) => group.label === "Vendas")
@@ -165,6 +165,7 @@ export function AppLayout() {
             items: group.items.filter((item) => item.to === "/app/pos/sell"),
           }))
       : navGroups
+  ).map((group) => ({ ...group, items: group.items.map((item) => segmentLabel(item, segment)) }))
   const accessModeLabel = accessMode === "pos" ? "Modo PDV" : "Sistema completo"
 
   const isItemActive = (to: string) =>
@@ -641,4 +642,10 @@ export function AppLayout() {
       </main>
     </div>
   )
+}
+
+/** No restaurante, "Produtos" é o cardápio. */
+function segmentLabel<T extends { to: string; label: string }>(item: T, segment: string | null): T {
+  if (segment === "restaurant" && item.to === "/app/pos/products") return { ...item, label: "Cardápio" }
+  return item
 }

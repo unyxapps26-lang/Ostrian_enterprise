@@ -10,6 +10,11 @@ import {
   cancelTableOrder,
   closeTableOrder,
   listClosedTableOrders,
+  listReservations,
+  openDeliveryOrder,
+  saveReservation,
+  setDeliveryDispatched,
+  setReservationStatus,
   listOpenTableOrders,
   listRestaurantTables,
   moveTableOrderItems,
@@ -23,6 +28,7 @@ import { useAppStore } from "@/store/useAppStore"
 
 const ORDERS = "table-orders"
 const TABLES = "restaurant-tables"
+const RESERVATIONS = "restaurant-reservations"
 
 /**
  * Filial em que o salão funciona: a escolhida no topo, a do usuário ou a única da empresa.
@@ -127,3 +133,18 @@ export const useCloseTableOrder = () =>
   )
 export const useMoveTableOrderItems = () => useOrdersMutation(moveTableOrderItems, "Itens transferidos.", [], false)
 export const useSplitTableOrder = () => useOrdersMutation(splitTableOrder, "Conta dividida.", [], false)
+export const useOpenDeliveryOrder = () => useOrdersMutation(openDeliveryOrder, undefined, [], false)
+export const useSetDeliveryDispatched = () => useOrdersMutation(setDeliveryDispatched)
+
+/** Reservas do dia (fromIso até toIso) da filial. */
+export function useReservations(branchId: string | null, fromIso: string, toIso: string) {
+  return useQuery({
+    queryKey: [RESERVATIONS, branchId, fromIso, toIso],
+    queryFn: () => listReservations(branchId as string, fromIso, toIso),
+    enabled: Boolean(branchId),
+    refetchInterval: 60_000,
+    retry: false,
+  })
+}
+export const useSaveReservation = () => useOrdersMutation(saveReservation, "Reserva salva.", [RESERVATIONS], false)
+export const useSetReservationStatus = () => useOrdersMutation(setReservationStatus, undefined, [RESERVATIONS])

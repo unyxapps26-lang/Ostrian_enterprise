@@ -58,6 +58,8 @@ const openOrders = [
   },
 ]
 
+const reservations: Array<Record<string, unknown>> = []
+
 const sessions = [
   {
     id: "s-1", organization_id: organizationId, branch_id: branchId, post_id: null, user_profile_id: null, employee_id: "e-1",
@@ -126,6 +128,7 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
       return route.fulfill({ json: id ? [one] : products })
     }
     if (path.endsWith("/rest/v1/recipes")) return route.fulfill({ json: [] })
+    if (path.endsWith("/rest/v1/restaurant_reservations")) return route.fulfill({ json: reservations })
     if (path.endsWith("/rest/v1/restaurant_tables")) return route.fulfill({ json: tables })
     if (path.endsWith("/rest/v1/table_orders")) return route.fulfill({ json: orders() })
     if (path.endsWith("/rest/v1/cash_sessions")) return route.fulfill({ json: sessions })
@@ -133,7 +136,13 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
     if (rpc === "pos_verify_operator") return route.fulfill({ json: [{ employee_id: "e-1", name: "Ana" }] })
     if (rpc && rpc in calls) {
       calls[rpc].push(route.request().postDataJSON())
-      return route.fulfill({ json: rpc === "close_table_order" ? "sale-1" : rpc === "split_table_order" ? "o-new" : null })
+      const answers: Record<string, unknown> = {
+        close_table_order: "sale-1",
+        split_table_order: "o-new",
+        open_delivery_order: "o-d",
+        open_table_order: "o-r",
+      }
+      return route.fulfill({ json: answers[rpc] ?? null })
     }
     return route.fulfill({ json: [] })
   })
@@ -486,4 +495,104 @@ test("waiter splits the bill by items and merges tables", async ({ page }) => {
   await merge.getByRole("button", { name: "Juntar" }).click()
   await expect.poll(() => calls.move_table_order_items.length).toBe(1)
   expect(calls.move_table_order_items[0]).toEqual({ p_items: ["i-1", "i-2", "i-3"], p_target: "o-2" })
+})
+
+test("delivery opens with address and fee, then goes out for delivery", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { open_delivery_order: [], set_delivery_dispatched: [] }
+  const orders = structuredClone(openOrders) as Array<Record<string, unknown>>
+  orders.push({
+    ...structuredClone(openOrders[0]), id: "o-d", table_id: null, code: 9, label: "Delivery", service_type: "delivery",
+    customer_name: "Carla", customer_phone: "11999990000", delivery_address: "Rua das Flores, 10", delivery_fee: 7,
+    pickup_at: new Date(Date.now() + 40 * 60000).toISOString(), dispatched_at: null, table_order_items: [],
+  })
+  await mockRestaurant(page, calls, () => orders)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/tables")
+  await expect(page.getByRole("heading", { name: "Mesas" }).first()).toBeVisible({ timeout: 20_000 })
+
+  await page.getByRole("button", { name: "Delivery", exact: true }).first().click()
+  const dialog = page.getByRole("dialog", { name: "Pedido de delivery" })
+  await dialog.getByLabel("Nome do cliente").fill("Carla")
+  await dialog.getByLabel("Telefone").fill("11999990000")
+  await dialog.getByLabel("Endereço de entrega").fill("Rua das Flores, 10")
+  await dialog.getByLabel("Taxa de entrega (R$)").fill("7")
+  await dialog.getByRole("button", { name: "Abrir pedido" }).click()
+  await expect.poll(() => calls.open_delivery_order.length).toBe(1)
+  expect(calls.open_delivery_order[0]).toMatchObject({ p_customer_name: "Carla", p_address: "Rua das Flores, 10", p_fee: 7 })
+  await page.keyboard.press("Escape")
+
+  await expect(page.getByText("Rua das Flores, 10")).toBeVisible()
+  await page.getByRole("button", { name: "Saiu para entrega Delivery · Carla" }).click()
+  await expect.poll(() => calls.set_delivery_dispatched.length).toBe(1)
+  expect(calls.set_delivery_dispatched[0]).toEqual({ p_order: "o-d", p_dispatched: true })
+})
+
+test("reservation shows on the table and seats the guests when they arrive", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { open_table_order: [], set_reservation_status: [] }
+  reservations.push({
+    id: "r-1", branch_id: branchId, table_id: "t-2", customer_name: "Família Souza", customer_phone: "1188887777",
+    party_size: 4, reserved_for: new Date(Date.now() + 60 * 60000).toISOString(), notes: "aniversário", status: "booked", order_id: null,
+  })
+  try {
+    await mockRestaurant(page, calls)
+    await page.setViewportSize({ width: 1400, height: 1000 })
+    await page.goto("/app/pos/tables")
+    await expect(page.getByText(/Reservada \d\d:\d\d · Família Souza/)).toBeVisible({ timeout: 20_000 })
+
+    await page.getByRole("button", { name: /^Reservas/ }).click()
+    const dialog = page.getByRole("dialog", { name: "Reservas" })
+    await expect(dialog.getByText("aniversário")).toBeVisible()
+    await dialog.getByRole("button", { name: "Chegou Família Souza" }).click()
+    await dialog.getByRole("button", { name: "Abrir a mesa" }).click()
+    await expect.poll(() => calls.set_reservation_status.length).toBe(1)
+    expect(calls.open_table_order[0]).toMatchObject({ p_table: "t-2", p_guests: 4, p_customer_name: "Família Souza" })
+    expect(calls.set_reservation_status[0]).toEqual({ p_id: "r-1", p_status: "seated", p_order: "o-r" })
+  } finally {
+    reservations.length = 0
+  }
+})
+
+test("couvert is launched per person from the table details", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { add_table_order_items: [] }
+  products.push(product("p-couvert", "Couvert artístico", { price: 12, prep_station: "none" }))
+  try {
+    await mockRestaurant(page, calls)
+    await page.setViewportSize({ width: 1400, height: 1000 })
+    await page.goto("/app/pos/tables")
+    await page.getByRole("button", { name: /Detalhes Mesa 1/ }).click({ timeout: 20_000 })
+    await page.getByRole("button", { name: "Lançar couvert artístico (2 pessoas)" }).click()
+    await expect.poll(() => calls.add_table_order_items.length).toBe(1)
+    expect(calls.add_table_order_items[0]).toEqual({
+      p_order: "o-1",
+      p_items: [{ product_id: "p-couvert", variant_id: null, quantity: 2, notes: null }],
+    })
+  } finally {
+    products.pop()
+  }
+})
+
+test("public digital menu opens without login and shows what is sold out", async ({ page }) => {
+  await page.route("https://test.supabase.co/**", async (route) => {
+    const rpc = new URL(route.request().url()).pathname.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
+    if (rpc === "public_menu") {
+      return route.fulfill({
+        json: {
+          store: "Cantina da Ana",
+          branch: null,
+          items: [
+            { id: "a", name: "X-Burguer", description: "Pão, carne e queijo", price: 30, section: "Lanches", image_url: null, sold_out: false, options: [] },
+            { id: "b", name: "Feijoada", description: null, price: 45, section: "Pratos", image_url: null, sold_out: true, options: [] },
+          ],
+        },
+      })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.goto(`/cardapio/${organizationId}`)
+  await expect(page.getByRole("heading", { name: "Cantina da Ana" })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText("Pão, carne e queijo")).toBeVisible()
+  await expect(page.getByText("R$ 30,00")).toBeVisible()
+  await expect(page.getByText("Esgotado")).toBeVisible()
+  await page.getByRole("button", { name: "Pratos" }).click()
+  await expect(page.getByText("X-Burguer")).toHaveCount(0)
 })

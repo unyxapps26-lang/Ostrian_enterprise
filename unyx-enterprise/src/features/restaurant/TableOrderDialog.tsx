@@ -154,6 +154,8 @@ export function TableOrderDialog({
       .sort((a, b) => (order.get(sectionOf(a)) ?? 0) - (order.get(sectionOf(b)) ?? 0))
   }, [menu, search, section, sections])
 
+  // Couvert: item do cardápio chamado "Couvert..." (ex.: Couvert artístico), lançado por pessoa.
+  const couvert = menu.find((p) => /^couvert/i.test(p.name.trim()) && !isSoldOutToday(p, today)) ?? null
   const selected = menu.find((p) => p.id === productId) ?? null
   const groups = productGroups(selected)
   const items = order.table_order_items
@@ -624,6 +626,24 @@ export function TableOrderDialog({
                   ))}
                 </div>
               )}
+
+              {couvert && order.service_type === "table" && !live.some((item) => item.product_id === couvert.id) ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={addItems.isPending}
+                  onClick={() =>
+                    addItems.mutate(
+                      { orderId: order.id, items: [{ product_id: couvert.id, variant_id: null, quantity: order.guests, notes: null }] },
+                      { onError: (e) => setError(e.message) }
+                    )
+                  }
+                >
+                  <Plus className="size-4" />
+                  Lançar {couvert.name.toLowerCase()} ({order.guests} {order.guests === 1 ? "pessoa" : "pessoas"})
+                </Button>
+              ) : null}
 
               {live.length > 0 ? (
                 <div className="flex flex-wrap gap-1">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   BellRing,
+  Bike,
   Check,
   ChefHat,
   Clock,
@@ -108,6 +109,7 @@ function playChime() {
 
 function ServiceIcon({ order }: { order: TableOrder }) {
   if (order.service_type === "pickup") return <ShoppingBag className="size-4 shrink-0" />
+  if (order.service_type === "delivery") return <Bike className="size-4 shrink-0" />
   if (order.service_type === "counter") return <Store className="size-4 shrink-0" />
   return <UtensilsCrossed className="size-4 shrink-0" />
 }

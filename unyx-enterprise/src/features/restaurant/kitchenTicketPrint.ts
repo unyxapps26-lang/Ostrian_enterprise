@@ -9,7 +9,7 @@ import { THERMAL_BASE_STYLES } from "./thermalPrint"
 // sem preço: só o que a cozinha precisa (mesa, quantidade, item, opções e observação).
 
 export interface KitchenTicket {
-  order: Pick<TableOrder, "label" | "code" | "guests" | "opened_by_name" | "customer_name" | "service_type" | "pickup_at">
+  order: Pick<TableOrder, "label" | "code" | "guests" | "opened_by_name" | "customer_name" | "service_type" | "pickup_at" | "delivery_address">
   items: Array<Pick<TableOrderItem, "quantity" | "product_name" | "options" | "notes" | "station" | "added_by_name" | "created_at">>
   /** "NOVO PEDIDO" na impressão automática, "REIMPRESSÃO" no botão. */
   heading: string
@@ -36,6 +36,7 @@ const styles = `${THERMAL_BASE_STYLES}
   .item { font-size: 18px; font-weight: 900; }
   .opts { font-size: 14px; padding-left: 6mm; }
   .notes { font-size: 15px; font-weight: 900; padding-left: 5mm; text-transform: uppercase; }
+  .address { font-size: 13px; text-align: center; margin-top: 1mm; }
   .takeaway { border: 2px solid #000; text-align: center; font-weight: 900; font-size: 16px; padding: 1mm; margin-top: 1mm; }
 `
 
@@ -61,11 +62,14 @@ function ticketHtml(ticket: KitchenTicket) {
       ? [ticket.order.customer_name, `${ticket.order.guests} pess.`].filter(Boolean).join(" · ")
       : ticket.order.service_type === "pickup"
         ? "Para viagem"
-        : "Balcão"
+        : ticket.order.service_type === "delivery"
+          ? "Delivery"
+          : "Balcão"
   return `<section class="ticket">
     <div class="heading">${escapeHtml(ticket.heading)}${stations.length === 1 && STATION_LABEL[stations[0]] ? ` · ${STATION_LABEL[stations[0]]}` : ""}</div>
     <div class="label">${escapeHtml(orderTitle(ticket.order))}</div>
     ${ticket.order.service_type === "pickup" ? `<div class="takeaway">PARA VIAGEM${ticket.order.pickup_at ? ` · RETIRA ${time(ticket.order.pickup_at)}` : ""}</div>` : ""}
+    ${ticket.order.service_type === "delivery" ? `<div class="takeaway">DELIVERY${ticket.order.pickup_at ? ` · SAI ATÉ ${time(ticket.order.pickup_at)}` : ""}</div>${ticket.order.delivery_address ? `<div class="address">${escapeHtml(ticket.order.delivery_address)}</div>` : ""}` : ""}
     <div class="meta"><span>Comanda ${ticket.order.code} · ${escapeHtml(who)}</span><span>${time(first)}</span></div>
     ${waiter ? `<div class="meta"><span>Garçom: ${escapeHtml(waiter)}</span></div>` : ""}
     ${byStation.join("")}

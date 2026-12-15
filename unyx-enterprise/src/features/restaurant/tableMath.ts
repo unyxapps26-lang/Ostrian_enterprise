@@ -57,6 +57,9 @@ export function orderTitle(order: Pick<TableOrder, "service_type" | "label" | "c
   if (order.service_type === "counter") {
     return order.customer_name ? `Senha ${order.code} · ${order.customer_name}` : `Senha ${order.code}`
   }
+  if (order.service_type === "delivery") {
+    return order.customer_name ? `Delivery · ${order.customer_name}` : `Delivery ${order.code}`
+  }
   if (order.service_type === "pickup") {
     const time = order.pickup_at
       ? new Date(order.pickup_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })

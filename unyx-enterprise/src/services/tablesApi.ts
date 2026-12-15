@@ -40,8 +40,8 @@ export interface TableOrderItem {
   cancel_reason: string | null
 }
 
-/** Mesa, balcão (senha) ou retirada (cliente busca no horário). */
-export type TableServiceType = "table" | "counter" | "pickup"
+/** Mesa, balcão (senha), retirada (cliente busca no horário) ou delivery (entrega no endereço). */
+export type TableServiceType = "table" | "counter" | "pickup" | "delivery"
 
 export interface TableOrder {
   id: string
@@ -49,7 +49,12 @@ export interface TableOrder {
   table_id: string | null
   service_type: TableServiceType
   customer_phone: string | null
+  /** Retirada: horário combinado. Delivery: previsão de entrega. */
   pickup_at: string | null
+  /** Delivery: endereço, taxa (já lançada como item) e quando saiu para entrega. */
+  delivery_address?: string | null
+  delivery_fee?: number | null
+  dispatched_at?: string | null
   code: number
   label: string
   status: TableOrderStatus
@@ -77,6 +82,7 @@ function normalizeOrder(order: TableOrder): TableOrder {
     ...order,
     service_type: order.service_type ?? (order.table_id ? "table" : "counter"),
     service_fee_pct: order.service_fee_pct == null ? null : num(order.service_fee_pct),
+    delivery_fee: order.delivery_fee == null ? null : num(order.delivery_fee),
     table_order_items: [...(order.table_order_items ?? [])]
       .map((item) => ({
         ...item,
@@ -99,8 +105,8 @@ export async function listRestaurantTables(branchId: string) {
   return (data ?? []) as unknown as RestaurantTable[]
 }
 
-const ORDER_COLUMNS =
-  "id, branch_id, table_id, service_type, customer_phone, pickup_at, code, label, status, guests, customer_name, opened_by_name, opened_at, closed_at, sale_id, service_fee_pct, table_order_items(*)"
+// "*": colunas novas (delivery) entram sozinhas e o app segue funcionando antes do script rodar.
+const ORDER_COLUMNS = "*, table_order_items(*)"
 
 /** Comandas em aberto da filial (mapa de mesas e cozinha). */
 export async function listOpenTableOrders(branchId: string) {
@@ -263,4 +269,115 @@ export async function splitTableOrder(input: { orderId: string; itemIds: string[
   })
   raise(error)
   return data as string
+}
+
+/** Delivery: abre o pedido com endereço e taxa (a taxa já entra como item da conta). */
+export async function openDeliveryOrder(input: {
+  branchId: string
+  customerName: string
+  customerPhone: string
+  address: string
+  fee: number
+  eta: string | null
+}) {
+  const { data, error } = await rpc("open_delivery_order", {
+    p_branch: input.branchId,
+    p_customer_name: input.customerName,
+    p_customer_phone: input.customerPhone,
+    p_address: input.address,
+    p_fee: input.fee,
+    p_eta: input.eta,
+  })
+  raise(error)
+  return data as string
+}
+
+export async function setDeliveryDispatched(input: { orderId: string; dispatched: boolean }) {
+  const { error } = await rpc("set_delivery_dispatched", { p_order: input.orderId, p_dispatched: input.dispatched })
+  raise(error)
+}
+
+// ---------------------------------------------------------------- reservas
+
+export type ReservationStatus = "booked" | "seated" | "no_show" | "cancelled"
+
+export interface Reservation {
+  id: string
+  branch_id: string
+  table_id: string | null
+  customer_name: string
+  customer_phone: string | null
+  party_size: number
+  reserved_for: string
+  notes: string | null
+  status: ReservationStatus
+  order_id: string | null
+}
+
+export async function listReservations(branchId: string, fromIso: string, toIso: string) {
+  const { data, error } = await supabase
+    .from("restaurant_reservations" as never)
+    .select("id, branch_id, table_id, customer_name, customer_phone, party_size, reserved_for, notes, status, order_id")
+    .eq("branch_id", branchId)
+    .gte("reserved_for", fromIso)
+    .lt("reserved_for", toIso)
+    .order("reserved_for")
+  if (error && /restaurant_reservations|schema cache|does not exist/i.test(error.message)) {
+    throw new Error("Reservas ainda não liberadas: rode o script restaurant_delivery_reservations.sql no Supabase.")
+  }
+  raise(error)
+  return (data ?? []) as unknown as Reservation[]
+}
+
+export async function saveReservation(input: {
+  id: string | null
+  branchId: string
+  customerName: string
+  customerPhone: string | null
+  partySize: number
+  reservedFor: string
+  tableId: string | null
+  notes: string | null
+}) {
+  const { data, error } = await rpc("save_reservation", {
+    p_id: input.id,
+    p_branch: input.branchId,
+    p_customer_name: input.customerName,
+    p_customer_phone: input.customerPhone,
+    p_party_size: input.partySize,
+    p_reserved_for: input.reservedFor,
+    p_table: input.tableId,
+    p_notes: input.notes,
+  })
+  raise(error)
+  return data as string
+}
+
+export async function setReservationStatus(input: { id: string; status: ReservationStatus; orderId?: string | null }) {
+  const { error } = await rpc("set_reservation_status", { p_id: input.id, p_status: input.status, p_order: input.orderId ?? null })
+  raise(error)
+}
+
+// ---------------------------------------------------------------- cardápio digital
+
+export interface PublicMenu {
+  store: string
+  branch: string | null
+  items: Array<{
+    id: string
+    name: string
+    description: string | null
+    price: number
+    section: string
+    image_url: string | null
+    sold_out: boolean
+    options: Array<{ id: string; name: string; min: number; max: number; options: Array<{ id: string; name: string; price: number }> }>
+  }>
+}
+
+/** Cardápio público do QR Code (sem login). */
+export async function getPublicMenu(orgId: string, branchId: string | null) {
+  const { data, error } = await rpc("public_menu", { p_org: orgId, p_branch: branchId })
+  raise(error)
+  return (data ?? null) as PublicMenu | null
 }

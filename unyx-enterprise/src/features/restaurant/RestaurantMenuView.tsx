@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   Power,
+  QrCode,
   Search,
   Trash2,
   UtensilsCrossed,
@@ -34,7 +35,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { useRecipes } from "@/hooks/useRecipes"
-import { useUpdateProduct, useUpdateProductCategory } from "@/hooks/useUnyxData"
+import { useOrganization, useUpdateProduct, useUpdateProductCategory } from "@/hooks/useUnyxData"
+import { useAppStore } from "@/store/useAppStore"
 import { cn } from "@/lib/utils"
 import { removeProductImage, uploadProductImage } from "@/services/productImages"
 import type { Product, ProductCategory } from "@/types/domain"
@@ -42,6 +44,7 @@ import type { Product, ProductCategory } from "@/types/domain"
 import { formatBRL, parseDecimal } from "../erp/helpers"
 import { MetricGrid, ViewTabs } from "../erp/ui"
 import { RecipeDialog } from "../recipes/RecipeDialog"
+import { MenuQrDialog } from "./MenuQrDialog"
 import { buildMenuRows, groupBySection, marginTone, reorder, todayInSaoPaulo, type MenuRow } from "./menuView"
 
 type Tab = "menu" | "ingredients" | "sections"
@@ -107,6 +110,9 @@ export function RestaurantMenuView({
   ingredientsActions?: ReactNode
 }) {
   const { profile } = useAuth()
+  const organization = useOrganization()
+  const selectedBranchId = useAppStore((state) => state.selectedBranchId)
+  const [qrOpen, setQrOpen] = useState(false)
   const recipes = useRecipes()
   const updateProduct = useUpdateProduct()
   const updateCategory = useUpdateProductCategory()
@@ -348,6 +354,10 @@ export function RestaurantMenuView({
               onValueChange={setSectionFilter}
               options={[{ value: "", label: "Todas as seções" }, ...sections.map((s) => ({ value: s, label: s }))]}
             />
+            <Button type="button" variant="outline" onClick={() => setQrOpen(true)} disabled={!profile}>
+              <QrCode className="size-4" />
+              Cardápio digital
+            </Button>
           </div>
           <div className="flex flex-wrap gap-1">
             {FILTERS.map((f) => (
@@ -431,6 +441,15 @@ export function RestaurantMenuView({
           )}
         </div>
       )}
+
+      {qrOpen && profile ? (
+        <MenuQrDialog
+          orgId={profile.organization_id}
+          branchId={selectedBranchId ?? null}
+          store={organization.data?.trade_name || organization.data?.name || "Cardápio"}
+          onClose={() => setQrOpen(false)}
+        />
+      ) : null}
 
       {recipeFor ? (
         <RecipeDialog

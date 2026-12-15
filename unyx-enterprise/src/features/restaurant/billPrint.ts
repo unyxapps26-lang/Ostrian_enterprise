@@ -32,7 +32,8 @@ export interface BillPayment {
 type BillOrder = Pick<
   TableOrder,
   "label" | "code" | "guests" | "opened_at" | "opened_by_name" | "customer_name" | "service_type" | "pickup_at" | "table_order_items"
->
+> &
+  Partial<Pick<TableOrder, "delivery_address" | "customer_phone">>
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const qty = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/0+$/, "").replace(".", ","))
@@ -83,7 +84,8 @@ function orderInfo(order: BillOrder) {
   const waiter = order.table_order_items.find((item) => item.added_by_name)?.added_by_name ?? order.opened_by_name
   return `<div class="label">${escapeHtml(orderTitle(order))}</div>
     <div class="center small">${lines.join(" · ")}</div>
-    ${waiter ? `<div class="center small">Garçom: ${escapeHtml(waiter)}</div>` : ""}`
+    ${waiter ? `<div class="center small">Garçom: ${escapeHtml(waiter)}</div>` : ""}
+    ${order.service_type === "delivery" && order.delivery_address ? `<div class="center small">Entrega: ${escapeHtml(order.delivery_address)}${order.customer_phone ? ` · ${escapeHtml(order.customer_phone)}` : ""}</div>` : ""}`
 }
 
 function itemsBlock(order: BillOrder) {

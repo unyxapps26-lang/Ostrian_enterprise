@@ -130,6 +130,9 @@ const SettingsPage = lazy(() =>
 const StaffPage = lazy(() =>
   import("@/features/staff/StaffPage").then((m) => ({ default: m.StaffPage }))
 )
+const PublicMenuPage = lazy(() =>
+  import("@/features/restaurant/PublicMenuPage").then((m) => ({ default: m.PublicMenuPage }))
+)
 const TermsPage = lazy(() =>
   import("@/features/legal/TermsPage").then((m) => ({ default: m.TermsPage }))
 )
@@ -203,6 +206,7 @@ export function AppRouter() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/termos" element={<TermsPage />} />
           <Route path="/privacidade" element={<PrivacyPage />} />
+          <Route path="/cardapio/:orgId" element={<PublicMenuPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/access" element={<AccessChoicePage />} />
             <Route path="/app" element={<AppLayout />}>

@@ -96,6 +96,8 @@ export type FiscalCouponPrintPayment = {
   id: string
   method: string
   amount: number
+  /** Troco devolvido nesta forma (só dinheiro). */
+  change_amount?: number
 }
 
 export function PrintableCoupon({
@@ -122,6 +124,8 @@ export function PrintableCoupon({
     getSnapshotNumber(document.totals_snapshot, "total_amount") ||
     document.sales?.total_amount ||
     0
+  const paid = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+  const change = payments.reduce((max, payment) => Math.max(max, Number(payment.change_amount || 0)), 0)
 
   return (
     <div className="fiscal-print-root">
@@ -141,43 +145,50 @@ export function PrintableCoupon({
         </div>
         <div className="fiscal-coupon-separator" />
 
-        <div>Tipo: {documentTypeLabel[document.doc_type]}</div>
-        <div>Numero: {documentNumber(document)}</div>
-        <div>Emissao: {formatDateTimeBR(document.issued_at)}</div>
+        <div className="fiscal-coupon-row">
+          <span>{documentTypeLabel[document.doc_type]} {documentNumber(document)}</span>
+          <span>{formatDateTimeBR(document.issued_at)}</span>
+        </div>
         <div>Cliente: {customerName}</div>
-        <div>Chave local: {document.fiscal_key}</div>
         <div className="fiscal-coupon-separator" />
 
-        <div className="fiscal-coupon-strong">Itens</div>
         {items.map((item) => (
           <div key={item.id} className="fiscal-coupon-item">
-            <div>{item.product_name}</div>
             <div className="fiscal-coupon-row">
               <span>
-                {item.quantity} x {formatCurrency(item.unit_price)}
+                {item.quantity}x {item.product_name}
               </span>
               <span>{formatCurrency(item.total_amount)}</span>
             </div>
+            {item.quantity !== 1 ? (
+              <div className="fiscal-coupon-sub">
+                {item.quantity} x {formatCurrency(item.unit_price)}
+              </div>
+            ) : null}
           </div>
         ))}
         {items.length === 0 ? <div>Sem itens.</div> : null}
         <div className="fiscal-coupon-separator" />
 
-        <div className="fiscal-coupon-row">
-          <span>Subtotal</span>
-          <span>{formatCurrency(subtotal)}</span>
-        </div>
-        <div className="fiscal-coupon-row">
-          <span>Desconto</span>
-          <span>{formatCurrency(discount)}</span>
-        </div>
+        {discount > 0 ? (
+          <>
+            <div className="fiscal-coupon-row">
+              <span>Subtotal</span>
+              <span>{formatCurrency(subtotal)}</span>
+            </div>
+            <div className="fiscal-coupon-row">
+              <span>Desconto</span>
+              <span>- {formatCurrency(discount)}</span>
+            </div>
+          </>
+        ) : null}
         <div className="fiscal-coupon-row fiscal-coupon-total">
-          <span>Total</span>
+          <span>TOTAL</span>
           <span>{formatCurrency(total)}</span>
         </div>
         <div className="fiscal-coupon-separator" />
 
-        <div className="fiscal-coupon-strong">Pagamentos</div>
+        <div>PAGAMENTO</div>
         {payments.map((payment) => (
           <div key={payment.id} className="fiscal-coupon-row">
             <span>{paymentMethodLabel[payment.method] ?? payment.method}</span>
@@ -185,11 +196,25 @@ export function PrintableCoupon({
           </div>
         ))}
         {payments.length === 0 ? <div>Sem pagamentos.</div> : null}
+        {payments.length > 1 || change > 0 ? (
+          <div className="fiscal-coupon-row">
+            <span>Total pago</span>
+            <span>{formatCurrency(paid)}</span>
+          </div>
+        ) : null}
+        {change > 0 ? (
+          <div className="fiscal-coupon-row fiscal-coupon-total">
+            <span>TROCO</span>
+            <span>{formatCurrency(change)}</span>
+          </div>
+        ) : null}
         <div className="fiscal-coupon-separator" />
 
-        <div className="fiscal-coupon-center">
+        <div className="fiscal-coupon-center fiscal-coupon-small">
           Documento auxiliar interno. Não substitui NFC-e, NF-e ou outro documento fiscal autorizado.
         </div>
+        <div className="fiscal-coupon-center fiscal-coupon-small">Chave local: {document.fiscal_key}</div>
+        <div className="fiscal-coupon-center fiscal-coupon-thanks">Obrigado e volte sempre!</div>
       </div>
     </div>
   )

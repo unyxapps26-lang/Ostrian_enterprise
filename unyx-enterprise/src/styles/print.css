@@ -10,7 +10,7 @@
 
   @page fiscal-coupon {
     size: 80mm auto;
-    margin: 4mm;
+    margin: 0;
   }
 
   body * {
@@ -32,12 +32,30 @@
     page: fiscal-coupon;
   }
 
+  /* Térmica: só preto, fonte grossa (fina e cinza saem falhadas), sem margem no topo. */
   .fiscal-coupon {
     width: 72mm;
-    font-family: "Courier New", monospace;
-    font-size: 10px;
-    line-height: 1.25;
+    padding: 0 2mm 8mm;
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.3;
     letter-spacing: 0;
+    color: #000;
+  }
+
+  .fiscal-coupon-sub {
+    padding-left: 6mm;
+    font-size: 12px;
+  }
+
+  .fiscal-coupon-small {
+    font-size: 11px;
+  }
+
+  .fiscal-coupon-thanks {
+    margin-top: 2mm;
+    font-size: 15px;
   }
 
   .fiscal-coupon-center {
@@ -45,12 +63,13 @@
   }
 
   .fiscal-coupon-strong {
-    font-weight: 700;
+    font-weight: 900;
+    font-size: 15px;
   }
 
   .fiscal-coupon-separator {
-    margin: 6px 0;
-    border-top: 1px dashed #000;
+    margin: 2mm 0;
+    border-top: 2px dashed #000;
   }
 
   .fiscal-coupon-item {
@@ -64,9 +83,9 @@
   }
 
   .fiscal-coupon-total {
-    margin-top: 4px;
-    font-size: 12px;
-    font-weight: 700;
+    margin-top: 1mm;
+    font-size: 20px;
+    font-weight: 900;
   }
 
   .production-coupon-product {

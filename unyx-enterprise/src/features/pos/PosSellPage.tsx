@@ -1604,6 +1604,7 @@ export function PosSellPage({
             id: `${saleId}-payment-${index}`,
             method: payment.method,
             amount: payment.amount,
+            change_amount: payment.change_amount,
           })),
         })
       } catch (error) {

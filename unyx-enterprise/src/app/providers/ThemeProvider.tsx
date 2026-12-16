@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 
 import {
   ThemeContext,
   type ResolvedTheme,
   type ThemePreference,
 } from "@/app/providers/theme-context"
+import { applyAppearance, loadAppearance, saveAppearance, type Appearance } from "@/app/providers/appearance"
 
 const storageKey = "unyx.theme"
 
@@ -27,6 +28,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreference] = useState<ThemePreference>(getInitialPreference)
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme)
   const resolvedTheme = preference === "system" ? systemTheme : preference
+  const [appearance, setAppearanceState] = useState<Appearance>(loadAppearance)
+
+  // Antes de pintar a tela, para não piscar a cor padrão.
+  useLayoutEffect(() => {
+    applyAppearance(appearance)
+  }, [appearance])
+
+  const setAppearance = useCallback((value: Appearance) => {
+    setAppearanceState(value)
+    saveAppearance(value)
+  }, [])
 
   useEffect(() => {
     if (typeof window === "undefined") return
@@ -59,8 +71,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [resolvedTheme, setTheme])
 
   const value = useMemo(
-    () => ({ preference, resolvedTheme, setTheme, toggleTheme }),
-    [preference, resolvedTheme, setTheme, toggleTheme]
+    () => ({ preference, resolvedTheme, setTheme, toggleTheme, appearance, setAppearance }),
+    [preference, resolvedTheme, setTheme, toggleTheme, appearance, setAppearance]
   )
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

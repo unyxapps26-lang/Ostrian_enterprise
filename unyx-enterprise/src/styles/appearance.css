@@ -1,0 +1,165 @@
+/*
+ * Aparência escolhida pelo usuário (src/app/providers/appearance.ts).
+ * O <html> recebe --user-primary* e data-accent / data-header / data-bg / data-radius / data-text-size.
+ * As regras usam html[...] para ganhar das de theme.css (:root, [data-theme]).
+ */
+
+:root {
+  --user-primary: #4f46e5;
+  --user-primary-ink: #ffffff;
+  --user-primary-dark: #a5b4fc;
+}
+
+/* ---------------------------------------------------------------- cor principal */
+html[data-accent] {
+  --primary: var(--user-primary);
+  --primary-foreground: var(--user-primary-ink);
+  --ring-soft: var(--user-primary);
+  --accent: color-mix(in srgb, var(--user-primary) 12%, #ffffff);
+  --secondary: color-mix(in srgb, var(--user-primary) 8%, #eef1f6);
+  --brand-primary: var(--user-primary);
+  --brand-primary-strong: color-mix(in srgb, var(--user-primary) 80%, #000000);
+  --brand-primary-soft: color-mix(in srgb, var(--user-primary) 10%, #ffffff);
+  --chart-1: var(--user-primary);
+  --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--user-primary) 22%, transparent);
+}
+
+html[data-accent][data-theme="dark"],
+html[data-accent].dark {
+  --primary: var(--user-primary-dark);
+  --primary-foreground: #0f172a;
+  --ring-soft: var(--user-primary-dark);
+  --accent: color-mix(in srgb, var(--user-primary) 26%, #111827);
+  --secondary: color-mix(in srgb, var(--user-primary) 14%, #1f2a40);
+  --brand-primary: var(--user-primary-dark);
+  --brand-primary-soft: color-mix(in srgb, var(--user-primary) 20%, #111827);
+  --chart-1: var(--user-primary-dark);
+}
+
+/* ---------------------------------------------------------------- fundo */
+html[data-bg="tint"],
+html[data-bg="pattern"] {
+  --bg-app: color-mix(in srgb, var(--user-primary) 6%, #f7f8fc);
+  --bg-surface-soft: color-mix(in srgb, var(--user-primary) 5%, #f4f6fb);
+  --bg-muted: color-mix(in srgb, var(--user-primary) 9%, #e9eef7);
+}
+
+html[data-bg="tint"][data-theme="dark"],
+html[data-bg="pattern"][data-theme="dark"],
+html[data-bg="tint"].dark,
+html[data-bg="pattern"].dark {
+  --bg-app: color-mix(in srgb, var(--user-primary) 9%, #0b1020);
+  --bg-surface-soft: color-mix(in srgb, var(--user-primary) 7%, #1a2235);
+  --bg-muted: color-mix(in srgb, var(--user-primary) 10%, #20293d);
+}
+
+html[data-bg="pattern"] body {
+  background-image: radial-gradient(color-mix(in srgb, var(--user-primary) 22%, transparent) 1px, transparent 1.6px);
+  background-size: 22px 22px;
+  background-attachment: fixed;
+}
+
+/* ---------------------------------------------------------------- barra do topo */
+/* Topo colorido/escuro: troca as variáveis só dentro da barra (menus abertos continuam normais). */
+html[data-header="color"] .app-topbar,
+html[data-header="dark"] .app-topbar {
+  --bg-surface: transparent;
+  --bg-surface-soft: rgb(255 255 255 / 0.12);
+  --bg-muted: rgb(255 255 255 / 0.2);
+  --text-primary: #ffffff;
+  --text-secondary: rgb(255 255 255 / 0.88);
+  --text-muted: rgb(255 255 255 / 0.7);
+  --border-soft: rgb(255 255 255 / 0.18);
+  --primary: #ffffff;
+  --primary-foreground: #0f172a;
+  border-bottom-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgb(15 23 42 / 0.12);
+}
+
+html[data-header="color"] .app-topbar {
+  background-color: var(--user-primary);
+  background-image: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--user-primary) 82%, #000000),
+    var(--user-primary) 55%,
+    color-mix(in srgb, var(--user-primary) 78%, #ffffff)
+  );
+  --primary-foreground: var(--user-primary);
+}
+
+/* Cor clara (mostarda): texto escuro no topo. */
+html[data-header="color"][data-accent="mostarda"] .app-topbar {
+  --bg-surface-soft: rgb(0 0 0 / 0.08);
+  --bg-muted: rgb(0 0 0 / 0.14);
+  --text-primary: #1c1917;
+  --text-secondary: rgb(28 25 23 / 0.85);
+  --text-muted: rgb(28 25 23 / 0.65);
+  --border-soft: rgb(0 0 0 / 0.14);
+  --primary: #1c1917;
+  --primary-foreground: #fcd34d;
+  color: #1c1917;
+}
+
+html[data-header="dark"] .app-topbar {
+  background-color: #0f172a;
+  background-image: linear-gradient(110deg, #0b1020, color-mix(in srgb, var(--user-primary) 28%, #0f172a));
+  --primary: var(--user-primary-dark);
+  --primary-foreground: #0f172a;
+}
+
+/* ---------------------------------------------------------------- cantos */
+html[data-radius="square"] {
+  --radius: 0.375rem;
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.3rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.5rem;
+}
+
+html[data-radius="round"] {
+  --radius: 1.25rem;
+  --radius-xs: 0.75rem;
+  --radius-sm: 0.875rem;
+  --radius-md: 1rem;
+  --radius-lg: 1.375rem;
+  --radius-xl: 1.625rem;
+}
+
+/* ---------------------------------------------------------------- tamanho do texto (tudo é em rem) */
+html[data-text-size="compact"] {
+  font-size: 15px;
+}
+
+html[data-text-size="large"] {
+  font-size: 17.5px;
+}
+
+/* ---------------------------------------------------------------- bordas (cards, tabelas, campos) */
+/* "soft" = valores originais de theme.css. */
+html[data-border="medium"] {
+  --border-soft: #c5cfdd;
+  --border-strong: #aab6c8;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.07), 0 8px 24px rgb(15 23 42 / 0.07);
+}
+
+html[data-border="strong"] {
+  --border-soft: #a3b0c3;
+  --border-strong: #8492a8;
+  --shadow-card: 0 1px 3px rgb(15 23 42 / 0.1), 0 8px 24px rgb(15 23 42 / 0.08);
+}
+
+html[data-border="medium"][data-theme="dark"],
+html[data-border="medium"].dark {
+  --border-soft: rgb(148 163 184 / 0.28);
+  --border-strong: rgb(203 213 225 / 0.38);
+  --input: rgb(148 163 184 / 0.34);
+}
+
+html[data-border="strong"][data-theme="dark"],
+html[data-border="strong"].dark {
+  --border-soft: rgb(148 163 184 / 0.45);
+  --border-strong: rgb(203 213 225 / 0.55);
+  --input: rgb(148 163 184 / 0.5);
+}

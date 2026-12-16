@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Palette,
   Search,
   ShoppingCart,
   Star,
@@ -20,6 +21,7 @@ import { useAppStore } from "@/store/useAppStore"
 
 import { useAuth } from "@/app/providers/auth-context"
 import { useTheme } from "@/app/providers/theme-context"
+import { AppearanceDialog } from "@/app/layout/AppearanceDialog"
 import { BranchSelector } from "@/components/shared/BranchSelector"
 import { StateBlock } from "@/components/shared/StateBlock"
 import {
@@ -97,6 +99,7 @@ function UserAvatar({ name }: { name: string }) {
 export function AppLayout() {
   const { profile, profileLoading, signOut } = useAuth()
   const { resolvedTheme, toggleTheme } = useTheme()
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
   const { data: opStatuses } = useOperationalStatuses()
   const [accessMode, setAccessModeState] = useState<AccessMode | null>(() =>
     getAccessMode()
@@ -236,7 +239,7 @@ export function AppLayout() {
       {/* ── Top nav ──────────────────────────────────────────── */}
       <header
         hidden={hideTopNav}
-        className="sticky top-0 z-40 border-b border-[color:var(--border-soft)] bg-[color:var(--bg-surface)]/95 backdrop-blur supports-[backdrop-filter]:bg-[color:var(--bg-surface)]/85"
+        className="app-topbar sticky top-0 z-40 border-b border-[color:var(--border-soft)] bg-[color:var(--bg-surface)]/95 backdrop-blur supports-[backdrop-filter]:bg-[color:var(--bg-surface)]/85"
       >
         <div className="flex h-12 items-center gap-2 px-3">
           {/* Desktop nav groups */}
@@ -381,6 +384,16 @@ export function AppLayout() {
             <div className="hidden sm:block">
               <BranchSelector />
             </div>
+
+            <button
+              type="button"
+              aria-label="Aparência: cores e detalhes"
+              title="Aparência: cores e detalhes"
+              onClick={() => setAppearanceOpen(true)}
+              className="inline-flex size-8 items-center justify-center rounded-full border border-[color:var(--border-soft)] bg-[color:var(--bg-surface-soft)] text-[color:var(--text-secondary)] outline-none transition-colors hover:bg-[color:var(--bg-muted)] hover:text-[color:var(--text-primary)] focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              <Palette className="size-4" />
+            </button>
 
             <button
               type="button"
@@ -570,6 +583,17 @@ export function AppLayout() {
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  setMobileOpen(false)
+                  setAppearanceOpen(true)
+                }}
+                className="mt-3 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[color:var(--text-secondary)] transition-colors hover:bg-[color:var(--bg-surface-soft)] hover:text-[color:var(--text-primary)]"
+              >
+                <Palette className="size-4" />
+                Aparência
+              </button>
+              <button
+                type="button"
                 onClick={handleChangeAccessMode}
                 className="mt-3 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[color:var(--text-secondary)] transition-colors hover:bg-[color:var(--bg-surface-soft)] hover:text-[color:var(--text-primary)]"
               >
@@ -641,6 +665,7 @@ export function AppLayout() {
           <Outlet />
         )}
       </main>
+      <AppearanceDialog open={appearanceOpen} onOpenChange={setAppearanceOpen} />
     </div>
   )
 }

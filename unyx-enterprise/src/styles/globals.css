@@ -4,6 +4,7 @@
 @import "shadcn/tailwind.css";
 @import "./tokens.css";
 @import "./theme.css";
+@import "./appearance.css";
 @import "./components.css";
 @import "./utilities.css";
 @import "./print.css";

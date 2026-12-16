@@ -303,7 +303,7 @@ export function TableActions({
   onCall: (kind: "waiter" | "bill") => void
   onOrders: () => void
 }) {
-  const action = "flex flex-1 flex-col items-center gap-1 rounded-2xl bg-white px-2 py-3 text-xs font-semibold text-stone-700 shadow-sm ring-1 ring-stone-200/70 active:scale-[0.98] disabled:opacity-60"
+  const action = "flex flex-1 flex-col items-center gap-1 rounded-2xl bg-white px-2 py-3 text-xs font-semibold sm:flex-row sm:justify-center sm:gap-2 sm:py-2.5 sm:text-sm text-stone-700 shadow-sm ring-1 ring-stone-200/70 active:scale-[0.98] disabled:opacity-60"
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
@@ -342,7 +342,7 @@ export function CartBar({ cart, onOpen }: { cart: CartLine[]; onOpen: () => void
       <button
         type="button"
         onClick={onOpen}
-        className="mx-auto flex h-14 w-full max-w-2xl items-center gap-3 rounded-2xl bg-stone-900 px-5 font-bold text-white shadow-2xl active:scale-[0.99]"
+        className="mx-auto flex h-14 w-full max-w-md items-center gap-3 rounded-2xl bg-stone-900 px-5 font-bold text-white shadow-2xl active:scale-[0.99]"
       >
         <span className="flex size-8 items-center justify-center rounded-full bg-amber-500 text-sm tabular-nums text-stone-900">{cartCount(cart)}</span>
         <span className="flex-1 text-left">Ver pedido</span>

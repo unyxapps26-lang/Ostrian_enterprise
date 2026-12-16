@@ -422,6 +422,10 @@ export type PublicMenuItem = {
 export interface PublicMenu {
   store: string
   branch: string | null
+  /** Identidade da casa no cardápio (null até o dono configurar). */
+  logo?: string | null
+  cover?: string | null
+  tagline?: string | null
   /** Mesa do QR Code (quando o link é de uma mesa). */
   table?: string | null
   /** O cliente pode pedir pelo celular (mesa do QR + pedidos ligados na filial). */
@@ -434,6 +438,25 @@ export async function getPublicMenu(orgId: string, branchId: string | null, tabl
   const { data, error } = await rpc("public_menu", { p_org: orgId, p_branch: branchId, ...(tableToken ? { p_table: tableToken } : {}) })
   raise(error)
   return (data ?? null) as PublicMenu | null
+}
+
+export interface MenuBranding {
+  logo: string | null
+  cover: string | null
+  tagline: string | null
+}
+
+/** Dono/gerente salva logo, capa e frase do cardápio digital. */
+export async function saveMenuBranding(input: MenuBranding) {
+  const { error } = await rpc("save_menu_branding", {
+    p_logo_url: input.logo,
+    p_cover_url: input.cover,
+    p_tagline: input.tagline,
+  })
+  if (error?.message.includes("save_menu_branding")) {
+    throw new Error("Ainda não liberado: rode o script restaurant_menu_branding.sql no Supabase.")
+  }
+  raise(error)
 }
 
 export interface PublicCartLine {

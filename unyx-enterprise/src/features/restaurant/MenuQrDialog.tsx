@@ -17,6 +17,7 @@ import {
 import type { OnlineOrdersMode } from "@/services/tablesApi"
 
 import { escapeHtml, printHtml } from "../frontstore/formPrint"
+import { MenuBrandingSection } from "./MenuBrandingSection"
 
 const MODES: Array<{ value: OnlineOrdersMode; label: string; help: string }> = [
   { value: "off", label: "Desligado: só mostra o cardápio", help: "O cliente vê o cardápio e faz o pedido com o garçom." },
@@ -110,6 +111,8 @@ export function MenuQrDialog({ orgId, store, onClose }: { orgId: string; store: 
             como "Ocultar do cardápio digital" não aparecem; o que estiver esgotado hoje aparece apagado.
           </DialogDescription>
         </DialogHeader>
+
+        <MenuBrandingSection orgId={orgId} store={store} />
 
         <section className="space-y-2 rounded-lg border p-3">
           <h3 className="flex items-center gap-2 text-sm font-semibold">

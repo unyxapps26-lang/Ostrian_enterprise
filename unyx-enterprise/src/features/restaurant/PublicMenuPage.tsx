@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { ChefHat, Plus, Search, Smartphone, UtensilsCrossed, X } from "lucide-react"
@@ -42,13 +42,30 @@ export function PublicMenuPage() {
     staleTime: 60_000,
     retry: 1,
   })
-  const [section, setSection] = useState("")
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState<MenuItem | null>(null)
 
   const sections = useMemo(() => groupSections(menu.data), [menu.data])
   const ordering = Boolean(tableToken && menu.data?.ordering && menu.data.table)
   const order = useTableOrdering(ordering ? tableToken : null, menu.data?.items)
+  const inCart = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const line of order.cart) map.set(line.product_id, (map.get(line.product_id) ?? 0) + line.quantity)
+    return map
+  }, [order.cart])
+
+  const term = normalize(query.trim())
+  const visible = useMemo(
+    () =>
+      sections
+        .map((s) => ({
+          ...s,
+          items: term ? s.items.filter((i) => normalize(`${i.name} ${i.description ?? ""}`).includes(term)) : s.items,
+        }))
+        .filter((s) => s.items.length > 0),
+    [sections, term]
+  )
+  const active = useActiveSection(visible.map((s) => s.name))
 
   useEffect(() => {
     if (menu.data?.store) document.title = `Cardápio · ${menu.data.store}`
@@ -63,84 +80,31 @@ export function PublicMenuPage() {
     )
   }
 
-  const term = normalize(query.trim())
-  const visible = sections
-    .filter((s) => !section || s.name === section)
-    .map((s) => ({
-      ...s,
-      items: term ? s.items.filter((i) => normalize(`${i.name} ${i.description ?? ""}`).includes(term)) : s.items,
-    }))
-    .filter((s) => s.items.length > 0)
-  const total = menu.data.items.length
+  const data = menu.data
+  const total = data.items.length
 
   return (
     <Shell padBottom={order.cart.length > 0}>
-      <header className="relative overflow-hidden bg-gradient-to-br from-stone-900 via-stone-800 to-amber-900 px-5 pb-6 pt-10 text-white">
-        <div className="pointer-events-none absolute -right-10 -top-10 size-44 rounded-full bg-amber-400/20 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-16 -left-10 size-44 rounded-full bg-orange-500/20 blur-2xl" />
-        <div className="relative mx-auto max-w-2xl">
-          <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 backdrop-blur">
-            <ChefHat className="size-7 text-amber-300" />
-          </div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-300">Cardápio</p>
-          <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight">{menu.data.store}</h1>
-          <p className="mt-1 text-sm text-white/70">
-            {menu.data.branch ? `${menu.data.branch} · ` : ""}
-            {total} {total === 1 ? "item" : "itens"}
-          </p>
-          {ordering ? (
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3 py-1 text-sm font-bold text-stone-900">
-              <Smartphone className="size-4" />
-              Mesa {menu.data.table} · peça pelo celular
-            </p>
-          ) : null}
-          {total > 4 ? (
-            <label className="mt-5 flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-stone-900 shadow-lg">
-              <Search className="size-5 shrink-0 text-stone-400" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar no cardápio"
-                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-stone-400"
-              />
-              {query ? (
-                <button type="button" aria-label="Limpar busca" onClick={() => setQuery("")} className="text-stone-400">
-                  <X className="size-5" />
-                </button>
-              ) : null}
-            </label>
-          ) : null}
+      <MenuHeader menu={data} total={total} ordering={ordering} />
+
+      <nav className="sticky top-0 z-20 border-b border-stone-200/80 bg-[#faf7f2]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 sm:px-6">
+          {visible.length > 1 ? (
+            <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Seções do cardápio">
+              {visible.map((s) => (
+                <SectionChip key={s.name} name={s.name} count={s.items.length} active={active === s.name} />
+              ))}
+            </div>
+          ) : (
+            <div className="flex-1" />
+          )}
+          {total > 4 ? <SearchField value={query} onChange={setQuery} /> : null}
         </div>
-      </header>
+      </nav>
 
-      {sections.length > 1 ? (
-        <nav className="sticky top-0 z-20 border-b border-stone-200 bg-[#faf7f2]/95 backdrop-blur">
-          <div className="mx-auto flex max-w-2xl gap-2 overflow-x-auto px-5 py-3 [scrollbar-width:none]">
-            {["", ...sections.map((s) => s.name)].map((name) => (
-              <button
-                key={name || "all"}
-                type="button"
-                onClick={() => {
-                  setSection(name)
-                  window.scrollTo({ top: 0, behavior: "smooth" })
-                }}
-                className={cn(
-                  "shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition",
-                  section === name
-                    ? "bg-stone-900 text-white shadow"
-                    : "bg-white text-stone-700 ring-1 ring-stone-200"
-                )}
-              >
-                {name || "Tudo"}
-              </button>
-            ))}
-          </div>
-        </nav>
-      ) : null}
-
-      <main className="mx-auto max-w-2xl px-4 pb-6">
+      <main className="mx-auto max-w-6xl px-4 pb-6 sm:px-6">
         {ordering ? (
-          <div className="pt-5">
+          <div className="pt-4">
             <TableActions
               ordersCount={order.orderIds.length}
               calling={order.calling}
@@ -157,18 +121,20 @@ export function PublicMenuPage() {
         ) : null}
 
         {visible.map((s) => (
-          <section key={s.name} className="pt-7">
-            <div className="flex items-baseline justify-between px-1 pb-3">
-              <h2 className="text-xl font-bold tracking-tight text-stone-900">{s.name}</h2>
+          <section key={s.name} id={sectionId(s.name)} data-section={s.name} className="scroll-mt-20 pt-6">
+            <div className="flex items-baseline gap-3 px-1 pb-3">
+              <h2 className="text-lg font-bold tracking-tight text-stone-900 sm:text-xl">{s.name}</h2>
+              <span className="h-px flex-1 bg-stone-200" />
               <span className="text-xs font-medium text-stone-400">
                 {s.items.length} {s.items.length === 1 ? "item" : "itens"}
               </span>
             </div>
-            <ul className="space-y-3">
+            <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {s.items.map((item) => (
                 <li key={item.id}>
                   <ItemCard
                     item={item}
+                    quantity={inCart.get(item.id) ?? 0}
                     onOpen={() => setOpen(item)}
                     onQuickAdd={ordering && !item.sold_out && item.options.length === 0 ? () => order.add(buildLine(item, [], 1, null)) : undefined}
                   />
@@ -178,9 +144,9 @@ export function PublicMenuPage() {
           </section>
         ))}
 
-        <div className="mt-10 rounded-2xl bg-stone-900 px-5 py-4 text-center text-white">
-          <p className="text-sm font-semibold">Gostou de algo?</p>
-          <p className="text-sm text-white/70">
+        <div className="mx-auto mt-10 max-w-xl rounded-2xl border border-stone-200 bg-white px-5 py-4 text-center">
+          <p className="text-sm font-semibold text-stone-900">Gostou de algo?</p>
+          <p className="text-sm text-stone-500">
             {ordering ? "Toque no prato, monte o pedido e envie: ele vai direto para a equipe." : "Faça o seu pedido com o garçom."}
           </p>
         </div>
@@ -230,50 +196,223 @@ export function PublicMenuPage() {
   )
 }
 
-function ItemCard({ item, onOpen, onQuickAdd }: { item: MenuItem; onOpen: () => void; onQuickAdd?: () => void }) {
-  const extras = item.options.reduce((n, g) => n + g.options.length, 0)
+/** Topo: capa (foto da casa ou degradê), logo, nome, frase e a mesa do QR. */
+function MenuHeader({ menu, total, ordering }: { menu: PublicMenu; total: number; ordering: boolean }) {
   return (
-    <div className="relative">
+    <header className="relative overflow-hidden bg-gradient-to-br from-stone-900 via-stone-800 to-amber-900 text-white">
+      {menu.cover ? (
+        <img src={menu.cover} alt="" className="absolute inset-0 size-full object-cover" />
+      ) : (
+        <>
+          <div className="pointer-events-none absolute -right-10 -top-10 size-56 rounded-full bg-amber-400/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-16 left-1/4 size-56 rounded-full bg-orange-500/20 blur-3xl" />
+        </>
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/10" />
+      <div className="relative mx-auto flex max-w-6xl flex-col gap-4 px-4 pb-5 pt-12 sm:flex-row sm:items-end sm:px-6 sm:pb-6 sm:pt-20">
+        <StoreLogo name={menu.store} logo={menu.logo} />
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-extrabold leading-tight tracking-tight drop-shadow sm:text-4xl">{menu.store}</h1>
+          {menu.tagline ? <p className="mt-1 text-sm text-white/85 sm:text-base">{menu.tagline}</p> : null}
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/70 sm:text-sm">
+            {menu.branch ? <span>{menu.branch}</span> : null}
+            {menu.branch ? <span aria-hidden>·</span> : null}
+            <span>
+              {total} {total === 1 ? "item" : "itens"} no cardápio
+            </span>
+          </p>
+        </div>
+        {ordering ? (
+          <p className="inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-amber-400 px-3 py-1.5 text-sm font-bold text-stone-900 shadow-lg sm:self-end">
+            <Smartphone className="size-4" />
+            Mesa {menu.table} · peça pelo celular
+          </p>
+        ) : null}
+      </div>
+    </header>
+  )
+}
+
+function StoreLogo({ name, logo }: { name: string; logo?: string | null }) {
+  return (
+    <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-xl ring-4 ring-white/90 sm:size-28">
+      {logo ? (
+        <img src={logo} alt={`Logo ${name}`} className="size-full object-contain p-1" />
+      ) : (
+        <span className="text-3xl font-black text-stone-800 sm:text-5xl" aria-hidden>
+          {name.trim().charAt(0).toUpperCase() || <ChefHat className="size-9 text-amber-600" />}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function SectionChip({ name, count, active }: { name: string; count: number; active: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (active) ref.current?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" })
+  }, [active])
+  return (
     <button
+      ref={ref}
       type="button"
-      onClick={onOpen}
+      role="tab"
+      aria-selected={active}
+      onClick={() => document.getElementById(sectionId(name))?.scrollIntoView({ behavior: "smooth", block: "start" })}
       className={cn(
-        "flex w-full gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-stone-200/70 transition active:scale-[0.99]",
-        item.sold_out && "opacity-60"
+        "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition",
+        active ? "bg-stone-900 text-white shadow" : "bg-white text-stone-700 ring-1 ring-stone-200 hover:ring-stone-300"
       )}
     >
-      <div className="flex min-w-0 flex-1 flex-col py-0.5">
-        <span className="text-[15px] font-semibold leading-snug text-stone-900">{item.name}</span>
-        {item.description ? (
-          <span className="mt-1 line-clamp-2 text-sm leading-snug text-stone-500">{item.description}</span>
-        ) : null}
-        <span className="mt-auto flex flex-wrap items-center gap-2 pt-2">
-          {item.sold_out ? (
-            <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-red-600">
-              Esgotado
-            </span>
-          ) : (
-            <span className="text-base font-bold tabular-nums text-amber-700">{money(item.price)}</span>
-          )}
-          {extras > 0 && !item.sold_out ? (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-              + adicionais
-            </span>
-          ) : null}
-        </span>
-      </div>
-      <ItemImage item={item} className="size-24 rounded-xl" />
+      {name}
+      <span className={cn("text-xs tabular-nums", active ? "text-white/60" : "text-stone-400")}>{count}</span>
     </button>
-    {onQuickAdd ? (
+  )
+}
+
+/** Busca: campo fixo no computador; no celular abre por cima das seções. */
+function SearchField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [expanded, setExpanded] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const open = expanded || value.length > 0
+  return (
+    <>
       <button
         type="button"
-        aria-label={`Adicionar ${item.name} ao pedido`}
-        onClick={onQuickAdd}
-        className="absolute bottom-1.5 right-1.5 flex size-9 items-center justify-center rounded-full bg-stone-900 text-white shadow-lg ring-2 ring-white active:scale-95"
+        aria-label="Buscar no cardápio"
+        onClick={() => {
+          setExpanded(true)
+          window.setTimeout(() => input.current?.focus(), 0)
+        }}
+        className={cn("flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-stone-600 ring-1 ring-stone-200 sm:hidden", open && "hidden")}
       >
-        <Plus className="size-5" />
+        <Search className="size-4" />
       </button>
-    ) : null}
+      <label
+        className={cn(
+          "items-center gap-2 rounded-full bg-white px-3.5 py-2 text-stone-900 ring-1 ring-stone-200 focus-within:ring-2 focus-within:ring-amber-500",
+          open ? "absolute inset-x-4 flex sm:static sm:w-72" : "hidden sm:flex sm:w-72"
+        )}
+      >
+        <Search className="size-4 shrink-0 text-stone-400" />
+        <input
+          ref={input}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={() => setExpanded(false)}
+          placeholder="Buscar no cardápio"
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-stone-400"
+        />
+        {value || expanded ? (
+          <button
+            type="button"
+            aria-label="Limpar busca"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              onChange("")
+              setExpanded(false)
+            }}
+            className="text-stone-400 hover:text-stone-600"
+          >
+            <X className="size-4" />
+          </button>
+        ) : null}
+      </label>
+    </>
+  )
+}
+
+function sectionId(name: string) {
+  return `secao-${normalize(name).replace(/[^a-z0-9]+/g, "-")}`
+}
+
+/** Qual seção está no topo da tela (destaca o botão dela na barra). */
+function useActiveSection(names: string[]) {
+  const [active, setActive] = useState<string | null>(null)
+  const key = names.join("|")
+  useEffect(() => {
+    const list = key ? key.split("|") : []
+    if (list.length === 0) return
+    const onScroll = () => {
+      let current = list[0]
+      for (const name of list) {
+        const el = document.getElementById(sectionId(name))
+        if (el && el.getBoundingClientRect().top <= 120) current = name
+      }
+      // No fim da página a última seção pode não chegar ao topo.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = list[list.length - 1]
+      setActive(current)
+    }
+    const frame = window.requestAnimationFrame(onScroll)
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener("scroll", onScroll)
+    }
+  }, [key])
+  return active && names.includes(active) ? active : (names[0] ?? null)
+}
+
+function ItemCard({
+  item,
+  quantity,
+  onOpen,
+  onQuickAdd,
+}: {
+  item: MenuItem
+  quantity: number
+  onOpen: () => void
+  onQuickAdd?: () => void
+}) {
+  const extras = item.options.reduce((n, g) => n + g.options.length, 0)
+  return (
+    <div className="relative h-full">
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cn(
+          "flex h-full w-full gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-stone-200/70 transition hover:shadow-md hover:ring-stone-300 active:scale-[0.99]",
+          quantity > 0 && "ring-2 ring-amber-400 hover:ring-amber-400",
+          item.sold_out && "opacity-60"
+        )}
+      >
+        <div className="flex min-w-0 flex-1 flex-col py-0.5">
+          <span className="text-[15px] font-semibold leading-snug text-stone-900">{item.name}</span>
+          {item.description ? (
+            <span className="mt-1 line-clamp-2 text-sm leading-snug text-stone-500">{item.description}</span>
+          ) : null}
+          <span className="mt-auto flex flex-wrap items-center gap-2 pt-2">
+            {item.sold_out ? (
+              <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-red-600">
+                Esgotado
+              </span>
+            ) : (
+              <span className="text-base font-bold tabular-nums text-amber-700">{money(item.price)}</span>
+            )}
+            {extras > 0 && !item.sold_out ? (
+              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                + adicionais
+              </span>
+            ) : null}
+          </span>
+        </div>
+        <ItemImage item={item} className="size-24 rounded-xl" />
+      </button>
+      {quantity > 0 ? (
+        <span className="absolute -left-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold tabular-nums text-stone-900 shadow ring-2 ring-white">
+          {quantity}
+        </span>
+      ) : null}
+      {onQuickAdd ? (
+        <button
+          type="button"
+          aria-label={`Adicionar ${item.name} ao pedido`}
+          onClick={onQuickAdd}
+          className="absolute bottom-1.5 right-1.5 flex size-9 items-center justify-center rounded-full bg-stone-900 text-white shadow-lg ring-2 ring-white active:scale-95"
+        >
+          <Plus className="size-5" />
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -289,13 +428,14 @@ function ItemImage({ item, className }: { item: MenuItem; className?: string }) 
       />
     )
   }
+  // Sem foto: bloco discreto com a inicial (não compete com os pratos que têm foto).
   const [from, to] = PLACEHOLDER_TONES[hash(item.name) % PLACEHOLDER_TONES.length]
   return (
     <div
       aria-hidden
       className={cn("flex shrink-0 items-center justify-center bg-gradient-to-br", from, to, item.sold_out && "grayscale", className)}
     >
-      <span className="text-3xl font-black text-white/90 drop-shadow">{item.name.trim().charAt(0).toUpperCase()}</span>
+      <span className="text-3xl font-black text-stone-900/25">{item.name.trim().charAt(0).toUpperCase()}</span>
     </div>
   )
 }
@@ -368,7 +508,7 @@ function optionRule(min: number, max: number) {
 
 function LoadingState() {
   return (
-    <div className="mx-auto max-w-2xl animate-pulse px-4 pt-10">
+    <div className="mx-auto max-w-6xl animate-pulse px-4 pt-10 sm:px-6">
       <div className="h-8 w-2/3 rounded-lg bg-stone-200" />
       <div className="mt-2 h-4 w-1/3 rounded bg-stone-200" />
       {[0, 1, 2, 3].map((i) => (
@@ -399,12 +539,12 @@ function EmptyState({ title, text }: { title: string; text: string }) {
 }
 
 const PLACEHOLDER_TONES: Array<[string, string]> = [
-  ["from-amber-400", "to-orange-600"],
-  ["from-rose-400", "to-red-600"],
-  ["from-emerald-400", "to-teal-600"],
-  ["from-orange-300", "to-amber-700"],
-  ["from-lime-400", "to-green-600"],
-  ["from-yellow-400", "to-orange-500"],
+  ["from-amber-100", "to-orange-200"],
+  ["from-rose-100", "to-red-200"],
+  ["from-emerald-100", "to-teal-200"],
+  ["from-orange-100", "to-amber-200"],
+  ["from-lime-100", "to-green-200"],
+  ["from-stone-100", "to-stone-200"],
 ]
 
 function hash(text: string) {

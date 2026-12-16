@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test"
 
 const production = process.env.PLAYWRIGHT_PRODUCTION === "true"
-const pagesPrefix = (process.env.PAGES_BASE || "/unyx_enterprise/").replace(/\/$/, "")
+const pagesPrefix = (process.env.PAGES_BASE || "/Ostrian_enterprise/").replace(/\/$/, "")
 
 export default defineConfig({
   testDir: "./e2e",

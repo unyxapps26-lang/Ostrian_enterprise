@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
-  // PAGES_BASE: "/unyx_enterprise/" no endereço github.io, "/" no domínio próprio.
-  base: process.env.GITHUB_PAGES === 'true' ? (process.env.PAGES_BASE || '/unyx_enterprise/') : '/',
+  // PAGES_BASE: "/Ostrian_enterprise/" no endereço github.io, "/" no domínio próprio.
+  base: process.env.GITHUB_PAGES === 'true' ? (process.env.PAGES_BASE || '/Ostrian_enterprise/') : '/',
   plugins: [react(), tailwindcss()],
   build: {
     rolldownOptions: {

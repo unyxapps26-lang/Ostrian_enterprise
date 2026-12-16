@@ -8,7 +8,8 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 
-const DEFAULT_URL = "https://unyxapps26-lang.github.io/unyx_enterprise/"
+const DEFAULT_URL = "https://unyxapps26-lang.github.io/Ostrian_enterprise/"
+const OLD_URLS = ["https://unyxapps26-lang.github.io/unyx_enterprise/"]
 
 const PAGES = {
   inicio: { label: "Início", path: "app" },
@@ -37,7 +38,10 @@ function migrateOldConfig() {
 function readConfig() {
   migrateOldConfig()
   try {
-    return { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(configFile(), "utf8")) }
+    const saved = { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(configFile(), "utf8")) }
+    // O repositório foi renomeado: o endereço antigo do github.io deixou de existir.
+    if (OLD_URLS.includes(saved.url)) saved.url = DEFAULT_URL
+    return saved
   } catch {
     return { ...DEFAULT_CONFIG }
   }

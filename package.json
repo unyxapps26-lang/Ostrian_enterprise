@@ -20,13 +20,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/unyxapp-bit/unyx_enterprise.git"
+    "url": "git+https://github.com/unyxapps26-lang/Ostrian_enterprise.git"
   },
   "license": "UNLICENSED",
   "bugs": {
-    "url": "https://github.com/unyxapp-bit/unyx_enterprise/issues"
+    "url": "https://github.com/unyxapps26-lang/Ostrian_enterprise/issues"
   },
-  "homepage": "https://github.com/unyxapp-bit/unyx_enterprise#readme",
+  "homepage": "https://github.com/unyxapps26-lang/Ostrian_enterprise#readme",
   "devDependencies": {
     "supabase": "^2.98.2"
   }

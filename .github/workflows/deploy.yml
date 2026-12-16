@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 env:
-  # "/unyx_enterprise/" enquanto o app roda em github.io; "/" quando o domínio app.unyxdigital.com.br estiver ativo.
-  PAGES_BASE: "/unyx_enterprise/"
+  # "/Ostrian_enterprise/" enquanto o app roda em github.io; "/" quando o domínio próprio (ostrian.com.br) estiver ativo.
+  PAGES_BASE: "/Ostrian_enterprise/"
 
 permissions:
   contents: read

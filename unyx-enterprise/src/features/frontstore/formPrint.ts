@@ -2,6 +2,7 @@ import { parseQuestion } from "./formQuestions"
 import type { ParsedQuestion } from "./formQuestions"
 import { findCollaboratorQuestion } from "./formSummary"
 import type { CollaboratorSummary } from "./formSummary"
+import { desktopBridge, isThermalHtml } from "@/lib/desktop"
 
 export interface PrintableForm {
   title: string
@@ -193,6 +194,12 @@ export function buildResponseHtml(response: PrintableResponse) {
 
 // Imprime em um iframe oculto (evita bloqueio de pop-up).
 export function printHtml(html: string) {
+  // App para Windows: imprime pelo sistema (térmica direto, sem janela).
+  const bridge = desktopBridge()
+  if (bridge) {
+    void bridge.printHtml(html, isThermalHtml(html)).catch(() => false)
+    return
+  }
   const frame = window.document.createElement("iframe")
   frame.setAttribute("aria-hidden", "true")
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;"

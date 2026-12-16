@@ -40,6 +40,7 @@ import type {
   FiscalDocumentType,
   Sale,
 } from "@/types/domain"
+import { printCurrentPage } from "@/lib/desktop"
 
 const documentTypeLabel: Record<FiscalDocumentType, string> = {
   internal_coupon: "Cupom interno",
@@ -241,7 +242,7 @@ function FiscalDocumentDialog({
   const canPrint = !items.isLoading && !payments.isLoading
 
   function printCoupon() {
-    window.setTimeout(() => window.print(), 0)
+    window.setTimeout(() => printCurrentPage(true), 0)
   }
 
   return (

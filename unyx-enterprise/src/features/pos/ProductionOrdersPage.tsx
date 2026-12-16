@@ -51,6 +51,7 @@ import type {
   ProductionOrderPriority,
   ProductionOrderStatus,
 } from "@/types/domain"
+import { printCurrentPage } from "@/lib/desktop"
 
 const statusLabel: Record<ProductionOrderStatus, string> = {
   pending: "Aberto",
@@ -373,7 +374,7 @@ export function ProductionOrdersPage({ embedded = false }: { embedded?: boolean 
     if (!printOrder) return
     const clearPrintedOrder = () => setPrintOrder(null)
     window.addEventListener("afterprint", clearPrintedOrder)
-    window.setTimeout(() => window.print(), 150)
+    window.setTimeout(() => printCurrentPage(false), 150)
     return () => {
       window.removeEventListener("afterprint", clearPrintedOrder)
     }

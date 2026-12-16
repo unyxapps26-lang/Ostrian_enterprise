@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'" />
+<title>Configurações · Unyx Enterprise</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px; color: #1c1917; background: #fafaf9; }
+  main { padding: 20px 24px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; color: #78716c; font-size: 12px; }
+  fieldset { border: 1px solid #e7e5e4; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; background: #fff; }
+  legend { font-weight: 600; padding: 0 4px; }
+  label { display: block; margin: 8px 0 4px; font-weight: 500; }
+  select, input[type=text] { width: 100%; padding: 7px 9px; border: 1px solid #d6d3d1; border-radius: 8px; font: inherit; background: #fff; }
+  .check { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-weight: 400; }
+  .hint { color: #78716c; font-size: 12px; margin: 4px 0 0; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+  button { font: inherit; border-radius: 8px; padding: 7px 14px; border: 1px solid #d6d3d1; background: #fff; cursor: pointer; }
+  button.primary { background: #4f46e5; border-color: #4f46e5; color: #fff; font-weight: 600; }
+  #status { min-height: 18px; font-size: 12px; color: #047857; margin-top: 8px; }
+  details summary { cursor: pointer; color: #57534e; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Configurações</h1>
+  <p class="sub" id="version"></p>
+
+  <fieldset>
+    <legend>Impressora térmica (cupom, pedido da cozinha, conta)</legend>
+    <label for="printer">Impressora</label>
+    <select id="printer"></select>
+    <label class="check"><input type="checkbox" id="silent" /> Imprimir direto, sem abrir a janela de impressão</label>
+    <p class="hint">Relatórios e documentos A4 continuam abrindo a janela de impressão para você escolher.</p>
+    <div class="row"><button type="button" id="test">Imprimir teste</button></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Ao abrir</legend>
+    <label for="page">Abrir na tela</label>
+    <select id="page"></select>
+    <label class="check"><input type="checkbox" id="login" /> Abrir junto com o Windows</label>
+    <label class="check"><input type="checkbox" id="fullscreen" /> Abrir em tela cheia (F11 sai)</label>
+    <p class="hint">Dica: um atalho com <b>--pagina=cozinha</b> (ou pdv, mesas) abre direto naquela tela.</p>
+  </fieldset>
+
+  <details>
+    <summary>Avançado</summary>
+    <fieldset style="margin-top:8px">
+      <label for="url">Endereço do sistema</label>
+      <input type="text" id="url" spellcheck="false" />
+      <p class="hint">Só mude se o suporte pedir (ex.: domínio próprio).</p>
+    </fieldset>
+  </details>
+
+  <div class="row">
+    <button type="button" onclick="window.close()">Fechar</button>
+    <button type="button" class="primary" id="save">Salvar</button>
+  </div>
+  <div id="status"></div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id)
+  let defaults = null
+
+  function current() {
+    return {
+      thermalPrinter: $("printer").value,
+      silentThermal: $("silent").checked,
+      startPage: $("page").value,
+      openAtLogin: $("login").checked,
+      fullscreen: $("fullscreen").checked,
+      url: $("url").value.trim() || defaults.defaultUrl,
+    }
+  }
+
+  function status(text, error) {
+    $("status").textContent = text
+    $("status").style.color = error ? "#b91c1c" : "#047857"
+  }
+
+  window.settingsApi.load().then((data) => {
+    defaults = data
+    $("version").textContent = `Versão ${data.version}`
+    const printers = [{ name: "", label: "Impressora padrão do Windows" }, ...data.printers.map((p) => ({ name: p.name, label: p.label + (p.isDefault ? " (padrão)" : "") }))]
+    for (const p of printers) $("printer").add(new Option(p.label, p.name))
+    for (const p of data.pages) $("page").add(new Option(p.label, p.key))
+    $("printer").value = data.config.thermalPrinter
+    $("silent").checked = data.config.silentThermal
+    $("page").value = data.config.startPage
+    $("login").checked = data.openAtLogin
+    $("fullscreen").checked = data.config.fullscreen
+    $("url").value = data.config.url
+  })
+
+  $("save").onclick = async () => {
+    await window.settingsApi.save(current())
+    status("Salvo.")
+  }
+
+  $("test").onclick = async () => {
+    await window.settingsApi.save(current())
+    status("Imprimindo teste...")
+    const ok = await window.settingsApi.testPrint()
+    status(ok ? "Teste enviado para a impressora." : "Não imprimiu: confira se a impressora está ligada e escolhida acima.", !ok)
+  }
+</script>
+</body>
+</html>

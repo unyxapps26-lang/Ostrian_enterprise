@@ -96,6 +96,7 @@ import type {
   ProductVariant,
 } from "@/types/domain"
 import { isSoldOutToday, todayInSaoPaulo } from "@/features/restaurant/menuView"
+import { printCurrentPage } from "@/lib/desktop"
 
 const textareaClass =
   "min-h-16 w-full rounded-lg border bg-white px-2.5 py-2 text-sm outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50 dark:bg-[color:var(--bg-surface)]"
@@ -770,7 +771,7 @@ export function PosSellPage({
     }
 
     window.addEventListener("afterprint", clearPrintedCoupon)
-    window.setTimeout(() => window.print(), 150)
+    window.setTimeout(() => printCurrentPage(true), 150)
   }
 
   function chooseCashSession(cashSession: CashSession) {

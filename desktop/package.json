@@ -1,0 +1,51 @@
+{
+  "name": "unyx-enterprise-desktop",
+  "productName": "Unyx Enterprise",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unyx Enterprise para Windows: o mesmo app web numa janela própria, com impressão direta na térmica.",
+  "main": "main.js",
+  "author": "Unyx Enterprise",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --url=http://localhost:5173/",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "br.com.unyxdigital.enterprise",
+    "productName": "Unyx Enterprise",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "settings.html",
+      "settings-preload.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "artifactName": "Unyx-Enterprise-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Unyx Enterprise"
+    }
+  },
+  "allowScripts": {
+    "electron@39.8.10": true
+  }
+}

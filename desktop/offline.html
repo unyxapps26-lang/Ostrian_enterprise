@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'" />
+<title>Sem conexão · Unyx Enterprise</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; font-family: "Segoe UI", system-ui, sans-serif; background: #fafaf9; color: #1c1917; }
+  .box { text-align: center; max-width: 420px; padding: 24px; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { color: #57534e; margin: 0 0 20px; }
+  button { font: inherit; font-weight: 600; padding: 10px 22px; border-radius: 10px; border: 0; background: #4f46e5; color: #fff; cursor: pointer; }
+  small { display: block; margin-top: 16px; color: #a8a29e; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Sem conexão com o sistema</h1>
+  <p>Confira a internet deste computador. Assim que voltar, toque em tentar de novo.</p>
+  <button type="button" id="retry">Tentar de novo</button>
+  <small id="detail"></small>
+</div>
+<script>
+  const params = new URLSearchParams(location.search)
+  const target = params.get("retry")
+  document.getElementById("detail").textContent = params.get("error") || ""
+  const go = () => { if (target && /^https?:/.test(target)) location.href = target }
+  document.getElementById("retry").onclick = go
+  // Tenta sozinho a cada 15 s.
+  setInterval(() => { if (navigator.onLine) go() }, 15000)
+</script>
+</body>
+</html>

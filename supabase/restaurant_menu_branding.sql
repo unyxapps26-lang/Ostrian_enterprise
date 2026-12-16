@@ -1,13 +1,14 @@
--- Identidade do cardápio digital: logo, foto de capa e frase da casa (restaurante, pizzaria...).
--- - organizations.menu_logo_url / menu_cover_url / menu_tagline;
+-- Identidade do cardápio digital: logo, foto de capa, frase e tema de cores da casa (restaurante, pizzaria...).
+-- - organizations.menu_logo_url / menu_cover_url / menu_tagline / menu_theme;
 -- - save_menu_branding: dono/gerente (permissão pos_products) salva;
--- - public_menu passa a devolver logo, cover e tagline.
+-- - public_menu passa a devolver logo, cover, tagline e theme.
 -- As imagens ficam no bucket público product-images, na pasta da empresa (mesmas regras das fotos dos pratos).
 -- Rodar depois de restaurant_online_orders.sql. Idempotente.
 
 alter table public.organizations add column if not exists menu_logo_url text;
 alter table public.organizations add column if not exists menu_cover_url text;
 alter table public.organizations add column if not exists menu_tagline text;
+alter table public.organizations add column if not exists menu_theme text;
 
 do $$
 begin
@@ -18,7 +19,8 @@ begin
 end;
 $$;
 
-create or replace function public.save_menu_branding(p_logo_url text, p_cover_url text, p_tagline text)
+drop function if exists public.save_menu_branding(text, text, text);
+create or replace function public.save_menu_branding(p_logo_url text, p_cover_url text, p_tagline text, p_theme text default null)
 returns void
 language plpgsql security definer set search_path = public
 as $$
@@ -37,17 +39,19 @@ begin
     raise exception 'Foto de capa inválida.';
   end if;
   if length(btrim(coalesce(p_tagline, ''))) > 120 then raise exception 'Frase muito longa (máximo 120 caracteres).'; end if;
+  if p_theme is not null and p_theme !~ '^[a-z]{2,20}$' then raise exception 'Tema inválido.'; end if;
 
   update organizations
      set menu_logo_url = nullif(btrim(p_logo_url), ''),
          menu_cover_url = nullif(btrim(p_cover_url), ''),
-         menu_tagline = nullif(btrim(p_tagline), '')
+         menu_tagline = nullif(btrim(p_tagline), ''),
+         menu_theme = p_theme
    where id = v_org;
 end;
 $$;
 
-revoke all on function public.save_menu_branding(text, text, text) from public, anon;
-grant execute on function public.save_menu_branding(text, text, text) to authenticated;
+revoke all on function public.save_menu_branding(text, text, text, text) from public, anon;
+grant execute on function public.save_menu_branding(text, text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------- cardápio público com a identidade da casa
 create or replace function public.public_menu(p_org uuid, p_branch uuid default null, p_table uuid default null)
@@ -59,7 +63,7 @@ declare v_org record; v_branch_id uuid := p_branch; v_branch text; v_table text;
         v_today date := (now() at time zone 'America/Sao_Paulo')::date;
 begin
   select id, coalesce(nullif(btrim(trade_name), ''), name) as name, segment,
-         menu_logo_url, menu_cover_url, menu_tagline into v_org
+         menu_logo_url, menu_cover_url, menu_tagline, menu_theme into v_org
     from organizations where id = p_org;
   if v_org.id is null or v_org.segment <> 'restaurant' then return null; end if;
   if p_table is not null then
@@ -80,6 +84,7 @@ begin
     'logo', v_org.menu_logo_url,
     'cover', v_org.menu_cover_url,
     'tagline', v_org.menu_tagline,
+    'theme', v_org.menu_theme,
     'table', v_table,
     'ordering', v_table is not null and coalesce(v_mode, 'off') <> 'off',
     'items', coalesce((

@@ -426,6 +426,7 @@ export interface PublicMenu {
   logo?: string | null
   cover?: string | null
   tagline?: string | null
+  theme?: string | null
   /** Mesa do QR Code (quando o link é de uma mesa). */
   table?: string | null
   /** O cliente pode pedir pelo celular (mesa do QR + pedidos ligados na filial). */
@@ -444,6 +445,7 @@ export interface MenuBranding {
   logo: string | null
   cover: string | null
   tagline: string | null
+  theme: string | null
 }
 
 /** Dono/gerente salva logo, capa e frase do cardápio digital. */
@@ -452,6 +454,7 @@ export async function saveMenuBranding(input: MenuBranding) {
     p_logo_url: input.logo,
     p_cover_url: input.cover,
     p_tagline: input.tagline,
+    p_theme: input.theme,
   })
   if (error?.message.includes("save_menu_branding")) {
     throw new Error("Ainda não liberado: rode o script restaurant_menu_branding.sql no Supabase.")

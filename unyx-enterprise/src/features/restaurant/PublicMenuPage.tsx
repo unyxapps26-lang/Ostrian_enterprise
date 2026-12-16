@@ -24,6 +24,8 @@ import {
 } from "./publicCart"
 import { PRODUCT_NAME } from "@/lib/brand"
 
+import { menuTheme, menuThemeStyle, sectionEmoji } from "./menuThemes"
+
 type MenuItem = PublicMenu["items"][number]
 
 const UUID = /^[0-9a-f-]{36}$/i
@@ -84,10 +86,10 @@ export function PublicMenuPage() {
   const total = data.items.length
 
   return (
-    <Shell padBottom={order.cart.length > 0}>
-      <MenuHeader menu={data} total={total} ordering={ordering} />
+    <Shell padBottom={order.cart.length > 0} theme={data.theme}>
+      <MenuHeader menu={data} total={total} ordering={ordering} emojis={sections.map((s) => sectionEmoji(s.name))} />
 
-      <nav className="sticky top-0 z-20 border-b border-stone-200/80 bg-[#faf7f2]/95 backdrop-blur">
+      <nav className="sticky top-0 z-20 border-b border-stone-200/80 bg-[var(--m-page)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 sm:px-6">
           {visible.length > 1 ? (
             <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Seções do cardápio">
@@ -120,10 +122,18 @@ export function PublicMenuPage() {
           <EmptyState title="Nada encontrado" text={`Nenhum item com “${query}”.`} />
         ) : null}
 
+        {!term ? <Highlights items={data.items} onOpen={setOpen} /> : null}
+
         {visible.map((s) => (
           <section key={s.name} id={sectionId(s.name)} data-section={s.name} className="scroll-mt-20 pt-6">
-            <div className="flex items-baseline gap-3 px-1 pb-3">
-              <h2 className="text-lg font-bold tracking-tight text-stone-900 sm:text-xl">{s.name}</h2>
+            <div className="flex items-center gap-3 px-1 pb-3">
+              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--m-soft)] text-xl shadow-sm">
+                {sectionEmoji(s.name)}
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-lg font-extrabold leading-tight tracking-tight text-stone-900 sm:text-xl">{s.name}</h2>
+                <span className="mt-1 block h-1 w-8 rounded-full bg-[var(--m-accent)]" />
+              </div>
               <span className="h-px flex-1 bg-stone-200" />
               <span className="text-xs font-medium text-stone-400">
                 {s.items.length} {s.items.length === 1 ? "item" : "itens"}
@@ -134,6 +144,7 @@ export function PublicMenuPage() {
                 <li key={item.id}>
                   <ItemCard
                     item={item}
+                    emoji={sectionEmoji(s.name)}
                     quantity={inCart.get(item.id) ?? 0}
                     onOpen={() => setOpen(item)}
                     onQuickAdd={ordering && !item.sold_out && item.options.length === 0 ? () => order.add(buildLine(item, [], 1, null)) : undefined}
@@ -144,9 +155,10 @@ export function PublicMenuPage() {
           </section>
         ))}
 
-        <div className="mx-auto mt-10 max-w-xl rounded-2xl border border-stone-200 bg-white px-5 py-4 text-center">
-          <p className="text-sm font-semibold text-stone-900">Gostou de algo?</p>
-          <p className="text-sm text-stone-500">
+        <div className="mx-auto mt-10 max-w-xl rounded-3xl bg-[var(--m-soft)] px-5 py-5 text-center">
+          <p className="text-2xl" aria-hidden>😋</p>
+          <p className="mt-1 text-sm font-bold text-stone-900">Gostou de algo?</p>
+          <p className="text-sm text-stone-600">
             {ordering ? "Toque no prato, monte o pedido e envie: ele vai direto para a equipe." : "Faça o seu pedido com o garçom."}
           </p>
         </div>
@@ -155,7 +167,7 @@ export function PublicMenuPage() {
       {open && ordering ? (
         <ItemOrderSheet
           item={open}
-          image={<ItemImage item={open} className="h-52 w-full [&>span]:text-7xl" />}
+          image={<ItemImage item={open} emoji={sectionEmoji(open.section)} className="h-52 w-full [&>span]:text-7xl" />}
           onClose={() => setOpen(null)}
           onAdd={(line) => {
             order.add(line)
@@ -197,18 +209,45 @@ export function PublicMenuPage() {
 }
 
 /** Topo: capa (foto da casa ou degradê), logo, nome, frase e a mesa do QR. */
-function MenuHeader({ menu, total, ordering }: { menu: PublicMenu; total: number; ordering: boolean }) {
+function MenuHeader({ menu, total, ordering, emojis }: { menu: PublicMenu; total: number; ordering: boolean; emojis: string[] }) {
+  const floating = [...new Set(emojis)].slice(0, 4)
   return (
-    <header className="relative overflow-hidden bg-gradient-to-br from-stone-900 via-stone-800 to-amber-900 text-white">
+    <header
+      className="relative overflow-hidden rounded-b-[2rem] text-white shadow-lg sm:rounded-b-[2.5rem]"
+      style={{ backgroundImage: "linear-gradient(135deg, var(--m-hero-1), var(--m-hero-2) 55%, var(--m-hero-3))" }}
+    >
       {menu.cover ? (
-        <img src={menu.cover} alt="" className="absolute inset-0 size-full object-cover" />
+        <>
+          <img src={menu.cover} alt="" className="absolute inset-0 size-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/10" />
+        </>
       ) : (
         <>
-          <div className="pointer-events-none absolute -right-10 -top-10 size-56 rounded-full bg-amber-400/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-16 left-1/4 size-56 rounded-full bg-orange-500/20 blur-3xl" />
+          {/* Textura de pontinhos + emojis das seções: dá personalidade sem foto. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 opacity-25"
+            style={{ backgroundImage: "radial-gradient(rgba(255,255,255,.35) 1px, transparent 1.5px)", backgroundSize: "18px 18px" }}
+          />
+          <div className="pointer-events-none absolute -right-16 -top-16 size-72 rounded-full bg-white/10 blur-2xl" />
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-1/2 select-none">
+            {floating.map((e, i) => (
+              <span
+                key={e}
+                className={cn("absolute text-5xl opacity-90 drop-shadow-xl sm:text-6xl lg:text-7xl", i >= 2 && "hidden sm:block")}
+                style={{
+                  right: `${[6, 30, 18, 42][i]}%`,
+                  top: `${[10, 5, 40, 36][i]}%`,
+                  transform: `rotate(${[-14, 10, 8, -8][i]}deg)`,
+                }}
+              >
+                {e}
+              </span>
+            ))}
+          </div>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
         </>
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/10" />
       <div className="relative mx-auto flex max-w-6xl flex-col gap-4 px-4 pb-5 pt-12 sm:flex-row sm:items-end sm:px-6 sm:pb-6 sm:pt-20">
         <StoreLogo name={menu.store} logo={menu.logo} />
         <div className="min-w-0 flex-1">
@@ -223,7 +262,7 @@ function MenuHeader({ menu, total, ordering }: { menu: PublicMenu; total: number
           </p>
         </div>
         {ordering ? (
-          <p className="inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-amber-400 px-3 py-1.5 text-sm font-bold text-stone-900 shadow-lg sm:self-end">
+          <p className="relative inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-[var(--m-hl)] px-3 py-1.5 text-sm font-bold text-[var(--m-hl-ink)] shadow-lg sm:self-end">
             <Smartphone className="size-4" />
             Mesa {menu.table} · peça pelo celular
           </p>
@@ -239,8 +278,8 @@ function StoreLogo({ name, logo }: { name: string; logo?: string | null }) {
       {logo ? (
         <img src={logo} alt={`Logo ${name}`} className="size-full object-contain p-1" />
       ) : (
-        <span className="text-3xl font-black text-stone-800 sm:text-5xl" aria-hidden>
-          {name.trim().charAt(0).toUpperCase() || <ChefHat className="size-9 text-amber-600" />}
+        <span className="text-3xl font-black text-[var(--m-accent)] sm:text-5xl" aria-hidden>
+          {name.trim().charAt(0).toUpperCase() || <ChefHat className="size-9" />}
         </span>
       )}
     </div>
@@ -248,6 +287,7 @@ function StoreLogo({ name, logo }: { name: string; logo?: string | null }) {
 }
 
 function SectionChip({ name, count, active }: { name: string; count: number; active: boolean }) {
+  const emoji = sectionEmoji(name)
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" })
@@ -261,11 +301,14 @@ function SectionChip({ name, count, active }: { name: string; count: number; act
       onClick={() => document.getElementById(sectionId(name))?.scrollIntoView({ behavior: "smooth", block: "start" })}
       className={cn(
         "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition",
-        active ? "bg-stone-900 text-white shadow" : "bg-white text-stone-700 ring-1 ring-stone-200 hover:ring-stone-300"
+        active
+          ? "bg-[var(--m-accent)] text-[var(--m-ink)] shadow-md"
+          : "bg-white text-stone-700 ring-1 ring-stone-200 hover:ring-[var(--m-accent)]"
       )}
     >
+      <span aria-hidden>{emoji}</span>
       {name}
-      <span className={cn("text-xs tabular-nums", active ? "text-white/60" : "text-stone-400")}>{count}</span>
+      <span className={cn("text-xs tabular-nums", active ? "opacity-70" : "text-stone-400")}>{count}</span>
     </button>
   )
 }
@@ -290,7 +333,7 @@ function SearchField({ value, onChange }: { value: string; onChange: (value: str
       </button>
       <label
         className={cn(
-          "items-center gap-2 rounded-full bg-white px-3.5 py-2 text-stone-900 ring-1 ring-stone-200 focus-within:ring-2 focus-within:ring-amber-500",
+          "items-center gap-2 rounded-full bg-white px-3.5 py-2 text-stone-900 ring-1 ring-stone-200 focus-within:ring-2 focus-within:ring-[var(--m-accent)]",
           open ? "absolute inset-x-4 flex sm:static sm:w-72" : "hidden sm:flex sm:w-72"
         )}
       >
@@ -355,11 +398,13 @@ function useActiveSection(names: string[]) {
 
 function ItemCard({
   item,
+  emoji,
   quantity,
   onOpen,
   onQuickAdd,
 }: {
   item: MenuItem
+  emoji: string
   quantity: number
   onOpen: () => void
   onQuickAdd?: () => void
@@ -372,7 +417,7 @@ function ItemCard({
         onClick={onOpen}
         className={cn(
           "flex h-full w-full gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-stone-200/70 transition hover:shadow-md hover:ring-stone-300 active:scale-[0.99]",
-          quantity > 0 && "ring-2 ring-amber-400 hover:ring-amber-400",
+          quantity > 0 && "ring-2 ring-[var(--m-accent)] hover:ring-[var(--m-accent)]",
           item.sold_out && "opacity-60"
         )}
       >
@@ -387,19 +432,19 @@ function ItemCard({
                 Esgotado
               </span>
             ) : (
-              <span className="text-base font-bold tabular-nums text-amber-700">{money(item.price)}</span>
+              <span className="text-base font-extrabold tabular-nums text-[var(--m-price)]">{money(item.price)}</span>
             )}
             {extras > 0 && !item.sold_out ? (
-              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+              <span className="rounded-full bg-[var(--m-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--m-price)]">
                 + adicionais
               </span>
             ) : null}
           </span>
         </div>
-        <ItemImage item={item} className="size-24 rounded-xl" />
+        <ItemImage item={item} emoji={emoji} className="size-24 rounded-xl" />
       </button>
       {quantity > 0 ? (
-        <span className="absolute -left-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold tabular-nums text-stone-900 shadow ring-2 ring-white">
+        <span className="absolute -left-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--m-hl)] px-1.5 text-xs font-bold tabular-nums text-[var(--m-hl-ink)] shadow ring-2 ring-white">
           {quantity}
         </span>
       ) : null}
@@ -408,7 +453,7 @@ function ItemCard({
           type="button"
           aria-label={`Adicionar ${item.name} ao pedido`}
           onClick={onQuickAdd}
-          className="absolute bottom-1.5 right-1.5 flex size-9 items-center justify-center rounded-full bg-stone-900 text-white shadow-lg ring-2 ring-white active:scale-95"
+          className="absolute bottom-1.5 right-1.5 flex size-9 items-center justify-center rounded-full bg-[var(--m-accent)] text-[var(--m-ink)] shadow-lg ring-2 ring-white transition hover:scale-105 active:scale-95"
         >
           <Plus className="size-5" />
         </button>
@@ -417,7 +462,7 @@ function ItemCard({
   )
 }
 
-function ItemImage({ item, className }: { item: MenuItem; className?: string }) {
+function ItemImage({ item, emoji, className }: { item: MenuItem; emoji?: string; className?: string }) {
   if (item.image_url) {
     return (
       <img
@@ -428,15 +473,55 @@ function ItemImage({ item, className }: { item: MenuItem; className?: string }) 
       />
     )
   }
-  // Sem foto: bloco discreto com a inicial (não compete com os pratos que têm foto).
-  const [from, to] = PLACEHOLDER_TONES[hash(item.name) % PLACEHOLDER_TONES.length]
+  // Sem foto: emoji da seção num fundo da cor da casa (com leve variação por item).
+  const tilt = (hash(item.name) % 5) * 4 - 8
   return (
     <div
       aria-hidden
-      className={cn("flex shrink-0 items-center justify-center bg-gradient-to-br", from, to, item.sold_out && "grayscale", className)}
+      className={cn("relative flex shrink-0 items-center justify-center overflow-hidden bg-[var(--m-soft)]", item.sold_out && "grayscale", className)}
     >
-      <span className="text-3xl font-black text-stone-900/25">{item.name.trim().charAt(0).toUpperCase()}</span>
+      <span
+        className="pointer-events-none absolute inset-0 opacity-[0.12]"
+        style={{ backgroundImage: "radial-gradient(var(--m-accent) 0.8px, transparent 1.2px)", backgroundSize: "10px 10px" }}
+      />
+      <span className="relative text-4xl drop-shadow-sm" style={{ transform: `rotate(${tilt}deg)` }}>
+        {emoji ?? sectionEmoji(item.section)}
+      </span>
     </div>
+  )
+}
+
+/** Destaques: os itens com foto, em faixa horizontal (só aparece se a casa tiver fotos). */
+function Highlights({ items, onOpen }: { items: MenuItem[]; onOpen: (item: MenuItem) => void }) {
+  const list = items.filter((i) => i.image_url && !i.sold_out).slice(0, 10)
+  if (list.length < 2) return null
+  return (
+    <section className="pt-6">
+      <div className="flex items-center gap-2 px-1 pb-3">
+        <span aria-hidden className="text-xl">⭐</span>
+        <h2 className="text-lg font-extrabold tracking-tight text-stone-900 sm:text-xl">Destaques da casa</h2>
+      </div>
+      <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:px-6">
+        {list.map((item) => (
+          <li key={item.id} className="w-44 shrink-0 snap-start sm:w-56">
+            <button
+              type="button"
+              onClick={() => onOpen(item)}
+              className="group relative block aspect-[4/5] w-full overflow-hidden rounded-3xl text-left shadow-md active:scale-[0.98]"
+            >
+              <img src={item.image_url ?? ""} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition duration-300 group-hover:scale-105" />
+              <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+              <span className="absolute inset-x-0 bottom-0 p-3 text-white">
+                <span className="line-clamp-2 text-sm font-bold leading-tight">{item.name}</span>
+                <span className="mt-1.5 inline-block rounded-full bg-[var(--m-hl)] px-2 py-0.5 text-xs font-extrabold tabular-nums text-[var(--m-hl-ink)]">
+                  {money(item.price)}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -468,7 +553,7 @@ function ItemSheet({ item, onClose }: { item: MenuItem; onClose: () => void }) {
         <div className="px-5 pt-5">
           <h3 className="text-2xl font-bold leading-tight text-stone-900">{item.name}</h3>
           {item.description ? <p className="mt-2 text-[15px] leading-relaxed text-stone-600">{item.description}</p> : null}
-          <p className="mt-4 text-2xl font-extrabold tabular-nums text-amber-700">
+          <p className="mt-4 text-2xl font-extrabold tabular-nums text-[var(--m-price)]">
             {item.sold_out ? <span className="text-red-600">Esgotado hoje</span> : money(item.price)}
           </p>
 
@@ -491,7 +576,7 @@ function ItemSheet({ item, onClose }: { item: MenuItem; onClose: () => void }) {
             </div>
           ))}
 
-          <p className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-center text-sm font-medium text-amber-900">
+          <p className="mt-6 rounded-xl bg-[var(--m-soft)] px-4 py-3 text-center text-sm font-medium text-stone-800">
             Peça ao garçom informando o nome do prato.
           </p>
         </div>
@@ -538,15 +623,6 @@ function EmptyState({ title, text }: { title: string; text: string }) {
   )
 }
 
-const PLACEHOLDER_TONES: Array<[string, string]> = [
-  ["from-amber-100", "to-orange-200"],
-  ["from-rose-100", "to-red-200"],
-  ["from-emerald-100", "to-teal-200"],
-  ["from-orange-100", "to-amber-200"],
-  ["from-lime-100", "to-green-200"],
-  ["from-stone-100", "to-stone-200"],
-]
-
 function hash(text: string) {
   let h = 0
   for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0
@@ -567,9 +643,9 @@ function groupSections(menu: PublicMenu | null | undefined) {
   return [...map.entries()].map(([name, items]) => ({ name, items }))
 }
 
-function Shell({ children, padBottom }: { children: React.ReactNode; padBottom?: boolean }) {
+function Shell({ children, padBottom, theme }: { children: React.ReactNode; padBottom?: boolean; theme?: string | null }) {
   return (
-    <div className="min-h-screen bg-[#faf7f2] text-stone-900 antialiased">
+    <div className="min-h-screen bg-[var(--m-page)] text-stone-900 antialiased" style={menuThemeStyle(menuTheme(theme))}>
       {children}
       <div className={cn("flex items-center justify-center gap-1 pt-2 text-[11px] text-stone-400", padBottom ? "pb-28" : "pb-8")}>
         <UtensilsCrossed className="size-3" />

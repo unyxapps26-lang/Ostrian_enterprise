@@ -1,14 +1,17 @@
 import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ImagePlus, Palette, Trash2 } from "lucide-react"
+import { Check, ImagePlus, Palette, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { removeProductImage, uploadMenuBrandImage } from "@/services/productImages"
+import { cn } from "@/lib/utils"
 import { getPublicMenu, saveMenuBranding, type MenuBranding } from "@/services/tablesApi"
 
-const EMPTY: MenuBranding = { logo: null, cover: null, tagline: null }
+import { MENU_THEMES, menuTheme } from "./menuThemes"
+
+const EMPTY: MenuBranding = { logo: null, cover: null, tagline: null, theme: null }
 
 /** Logo, foto de capa e frase da casa, mostrados no topo do cardápio do cliente. */
 export function MenuBrandingSection({ orgId, store }: { orgId: string; store: string }) {
@@ -17,7 +20,12 @@ export function MenuBrandingSection({ orgId, store }: { orgId: string; store: st
     queryKey: ["menu-branding", orgId],
     queryFn: async () => {
       const menu = await getPublicMenu(orgId, null)
-      return { logo: menu?.logo ?? null, cover: menu?.cover ?? null, tagline: menu?.tagline ?? null } satisfies MenuBranding
+      return {
+        logo: menu?.logo ?? null,
+        cover: menu?.cover ?? null,
+        tagline: menu?.tagline ?? null,
+        theme: menu?.theme ?? null,
+      } satisfies MenuBranding
     },
     staleTime: 60_000,
   })
@@ -61,6 +69,7 @@ export function MenuBrandingSection({ orgId, store }: { orgId: string; store: st
 
   const busy = save.isPending || uploading !== null
   const taglineChanged = (draft.tagline ?? "") !== (current.data?.tagline ?? "")
+  const theme = menuTheme(draft.theme)
 
   return (
     <section className="space-y-3 rounded-lg border p-3">
@@ -70,9 +79,12 @@ export function MenuBrandingSection({ orgId, store }: { orgId: string; store: st
       </h3>
 
       {/* Prévia do topo do cardápio */}
-      <div className="relative overflow-hidden rounded-lg bg-gradient-to-br from-stone-900 via-stone-800 to-amber-900 text-white">
+      <div
+        className="relative overflow-hidden rounded-lg text-white"
+        style={{ backgroundImage: `linear-gradient(135deg, ${theme.hero[0]}, ${theme.hero[1]} 55%, ${theme.hero[2]})` }}
+      >
         {draft.cover ? <img src={draft.cover} alt="" className="absolute inset-0 size-full object-cover" /> : null}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/10" />
+        <div className={cn("absolute inset-0", draft.cover ? "bg-gradient-to-t from-black/75 via-black/35 to-black/10" : "bg-gradient-to-t from-black/30 to-transparent")} />
         <div className="relative flex items-end gap-3 p-3 pt-10">
           <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white text-xl font-black text-stone-800 shadow ring-2 ring-white">
             {draft.logo ? <img src={draft.logo} alt="Logo" className="size-full object-contain" /> : store.trim().charAt(0).toUpperCase()}
@@ -81,6 +93,38 @@ export function MenuBrandingSection({ orgId, store }: { orgId: string; store: st
             <p className="truncate text-base font-extrabold leading-tight">{store}</p>
             {draft.tagline ? <p className="truncate text-xs text-white/80">{draft.tagline}</p> : null}
           </div>
+        </div>
+      </div>
+
+      <div>
+        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Cores do cardápio: {theme.label}</p>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Cores do cardápio">
+          {MENU_THEMES.map((t) => {
+            const selected = t.id === theme.id
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={t.label}
+                title={t.label}
+                disabled={busy}
+                onClick={() => {
+                  const next = { ...draft, theme: t.id }
+                  setDraft(next)
+                  save.mutate(next)
+                }}
+                className={cn(
+                  "relative flex size-9 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition hover:scale-110 disabled:opacity-60",
+                  selected ? "ring-2 ring-foreground" : "ring-1 ring-border"
+                )}
+                style={{ backgroundImage: `linear-gradient(135deg, ${t.hero[1]} 50%, ${t.accent} 50%)` }}
+              >
+                {selected ? <Check className="size-4 text-white drop-shadow" /> : null}
+              </button>
+            )
+          })}
         </div>
       </div>
 

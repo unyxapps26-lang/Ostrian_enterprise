@@ -86,7 +86,7 @@ export function ItemOrderSheet({ item, image, onAdd, onClose }: { item: PublicMe
             {tried && problem ? <p className="text-center text-sm font-medium text-red-600">{problem}</p> : null}
             <div className="flex items-center gap-3">
               <QtyStepper value={qty} onChange={(v) => setQty(Math.max(1, v))} label={item.name} />
-              <button type="button" onClick={add} className="flex h-12 flex-1 items-center justify-between rounded-2xl bg-stone-900 px-5 font-bold text-white active:scale-[0.99]">
+              <button type="button" onClick={add} className="flex h-12 flex-1 items-center justify-between rounded-2xl bg-[var(--m-accent)] px-5 font-bold text-[var(--m-ink)] active:scale-[0.99]">
                 <span>Adicionar</span>
                 <span className="tabular-nums">{money(total)}</span>
               </button>
@@ -99,7 +99,7 @@ export function ItemOrderSheet({ item, image, onAdd, onClose }: { item: PublicMe
       <div className="px-5 pb-6 pt-5">
         <h3 className="text-2xl font-bold leading-tight text-stone-900">{item.name}</h3>
         {item.description ? <p className="mt-2 text-[15px] leading-relaxed text-stone-600">{item.description}</p> : null}
-        <p className="mt-3 text-xl font-extrabold tabular-nums text-amber-700">{money(item.price)}</p>
+        <p className="mt-3 text-xl font-extrabold tabular-nums text-[var(--m-price)]">{money(item.price)}</p>
 
         {item.options.map((group) => {
           const single = group.max === 1
@@ -123,7 +123,7 @@ export function ItemOrderSheet({ item, image, onAdd, onClose }: { item: PublicMe
                         name={group.id}
                         checked={on}
                         onChange={() => setChosen((c) => toggleOption(item, c, group.id, option.id))}
-                        className="size-5 accent-stone-900"
+                        className="size-5 accent-[var(--m-accent)]"
                       />
                       <span className="flex-1 text-stone-800">{option.name}</span>
                       <span className="shrink-0 font-semibold tabular-nums text-stone-600">{option.price > 0 ? `+ ${money(option.price)}` : ""}</span>
@@ -185,7 +185,7 @@ export function CartSheet({
             type="button"
             disabled={sending || cart.length === 0}
             onClick={onSend}
-            className="flex h-12 w-full items-center justify-between rounded-2xl bg-amber-600 px-5 font-bold text-white disabled:opacity-60"
+            className="flex h-12 w-full items-center justify-between rounded-2xl bg-[var(--m-accent)] px-5 font-bold text-[var(--m-ink)] disabled:opacity-60"
           >
             <span>{sending ? "Enviando..." : "Enviar pedido"}</span>
             <span className="tabular-nums">{money(cartTotal(cart))}</span>
@@ -194,7 +194,7 @@ export function CartSheet({
       }
     >
       <div className="px-5 pb-4 pt-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-700">Mesa {table}</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-[var(--m-price)]">Mesa {table}</p>
         <h3 className="text-2xl font-bold text-stone-900">Seu pedido</h3>
         {cart.length === 0 ? <p className="py-10 text-center text-stone-500">Seu pedido está vazio.</p> : null}
         <ul className="mt-3 divide-y divide-stone-100">
@@ -203,7 +203,7 @@ export function CartSheet({
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-stone-900">{line.name}</p>
                 {line.option_names.length ? <p className="text-sm text-stone-500">{line.option_names.join(", ")}</p> : null}
-                {line.notes ? <p className="text-sm italic text-amber-700">“{line.notes}”</p> : null}
+                {line.notes ? <p className="text-sm italic text-[var(--m-price)]">“{line.notes}”</p> : null}
                 <p className="mt-0.5 text-sm font-semibold tabular-nums text-stone-700">{money(line.unit_price * line.quantity)}</p>
               </div>
               <QtyStepper small value={line.quantity} onChange={(v) => onQty(line.key, v)} label={line.name} />
@@ -308,18 +308,18 @@ export function TableActions({
     <div className="space-y-2">
       <div className="flex gap-2">
         <button type="button" className={action} disabled={calling !== null} onClick={() => onCall("waiter")}>
-          <HandPlatter className="size-5 text-amber-700" />
+          <HandPlatter className="size-5 text-[var(--m-accent)]" />
           Chamar garçom
         </button>
         <button type="button" className={action} disabled={calling !== null} onClick={() => onCall("bill")}>
-          <ReceiptText className="size-5 text-amber-700" />
+          <ReceiptText className="size-5 text-[var(--m-accent)]" />
           Pedir a conta
         </button>
         <button type="button" className={action} onClick={onOrders}>
           <span className="relative">
-            <ShoppingBag className="size-5 text-amber-700" />
+            <ShoppingBag className="size-5 text-[var(--m-accent)]" />
             {ordersCount > 0 ? (
-              <span className="absolute -right-2.5 -top-1.5 rounded-full bg-amber-600 px-1.5 text-[10px] font-bold text-white">{ordersCount}</span>
+              <span className="absolute -right-2.5 -top-1.5 rounded-full bg-[var(--m-hl)] px-1.5 text-[10px] font-bold text-[var(--m-hl-ink)]">{ordersCount}</span>
             ) : null}
           </span>
           Meus pedidos
@@ -342,9 +342,9 @@ export function CartBar({ cart, onOpen }: { cart: CartLine[]; onOpen: () => void
       <button
         type="button"
         onClick={onOpen}
-        className="mx-auto flex h-14 w-full max-w-md items-center gap-3 rounded-2xl bg-stone-900 px-5 font-bold text-white shadow-2xl active:scale-[0.99]"
+        className="mx-auto flex h-14 w-full max-w-md items-center gap-3 rounded-2xl bg-[var(--m-accent)] px-5 font-bold text-[var(--m-ink)] shadow-2xl active:scale-[0.99]"
       >
-        <span className="flex size-8 items-center justify-center rounded-full bg-amber-500 text-sm tabular-nums text-stone-900">{cartCount(cart)}</span>
+        <span className="flex size-8 items-center justify-center rounded-full bg-[var(--m-hl)] text-sm tabular-nums text-[var(--m-hl-ink)]">{cartCount(cart)}</span>
         <span className="flex-1 text-left">Ver pedido</span>
         <span className="tabular-nums">{money(cartTotal(cart))}</span>
       </button>

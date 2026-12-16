@@ -34,14 +34,17 @@ export function TableBillsWorkspace({
   branchId,
   operator,
   onUnlock,
+  initialOrderId = null,
 }: {
   branchId: string
+  /** Já abre com esta comanda escolhida (ex.: "Cobrar" na aba Delivery). */
+  initialOrderId?: string | null
   /** Caixa e operador liberados no PDV; null enquanto o PDV estiver bloqueado. */
   operator: PdvOperator | null
   onUnlock: () => void
 }) {
   const orders = useOpenTableOrders(branchId || null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialOrderId)
 
   const list = (orders.data ?? []).filter((order) => activeItems(order).length > 0)
   const requested = list.filter((order) => order.status === "bill_requested")
@@ -183,7 +186,7 @@ function BillPanel({
     setError(null)
     if (!Number.isFinite(feePct) || feePct < 0 || feePct > 20) return setError("A taxa de serviço vai de 0 a 20%.")
     if (!Number.isFinite(discount) || discount < 0 || discount > subtotal + fee) return setError("Desconto inválido.")
-    setPayments([])
+    setPayments(deliveryPreset(order, total))
     setPayOpen(true)
   }
 
@@ -437,4 +440,17 @@ function BillPanel({
       </Dialog>
     </div>
   )
+}
+
+/** Delivery: já abre o pagamento na forma combinada com o cliente (dinheiro com o valor do troco). */
+function deliveryPreset(order: TableOrder, total: number): PaymentEntry[] {
+  if (order.service_type !== "delivery") return []
+  const method = ({ cash: "cash", pix: "pix", credit: "credit_card", debit: "debit_card" } as const)[
+    order.delivery_payment as "cash" | "pix" | "credit" | "debit"
+  ]
+  if (!method) return []
+  if (method === "cash" && order.delivery_change_for && order.delivery_change_for > total) {
+    return [{ method, amount: order.delivery_change_for.toFixed(2) }]
+  }
+  return withPaymentMethod([], method, total)
 }

@@ -3,7 +3,8 @@ import type { TableOrder, TableOrderItem } from "@/services/tablesApi"
 
 import { optionsLabel } from "./menuOptions"
 import { THERMAL_BASE_STYLES } from "./thermalPrint"
-import { activeItems, orderTitle } from "./tableMath"
+import { readDetails, paymentLine } from "./deliveryInfo"
+import { activeItems, orderSubtotal, orderTitle } from "./tableMath"
 
 // Impressões da conta do restaurante na bobina térmica de 80 mm:
 // - conferência (pré-conta): o cliente confere antes de pagar; não é documento fiscal;
@@ -33,7 +34,7 @@ type BillOrder = Pick<
   TableOrder,
   "label" | "code" | "guests" | "opened_at" | "opened_by_name" | "customer_name" | "service_type" | "pickup_at" | "table_order_items"
 > &
-  Partial<Pick<TableOrder, "delivery_address" | "customer_phone">>
+  Partial<Pick<TableOrder, "delivery_address" | "customer_phone" | "delivery_details" | "delivery_payment" | "delivery_change_for" | "notes">>
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 const qty = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(3).replace(/0+$/, "").replace(".", ","))
@@ -85,7 +86,7 @@ function orderInfo(order: BillOrder) {
   return `<div class="label">${escapeHtml(orderTitle(order))}</div>
     <div class="center small">${lines.join(" · ")}</div>
     ${waiter ? `<div class="center small">Garçom: ${escapeHtml(waiter)}</div>` : ""}
-    ${order.service_type === "delivery" && order.delivery_address ? `<div class="center small">Entrega: ${escapeHtml(order.delivery_address)}${order.customer_phone ? ` · ${escapeHtml(order.customer_phone)}` : ""}</div>` : ""}`
+    ${order.service_type === "delivery" ? deliveryBlock(order) : ""}`
 }
 
 function itemsBlock(order: BillOrder) {
@@ -164,4 +165,18 @@ export function buildBillReceiptHtml(
     <div class="center small">${dateTime(now)}</div>
     <div class="center" style="margin-top:2mm;font-size:15px">Obrigado e volte sempre!</div>`
   )
+}
+
+/** Para o motoboy: endereço, referência, telefone, pagamento/troco e observação. */
+function deliveryBlock(order: BillOrder) {
+  const details = readDetails(order.delivery_details)
+  const pay = paymentLine(order.delivery_payment, order.delivery_change_for, orderSubtotal(order))
+  return [
+    order.delivery_address ? `<div class="center small">Entrega: ${escapeHtml(order.delivery_address)}</div>` : "",
+    details?.cep ? `<div class="center small">CEP ${escapeHtml(details.cep)}</div>` : "",
+    details?.reference ? `<div class="center small">Ref.: ${escapeHtml(details.reference)}</div>` : "",
+    order.customer_phone ? `<div class="center small">Tel.: ${escapeHtml(order.customer_phone)}</div>` : "",
+    pay ? `<div class="center"><b>PAGAMENTO: ${escapeHtml(pay.toUpperCase())}</b></div>` : "",
+    order.notes ? `<div class="center small">Obs.: ${escapeHtml(order.notes)}</div>` : "",
+  ].join("")
 }

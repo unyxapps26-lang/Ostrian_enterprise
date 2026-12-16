@@ -113,3 +113,13 @@ export function unseenKitchenItems(
     }))
     .filter((group) => group.items.length > 0)
 }
+
+/** Situação do pedido de balcão/retirada (o card não é de mesa, então o texto muda). */
+export function takeawayStatus(order: TableOrder) {
+  const items = order.table_order_items.filter((item) => item.status !== "cancelled")
+  if (order.status === "bill_requested") return "Conta pedida"
+  if (items.length === 0) return "Sem itens"
+  if (items.some((item) => item.status === "ready")) return "Pronto"
+  if (items.some((item) => kitchenPending(item))) return "Na cozinha"
+  return "Entregue"
+}

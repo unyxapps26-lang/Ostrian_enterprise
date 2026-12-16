@@ -23,6 +23,7 @@ import {
   openDeliveryOrder,
   saveReservation,
   setDeliveryDispatched,
+  setDeliveryPayment,
   setReservationStatus,
   listOpenTableOrders,
   listRestaurantTables,
@@ -145,6 +146,7 @@ export const useMoveTableOrderItems = () => useOrdersMutation(moveTableOrderItem
 export const useSplitTableOrder = () => useOrdersMutation(splitTableOrder, "Conta dividida.", [], false)
 export const useOpenDeliveryOrder = () => useOrdersMutation(openDeliveryOrder, undefined, [], false)
 export const useSetDeliveryDispatched = () => useOrdersMutation(setDeliveryDispatched)
+export const useSetDeliveryPayment = () => useOrdersMutation(setDeliveryPayment, "Forma de pagamento atualizada.")
 
 /** Reservas do dia (fromIso até toIso) da filial. */
 export function useReservations(branchId: string | null, fromIso: string, toIso: string) {

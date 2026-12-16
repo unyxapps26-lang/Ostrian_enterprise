@@ -502,40 +502,6 @@ test("waiter splits the bill by items and merges tables", async ({ page }) => {
   expect(calls.move_table_order_items[0]).toEqual({ p_items: ["i-1", "i-2", "i-3"], p_target: "o-2" })
 })
 
-test("delivery opens with address and fee, then goes out for delivery", async ({ page }) => {
-  const calls: Record<string, unknown[]> = { open_delivery_order: [], set_delivery_dispatched: [] }
-  const orders = structuredClone(openOrders) as Array<Record<string, unknown>>
-  orders.push({
-    ...structuredClone(openOrders[0]), id: "o-d", table_id: null, code: 9, label: "Delivery", service_type: "delivery",
-    customer_name: "Carla", customer_phone: "11999990000", delivery_address: "Rua das Flores, 10", delivery_fee: 7,
-    pickup_at: new Date(Date.now() + 40 * 60000).toISOString(), dispatched_at: null, table_order_items: [],
-  })
-  await mockRestaurant(page, calls, () => orders)
-  await page.setViewportSize({ width: 1400, height: 1000 })
-  await page.goto("/app/pos/tables")
-  await expect(page.getByRole("heading", { name: "Mesas" }).first()).toBeVisible({ timeout: 20_000 })
-
-  await page.getByRole("button", { name: "Delivery", exact: true }).first().click()
-  const dialog = page.getByRole("dialog", { name: "Pedido de delivery" })
-  await dialog.getByLabel("Nome do cliente").fill("Carla")
-  await dialog.getByLabel("Telefone").fill("11999990000")
-  await dialog.getByLabel("Endereço de entrega").fill("Rua das Flores, 10")
-  await dialog.getByLabel("Taxa de entrega (R$)").fill("7")
-  await dialog.getByRole("button", { name: "Abrir pedido" }).click()
-  await expect.poll(() => calls.open_delivery_order.length).toBe(1)
-  expect(calls.open_delivery_order[0]).toMatchObject({ p_customer_name: "Carla", p_address: "Rua das Flores, 10", p_fee: 7 })
-  // A comanda nova abre sozinha: espera abrir para fechar.
-  const opened = page.getByRole("dialog", { name: /Delivery · Carla/ })
-  await expect(opened).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(opened).toHaveCount(0)
-
-  await expect(page.getByText("Rua das Flores, 10")).toBeVisible()
-  await page.getByRole("button", { name: "Saiu para entrega Delivery · Carla" }).click()
-  await expect.poll(() => calls.set_delivery_dispatched.length).toBe(1)
-  expect(calls.set_delivery_dispatched[0]).toEqual({ p_order: "o-d", p_dispatched: true })
-})
-
 test("reservation shows on the table and seats the guests when they arrive", async ({ page }) => {
   const calls: Record<string, unknown[]> = { open_table_order: [], set_reservation_status: [] }
   reservations.push({
@@ -721,4 +687,81 @@ test("customer orders from the table QR code and calls the waiter", async ({ pag
   await page.getByRole("button", { name: "Chamar garçom" }).click()
   await expect.poll(() => waiter).toEqual([{ p_table: token, p_kind: "waiter" }])
   await expect(page.getByText("Já avisamos o garçom")).toBeVisible()
+})
+
+test("cashier takes a delivery order in the PDV Delivery tab and charges it", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { open_delivery_order: [], set_delivery_dispatched: [] }
+  const orders = structuredClone(openOrders) as Array<Record<string, unknown>>
+  orders[0].status = "open"
+  orders.push({
+    ...structuredClone(openOrders[0]), id: "o-d", table_id: null, code: 9, label: "Delivery", status: "open", service_type: "delivery",
+    customer_name: "Carla", customer_phone: "11999990000", delivery_address: "Rua das Flores, 10", delivery_fee: 7,
+    delivery_payment: "cash", delivery_change_for: 100,
+    pickup_at: new Date(Date.now() + 40 * 60000).toISOString(), dispatched_at: null,
+    table_order_items: [item("i-d1", { order_id: "o-d", product_id: "p-fries", product_name: "Batata frita", unit_price: 18, status: "ready" })],
+  })
+  await mockRestaurant(page, calls, () => orders)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/sell")
+  const unlock = page.getByRole("dialog", { name: "Liberar PDV" })
+  await unlock.getByLabel("Senha do PDV").fill("1234", { timeout: 20_000 })
+  await unlock.getByRole("button", { name: "Liberar venda" }).click()
+  await expect(unlock).toHaveCount(0)
+
+  // No restaurante a aba "Produção" virou "Delivery".
+  await expect(page.getByRole("button", { name: /^Produção/ })).toHaveCount(0)
+  await page.getByRole("button", { name: /^Delivery/ }).click()
+  await expect(page.getByText("Rua das Flores, 10")).toBeVisible()
+  await expect(page.getByText("1× Batata frita")).toBeVisible()
+
+  await page.getByRole("button", { name: "Saiu para entrega Delivery · Carla" }).click()
+  await expect.poll(() => calls.set_delivery_dispatched).toEqual([{ p_order: "o-d", p_dispatched: true }])
+
+  await expect(page.getByText("troco para R$ 100,00")).toBeVisible()
+
+  await page.getByRole("button", { name: "Novo delivery" }).click()
+  const dialog = page.getByRole("dialog", { name: "Pedido de delivery" })
+  await dialog.getByLabel("Telefone").fill("11988887777")
+  await dialog.getByLabel("Nome do cliente").fill("Rui")
+  await dialog.getByLabel("Rua").fill("Av. Brasil")
+  await dialog.getByLabel("Número").fill("200")
+  await dialog.getByLabel("Bairro").fill("Jardim")
+  await dialog.getByLabel("Ponto de referência").fill("Portão azul")
+  await dialog.getByLabel("Taxa de entrega (R$)").fill("7")
+  // Sem forma de pagamento não abre.
+  await dialog.getByRole("button", { name: "Abrir pedido e lançar itens" }).click()
+  await expect(dialog).toContainText("Escolha a forma de pagamento.")
+  await dialog.getByRole("button", { name: "Dinheiro" }).click()
+  await dialog.getByLabel("Troco para (R$)").fill("100")
+  await dialog.getByLabel("Observação do pedido").fill("Interfone quebrado")
+  await dialog.getByRole("button", { name: "Abrir pedido e lançar itens" }).click()
+  await expect.poll(() => calls.open_delivery_order.length).toBe(1)
+  expect(calls.open_delivery_order[0]).toMatchObject({
+    p_customer_name: "Rui",
+    p_customer_phone: "(11) 98888-7777",
+    p_address: "Av. Brasil, 200 - Jardim",
+    p_fee: 7,
+    p_payment: "cash",
+    p_change_for: 100,
+    p_notes: "Interfone quebrado",
+    p_details: { street: "Av. Brasil", number: "200", district: "Jardim", reference: "Portão azul" },
+  })
+  // O pedido novo abre no cardápio para lançar os itens.
+  const items = page.getByRole("dialog", { name: /Delivery · Carla/ })
+  await expect(items).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(items).toHaveCount(0)
+
+  // Cobrar leva para a aba Mesas já com o pedido escolhido.
+  await page.getByRole("button", { name: "Cobrar Delivery · Carla" }).click()
+  await expect(page.getByRole("button", { name: /Delivery · Carla/ })).toHaveAttribute("aria-pressed", "true")
+})
+
+test("the Mesas screen has no delivery: it lives in the PDV", async ({ page }) => {
+  await mockRestaurant(page, {})
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/tables")
+  await expect(page.getByRole("button", { name: "Retirada", exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole("button", { name: "Delivery", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Delivery\s*\d/ })).toHaveCount(0)
 })

@@ -23,6 +23,7 @@ import {
   Utensils,
   X,
   Armchair,
+  Bike,
   ChevronUp,
   LayoutGrid,
   Maximize2,
@@ -81,6 +82,7 @@ import { CartDiscountField } from "@/features/pos/CartDiscountField"
 import { cartDiscountAmount } from "@/features/pos/cartDiscount"
 import { CustomerField } from "@/features/pos/CustomerField"
 import { ProductOptionsDialog, type ProductOptions } from "@/features/pos/ProductOptionsDialog"
+import { DeliveryWorkspace } from "@/features/restaurant/DeliveryWorkspace"
 import { TableBillsWorkspace } from "@/features/restaurant/TableBillsWorkspace"
 import { useOpenTableOrders } from "@/hooks/useTables"
 import { useAppStore } from "@/store/useAppStore"
@@ -219,7 +221,7 @@ function saveOperatorUnlock(value: OperatorUnlock | null) {
   }
 }
 
-type PosWorkspace = "sale" | "production" | "tables"
+type PosWorkspace = "sale" | "production" | "tables" | "delivery"
 
 function emptyDeliveryForm(): DeliveryFormState {
   return {
@@ -480,6 +482,8 @@ export function PosSellPage({
 
   const [search, setSearch] = useState("")
   const [workspace, setWorkspace] = useState<PosWorkspace>(initialWorkspace)
+  /** "Cobrar" na aba Delivery abre a aba Mesas já com o pedido escolhido. */
+  const [chargeOrderId, setChargeOrderId] = useState<string | null>(null)
   const [productsExpanded, setProductsExpanded] = useState(true)
   const [categoryFilter, setCategoryFilter] = useState("all")
   const [draftBranchId, setDraftBranchId] = useState(selectedBranchId ?? "")
@@ -731,12 +735,16 @@ export function PosSellPage({
   const selectedCartItem =
     cart.find((item) => item.key === selectedCartItemKey) ?? cart.at(-1) ?? null
   const editingCartItem = editingLine ? cart.find((item) => item.key === editingLine.key) ?? null : null
-  const productionWorkspace = canOpenProduction && workspace === "production"
   const isRestaurantPos = organizationMode === "restaurant"
+  // No restaurante a aba "Produção" (encomendas da padaria) dá lugar ao Delivery: o pedido vira
+  // comanda e vai para a tela Cozinha e a impressora.
+  const productionWorkspace = canOpenProduction && !isRestaurantPos && workspace === "production"
   const tablesWorkspace = isRestaurantPos && workspace === "tables"
-  const saleWorkspace = !productionWorkspace && !tablesWorkspace
+  const deliveryWorkspace = isRestaurantPos && (workspace === "delivery" || workspace === "production")
+  const saleWorkspace = !productionWorkspace && !tablesWorkspace && !deliveryWorkspace
   const tableOrders = useOpenTableOrders(isRestaurantPos && branchId ? branchId : null)
   const billsRequested = (tableOrders.data ?? []).filter((order) => order.status === "bill_requested").length
+  const deliveryCount = (tableOrders.data ?? []).filter((order) => order.service_type === "delivery" || order.service_type === "pickup").length
 
   function focusSearch() {
     window.setTimeout(() => searchRef.current?.focus(), 0)
@@ -1929,7 +1937,23 @@ export function PosSellPage({
                 <ShoppingCart className="size-4" />
                 Venda
               </button>
-            {canOpenProduction ? (
+            {isRestaurantPos ? (
+                <button
+                  type="button"
+                  onClick={() => setWorkspace("delivery")}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold transition-colors ${
+                    deliveryWorkspace ? "bg-sky-500 text-white" : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <Bike className="size-4" />
+                  Delivery
+                  {deliveryCount > 0 ? (
+                    <span aria-label={`${deliveryCount} pedido(s) de delivery ou retirada`} className="rounded-full bg-sky-700 px-1.5 text-xs font-bold text-white">
+                      {deliveryCount}
+                    </span>
+                  ) : null}
+                </button>
+            ) : canOpenProduction ? (
                 <button
                   type="button"
                   onClick={() => setWorkspace("production")}
@@ -1944,7 +1968,10 @@ export function PosSellPage({
             {isRestaurantPos ? (
                 <button
                   type="button"
-                  onClick={() => setWorkspace("tables")}
+                  onClick={() => {
+                    setChargeOrderId(null)
+                    setWorkspace("tables")
+                  }}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold transition-colors ${
                     tablesWorkspace ? "bg-amber-500 text-gray-950" : "text-slate-300 hover:bg-white/10 hover:text-white"
                   }`}
@@ -1993,8 +2020,17 @@ export function PosSellPage({
           </div>
         </div>
 
-        {tablesWorkspace ? (
+        {deliveryWorkspace ? (
+          <DeliveryWorkspace
+            branchId={branchId ?? ""}
+            onCharge={(orderId) => {
+              setChargeOrderId(orderId)
+              setWorkspace("tables")
+            }}
+          />
+        ) : tablesWorkspace ? (
           <TableBillsWorkspace
+            initialOrderId={chargeOrderId}
             branchId={branchId ?? ""}
             operator={
               operatorReady && session

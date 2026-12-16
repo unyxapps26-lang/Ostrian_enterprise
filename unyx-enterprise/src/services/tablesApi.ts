@@ -55,6 +55,13 @@ export interface TableOrder {
   delivery_address?: string | null
   delivery_fee?: number | null
   dispatched_at?: string | null
+  /** Endereço em campos (CEP, rua, número...); delivery_address é a linha pronta. */
+  delivery_details?: unknown
+  delivery_payment?: "cash" | "pix" | "credit" | "debit" | "paid" | null
+  /** Dinheiro: quanto o cliente vai pagar (o motoboy leva o troco). */
+  delivery_change_for?: number | null
+  /** Observação do pedido (ex.: delivery: "interfone quebrado"). */
+  notes?: string | null
   code: number
   label: string
   status: TableOrderStatus
@@ -83,6 +90,7 @@ function normalizeOrder(order: TableOrder): TableOrder {
     service_type: order.service_type ?? (order.table_id ? "table" : "counter"),
     service_fee_pct: order.service_fee_pct == null ? null : num(order.service_fee_pct),
     delivery_fee: order.delivery_fee == null ? null : num(order.delivery_fee),
+    delivery_change_for: order.delivery_change_for == null ? null : num(order.delivery_change_for),
     table_order_items: [...(order.table_order_items ?? [])]
       .map((item) => ({
         ...item,
@@ -279,17 +287,57 @@ export async function openDeliveryOrder(input: {
   address: string
   fee: number
   eta: string | null
+  details?: Record<string, string> | null
+  payment?: TableOrder["delivery_payment"]
+  changeFor?: number | null
+  notes?: string | null
 }) {
-  const { data, error } = await rpc("open_delivery_order", {
+  const base = {
     p_branch: input.branchId,
     p_customer_name: input.customerName,
     p_customer_phone: input.customerPhone,
     p_address: input.address,
     p_fee: input.fee,
     p_eta: input.eta,
+  }
+  const { data, error } = await rpc("open_delivery_order", {
+    ...base,
+    p_details: input.details ?? null,
+    p_payment: input.payment ?? null,
+    p_change_for: input.changeFor ?? null,
+    p_notes: input.notes ?? null,
   })
+  // Banco ainda sem restaurant_delivery_details.sql: abre sem pagamento/campos (não trava o caixa).
+  if (error && /open_delivery_order|schema cache|function/i.test(error.message) && /could not find|does not exist|schema cache/i.test(error.message)) {
+    const retry = await rpc("open_delivery_order", base)
+    raise(retry.error)
+    return retry.data as string
+  }
   raise(error)
   return data as string
+}
+
+export async function setDeliveryPayment(input: { orderId: string; payment: TableOrder["delivery_payment"]; changeFor: number | null }) {
+  const { error } = await rpc("set_delivery_payment", { p_order: input.orderId, p_payment: input.payment, p_change_for: input.changeFor })
+  if (error && /set_delivery_payment/i.test(error.message)) {
+    throw new Error("Rode o script restaurant_delivery_details.sql no Supabase para trocar a forma de pagamento.")
+  }
+  raise(error)
+}
+
+/** Último delivery deste telefone (nome e endereço para preencher o pedido novo). */
+export async function findDeliveryCustomer(branchId: string, phone: string) {
+  const { data, error } = await supabase
+    .from("table_orders" as never)
+    .select("*")
+    .eq("branch_id", branchId)
+    .eq("service_type", "delivery")
+    .eq("customer_phone", phone)
+    .order("opened_at", { ascending: false })
+    .limit(1)
+  if (error) return null
+  const row = ((data ?? []) as unknown as Array<Partial<TableOrder>>)[0]
+  return row ? { name: row.customer_name ?? null, address: row.delivery_address ?? null, details: row.delivery_details ?? null } : null
 }
 
 export async function setDeliveryDispatched(input: { orderId: string; dispatched: boolean }) {

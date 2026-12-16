@@ -2,7 +2,6 @@ import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import {
   BellRing,
-  Bike,
   CalendarClock,
   ChefHat,
   Clock,
@@ -24,18 +23,16 @@ import { useAuth } from "@/app/providers/auth-context"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { StateBlock } from "@/components/shared/StateBlock"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
   useArchiveRestaurantTable,
-  useOpenDeliveryOrder,
   useOpenTableOrder,
   useOpenTableOrders,
   useReservations,
   useRestaurantBranch,
   useRestaurantTables,
   useSaveRestaurantTable,
-  useSetDeliveryDispatched,
   useSetTableItemStatus,
 } from "@/hooks/useTables"
 import { canAccessUser } from "@/lib/permissions"
@@ -45,6 +42,7 @@ import type { RestaurantTable, TableOrder, TableServiceType } from "@/services/t
 import { formatBRL, useRefresh } from "../erp/helpers"
 import { Field, FormError } from "../erp/ui"
 import { OnlineOrdersPanel } from "./OnlineOrdersPanel"
+import { OpenOrderDialog, type OpenInput } from "./OpenOrderDialog"
 import { ReservationsDialog } from "./ReservationsDialog"
 import { TableOrderDialog, type TableDialogMode } from "./TableOrderDialog"
 import { dayRange, localDateInput, timeOf, upcomingByTable } from "./reservations"
@@ -57,6 +55,7 @@ import {
   orderSubtotal,
   orderTitle,
   tableState,
+  takeawayStatus,
   type TableState,
 } from "./tableMath"
 import { useNow } from "./useNow"
@@ -72,16 +71,6 @@ type Filter = "all" | TableServiceType
 
 const LATE_STYLE = "border-red-400 bg-red-50 dark:border-red-500/50 dark:bg-red-500/10"
 
-/** Situação do pedido de balcão/retirada (o card não é de mesa, então o texto muda). */
-function takeawayStatus(order: TableOrder) {
-  const items = order.table_order_items.filter((item) => item.status !== "cancelled")
-  if (order.status === "bill_requested") return "Conta pedida"
-  if (items.length === 0) return "Sem itens"
-  if (items.some((item) => item.status === "ready")) return "Pronto"
-  if (items.some((item) => kitchenPending(item))) return "Na cozinha"
-  return "Entregue"
-}
-
 function timeLabel(iso: string) {
   return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
 }
@@ -92,8 +81,6 @@ export function TablesPage() {
   const tables = useRestaurantTables(branchId)
   const orders = useOpenTableOrders(branchId)
   const openOrder = useOpenTableOrder()
-  const openDelivery = useOpenDeliveryOrder()
-  const dispatch = useSetDeliveryDispatched()
   const today = dayRange(localDateInput(new Date()))
   const reservations = useReservations(branchId, today.from, today.to)
   const setItemStatus = useSetTableItemStatus()
@@ -123,9 +110,6 @@ export function TablesPage() {
       order.service_type !== "delivery" &&
       (!order.table_id || !tableList.some((t) => t.id === order.table_id))
   )
-  const delivery = orderList
-    .filter((order) => order.service_type === "delivery")
-    .sort((a, b) => (a.pickup_at ?? a.opened_at).localeCompare(b.pickup_at ?? b.opened_at))
   const reservationList = reservations.data ?? []
   const nextReservation = upcomingByTable(reservationList, now)
   const bookedToday = reservationList.filter((r) => r.status === "booked").length
@@ -154,19 +138,6 @@ export function TablesPage() {
     input: OpenInput
   ) {
     if (!branchId) return
-    if (type === "delivery") {
-      const id = await openDelivery.mutateAsync({
-        branchId,
-        customerName: input.customerName ?? "",
-        customerPhone: input.customerPhone ?? "",
-        address: input.address ?? "",
-        fee: input.deliveryFee ?? 0,
-        eta: input.pickupAt,
-      })
-      setOpening(null)
-      setSelection({ id, mode: "order" })
-      return
-    }
     const id = await openOrder.mutateAsync({
       branchId,
       tableId: table?.id ?? null,
@@ -187,7 +158,6 @@ export function TablesPage() {
     { value: "table", label: "Salão", count: `${occupied}/${tableList.length}` },
     { value: "counter", label: "Balcão", count: String(counter.length) },
     { value: "pickup", label: "Retirada", count: String(pickup.length) },
-    { value: "delivery", label: "Delivery", count: String(delivery.length) },
   ]
   const show = (type: TableServiceType) => filter === "all" || filter === type
 
@@ -196,7 +166,7 @@ export function TablesPage() {
       <PageHeader
         large
         title="Mesas"
-        description="Salão, balcão, retirada e delivery em tempo real: os pedidos vão direto para a cozinha e a conta fecha no caixa."
+        description="Salão, balcão e retirada em tempo real: os pedidos vão direto para a cozinha e a conta fecha no caixa. O delivery fica no PDV, aba Delivery."
         action={
           <>
             <Button type="button" disabled={!branchId} onClick={() => setOpening({ type: "counter", table: null })}>
@@ -206,10 +176,6 @@ export function TablesPage() {
             <Button type="button" disabled={!branchId} onClick={() => setOpening({ type: "pickup", table: null })}>
               <ShoppingBag className="size-4" />
               Retirada
-            </Button>
-            <Button type="button" disabled={!branchId} onClick={() => setOpening({ type: "delivery", table: null })}>
-              <Bike className="size-4" />
-              Delivery
             </Button>
             <Button type="button" variant="outline" disabled={!branchId} onClick={() => setBooking(true)}>
               <CalendarClock className="size-4" />
@@ -515,69 +481,6 @@ export function TablesPage() {
               </section>
             ) : null}
 
-            {show("delivery") ? (
-              <section className="space-y-2">
-                <SectionTitle icon={<Bike className="size-4" />} title="Delivery" detail="Entrega no endereço do cliente" />
-                {delivery.length === 0 ? (
-                  <EmptyLane text="Nenhum pedido de delivery." action="Novo delivery" onAction={() => setOpening({ type: "delivery", table: null })} />
-                ) : (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-                    {delivery.map((order) => {
-                      const status = order.dispatched_at ? "Saiu para entrega" : takeawayStatus(order)
-                      const left = order.pickup_at ? minutesUntil(order.pickup_at, now) : null
-                      const late = left !== null && left < 0 && !order.dispatched_at
-                      return (
-                        <div
-                          key={order.id}
-                          className={cn("flex flex-col rounded-xl border-2 p-2.5 text-sm", late ? LATE_STYLE : STATE_STYLE[tableState(order)].card)}
-                        >
-                          <div className="flex items-baseline justify-between gap-1">
-                            <span className="truncate text-base font-semibold">{order.customer_name ?? "Cliente"}</span>
-                            <span className="shrink-0 text-[11px] text-muted-foreground">{status}</span>
-                          </div>
-                          {order.delivery_address ? <div className="line-clamp-2 text-xs">{order.delivery_address}</div> : null}
-                          {order.customer_phone ? (
-                            <a href={`tel:${order.customer_phone}`} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline">
-                              <Phone className="size-3" />
-                              {order.customer_phone}
-                            </a>
-                          ) : null}
-                          <div className="mt-1 flex items-center justify-between text-xs font-medium">
-                            <span className={cn("inline-flex items-center gap-1", late && "font-bold text-red-600 dark:text-red-400")}>
-                              <Clock className="size-3" />
-                              {order.dispatched_at
-                                ? `Saiu ${timeLabel(order.dispatched_at)}`
-                                : order.pickup_at
-                                  ? `Entregar até ${timeLabel(order.pickup_at)}`
-                                  : "Sem previsão"}
-                              {order.dispatched_at || left === null ? "" : late ? ` · atrasado ${elapsedLabel(-left)}` : ` · faltam ${elapsedLabel(left)}`}
-                            </span>
-                            {showValues ? <span>{formatBRL(orderSubtotal(order))}</span> : null}
-                          </div>
-                          <UnsentBadge count={draftCount(order.id)} />
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={order.dispatched_at ? "outline" : "default"}
-                            className="mt-2 h-8"
-                            aria-label={order.dispatched_at ? `Voltou ${orderTitle(order)}` : `Saiu para entrega ${orderTitle(order)}`}
-                            onClick={() => dispatch.mutate({ orderId: order.id, dispatched: !order.dispatched_at })}
-                          >
-                            <Bike className="size-4" />
-                            {order.dispatched_at ? "Desfazer saída" : "Saiu para entrega"}
-                          </Button>
-                          <OrderCardActions
-                            label={`Delivery ${order.customer_name ?? order.code}`}
-                            onOrder={() => setSelection({ id: order.id, mode: "order" })}
-                            onDetails={() => setSelection({ id: order.id, mode: "details" })}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </section>
-            ) : null}
           </>
         )}
       </div>
@@ -599,7 +502,7 @@ export function TablesPage() {
         <OpenOrderDialog
           type={opening.type}
           table={opening.table}
-          pending={openOrder.isPending || openDelivery.isPending}
+          pending={openOrder.isPending}
           onCancel={() => setOpening(null)}
           onConfirm={(input) => startOrder(opening.type, opening.table, input)}
         />
@@ -680,161 +583,6 @@ function OrderCardActions({ label, onOrder, onDetails }: { label: string; onOrde
         Detalhes
       </Button>
     </div>
-  )
-}
-
-/** Horário padrão da retirada (30 min) ou da entrega (45 min), no formato do campo time (HH:MM). */
-function defaultPickupTime(minutes = 30) {
-  const date = new Date(Date.now() + minutes * 60000)
-  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`
-}
-
-/** Hoje no horário escolhido; se o horário já passou há mais de 1 h, entende que é amanhã. */
-function pickupIso(time: string) {
-  const [h, m] = time.split(":").map(Number)
-  const date = new Date()
-  date.setHours(h || 0, m || 0, 0, 0)
-  if (date.getTime() < Date.now() - 60 * 60000) date.setDate(date.getDate() + 1)
-  return date.toISOString()
-}
-
-type OpenInput = {
-  guests: number
-  customerName: string | null
-  customerPhone: string | null
-  pickupAt: string | null
-  address?: string | null
-  deliveryFee?: number
-}
-
-function OpenOrderDialog({
-  type,
-  table,
-  pending,
-  onCancel,
-  onConfirm,
-}: {
-  type: TableServiceType
-  table: RestaurantTable | null
-  pending: boolean
-  onCancel: () => void
-  onConfirm: (input: OpenInput) => Promise<void>
-}) {
-  const isDelivery = type === "delivery"
-  const [address, setAddress] = useState("")
-  const [fee, setFee] = useState("")
-  const [guests, setGuests] = useState(table ? Math.min(table.seats, 2) : 1)
-  const [name, setName] = useState("")
-  const [phone, setPhone] = useState("")
-  const [time, setTime] = useState(() => defaultPickupTime(type === "delivery" ? 45 : 30))
-  const [error, setError] = useState<string | null>(null)
-
-  async function submit() {
-    setError(null)
-    if ((type === "pickup" || isDelivery) && (!name.trim() || !phone.trim())) {
-      setError(isDelivery ? "Informe o nome e o telefone do cliente." : "Informe o nome e o telefone de quem vai retirar.")
-      return
-    }
-    if (isDelivery && address.trim().length < 5) {
-      setError("Informe o endereço de entrega.")
-      return
-    }
-    const feeValue = fee.trim() ? Number(fee.replace(",", ".")) : 0
-    if (isDelivery && (!Number.isFinite(feeValue) || feeValue < 0)) {
-      setError("Taxa de entrega inválida.")
-      return
-    }
-    try {
-      await onConfirm({
-        guests: type === "table" ? Math.max(1, guests) : 1,
-        customerName: name.trim() || null,
-        customerPhone: type === "pickup" || isDelivery ? phone.trim() : null,
-        pickupAt: type === "pickup" || isDelivery ? pickupIso(time) : null,
-        address: isDelivery ? address.trim() : null,
-        deliveryFee: isDelivery ? feeValue : 0,
-      })
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-
-  const title =
-    type === "table"
-      ? `Abrir mesa ${table?.label ?? ""}`
-      : type === "pickup"
-        ? "Pedido para retirada"
-        : isDelivery
-          ? "Pedido de delivery"
-          : "Pedido de balcão"
-  const description =
-    type === "table"
-      ? "Abre a comanda da mesa para lançar os pedidos."
-      : type === "pickup"
-        ? "Cliente encomenda agora e passa para buscar no horário combinado."
-        : isDelivery
-          ? "Entrega no endereço do cliente. A taxa de entrega já entra na conta."
-          : "Gera uma senha do dia. Quando ficar pronto, chame a senha no balcão."
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void submit()
-          }}
-        >
-          {type === "table" ? (
-            <Field label="Pessoas">
-              <Input autoFocus type="number" min={1} max={99} value={guests} onChange={(e) => setGuests(Number(e.target.value) || 1)} />
-            </Field>
-          ) : (
-            <Field label={type === "pickup" || isDelivery ? "Nome do cliente" : "Nome do cliente (opcional)"}>
-              <Input autoFocus placeholder="Ex.: João" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-            </Field>
-          )}
-          {type === "pickup" || isDelivery ? (
-            <>
-              <Field label="Telefone">
-                <Input type="tel" placeholder="(11) 90000-0000" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} />
-              </Field>
-              {isDelivery ? (
-                <>
-                  <Field label="Endereço de entrega">
-                    <Input
-                      placeholder="Rua, número, bairro, complemento"
-                      maxLength={300}
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                    />
-                  </Field>
-                  <Field label="Taxa de entrega (R$)">
-                    <Input inputMode="decimal" placeholder="0,00" value={fee} onChange={(e) => setFee(e.target.value)} />
-                  </Field>
-                </>
-              ) : null}
-              <Field label={isDelivery ? "Entregar até" : "Horário da retirada"}>
-                <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-              </Field>
-            </>
-          ) : null}
-          <FormError message={error} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onCancel}>
-              Voltar
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Abrindo..." : type === "table" ? "Abrir comanda" : "Abrir pedido"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }
 

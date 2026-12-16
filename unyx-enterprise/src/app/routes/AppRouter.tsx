@@ -322,7 +322,7 @@ export function AppRouter() {
               <Route path="ai" element={<AiPage />} />
             </Route>
 
-            {/* As proprias telas checam o acesso (dono/admin e equipe Unyx). */}
+            {/* As proprias telas checam o acesso (dono/admin e equipe Ostrian). */}
             <Route path="profile" element={<ProfilePage />} />
             <Route path="billing" element={<BillingPage />} />
             <Route path="platform" element={<PlatformAdminPage />} />

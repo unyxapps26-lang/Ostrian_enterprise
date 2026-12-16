@@ -45,6 +45,7 @@ import { isPathInSegment } from "@/lib/segmentFeatures"
 import { SegmentUnavailablePage } from "@/features/billing/SegmentUnavailablePage"
 import { canAccessUser } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
+import { PRODUCT_NAME } from "@/lib/brand"
 
 const navGroupFooter: Record<string, { label: string; badge?: string; description: string }> = {
   "Operação": {
@@ -207,7 +208,7 @@ export function AppLayout() {
     navigate("/access", { replace: true })
   }
 
-  // Equipe Unyx: alterna entre a administração da plataforma e o app da própria empresa (para testar).
+  // Equipe Ostrian: alterna entre a administração da plataforma e o app da própria empresa (para testar).
   const onPlatformArea = location.pathname === "/app/platform" || location.pathname.startsWith("/app/platform/")
 
   function goToPlatform() {
@@ -475,7 +476,7 @@ export function AppLayout() {
           />
           <div className="absolute left-0 top-0 h-full w-72 overflow-y-auto bg-[color:var(--bg-surface)] text-[color:var(--text-primary)] shadow-[12px_0_30px_rgb(15_23_42/0.16)]">
             <div className="flex h-14 items-center justify-between px-4">
-              <span className="text-sm font-semibold text-[color:var(--text-primary)]">Unyx Enterprise</span>
+              <span className="text-sm font-semibold text-[color:var(--text-primary)]">{PRODUCT_NAME}</span>
               <button
                 className="rounded-full border border-[color:var(--border-soft)] bg-[color:var(--bg-surface-soft)] p-1.5 text-[color:var(--text-secondary)] hover:text-[color:var(--text-primary)]"
                 onClick={() => setMobileOpen(false)}

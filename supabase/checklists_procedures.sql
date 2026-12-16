@@ -4,7 +4,7 @@
 insert into public.modules (key, name, description, active)
 values (
   'unyx_checklists',
-  'Unyx Checklists',
+  'Ostrian Checklists',
   'Procedimentos operacionais, checklists executaveis, evidencias e historico de conclusao.',
   true
 )

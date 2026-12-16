@@ -107,7 +107,7 @@ export function GamePage() {
     <>
       <PageHeader
         large
-        title="Unyx Game"
+        title="Ostrian Game"
         description="Ranking de engajamento baseado nos eventos operacionais já registrados."
       />
 

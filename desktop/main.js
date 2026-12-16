@@ -1,4 +1,4 @@
-// Unyx Enterprise para Windows (Electron).
+// Ostrian Enterprise para Windows (Electron).
 // Abre o MESMO app web publicado (atualiza sozinho a cada deploy) numa janela própria e
 // acrescenta o que o navegador não faz: impressão direta na térmica, abrir com o Windows
 // e abrir direto numa tela (PDV, Mesas, Cozinha).
@@ -22,7 +22,20 @@ const PAGES = {
 const configFile = () => path.join(app.getPath("userData"), "config.json")
 const DEFAULT_CONFIG = { url: DEFAULT_URL, startPage: "inicio", thermalPrinter: "", silentThermal: true, fullscreen: false }
 
+/** O app se chamava "Unyx Enterprise": traz a configuração antiga (impressora etc.) na primeira abertura. */
+function migrateOldConfig() {
+  const old = path.join(app.getPath("appData"), "Unyx Enterprise", "config.json")
+  if (fs.existsSync(configFile()) || !fs.existsSync(old)) return
+  try {
+    fs.mkdirSync(path.dirname(configFile()), { recursive: true })
+    fs.copyFileSync(old, configFile())
+  } catch {
+    // sem a configuração antiga, segue com a padrão
+  }
+}
+
 function readConfig() {
+  migrateOldConfig()
   try {
     return { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(configFile(), "utf8")) }
   } catch {
@@ -68,7 +81,7 @@ function createWindow(pageKey) {
     height: 860,
     minWidth: 1024,
     minHeight: 640,
-    title: "Unyx Enterprise",
+    title: "Ostrian Enterprise",
     icon: path.join(__dirname, "build", "icon.png"),
     autoHideMenuBar: true,
     fullscreen: Boolean(config.fullscreen),
@@ -119,7 +132,7 @@ function openSettings() {
     height: 620,
     resizable: false,
     minimizable: false,
-    title: "Configurações · Unyx Enterprise",
+    title: "Configurações · Ostrian Enterprise",
     icon: path.join(__dirname, "build", "icon.png"),
     autoHideMenuBar: true,
     parent: focusedOrFirst() ?? undefined,
@@ -206,7 +219,7 @@ ipcMain.handle("settings:test-print", async () => {
     @page { size: 80mm auto; margin: 0; }
     body { font-family: Arial, sans-serif; font-weight: 700; width: 72mm; padding: 0 2mm 8mm; font-size: 14px; }
     h1 { font-size: 18px; text-align: center; }
-  </style></head><body><h1>UNYX ENTERPRISE</h1><p>Teste de impressão</p><p>${now}</p><p>Impressora: ${config.thermalPrinter || "padrão do Windows"}</p></body></html>`
+  </style></head><body><h1>OSTRIAN ENTERPRISE</h1><p>Teste de impressão</p><p>${now}</p><p>Impressora: ${config.thermalPrinter || "padrão do Windows"}</p></body></html>`
   const win = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } })
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
@@ -227,7 +240,7 @@ function buildMenu() {
   }
   const template = [
     {
-      label: "Unyx",
+      label: "Ostrian",
       submenu: [
         { label: "Ir para", submenu: Object.entries(PAGES).map(([key, p]) => ({ label: p.label, click: openIn(key, false) })) },
         { label: "Nova janela", submenu: Object.entries(PAGES).map(([key, p]) => ({ label: p.label, click: openIn(key, true) })) },
@@ -259,8 +272,8 @@ function buildMenu() {
           click: () =>
             dialog.showMessageBox({
               type: "info",
-              title: "Unyx Enterprise",
-              message: `Unyx Enterprise ${app.getVersion()}`,
+              title: "Ostrian Enterprise",
+              message: `Ostrian Enterprise ${app.getVersion()}`,
               detail: `Endereço: ${baseUrl()}\nConfigurações: ${configFile()}`,
             }),
         },

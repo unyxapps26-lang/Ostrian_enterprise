@@ -50,7 +50,7 @@ export function AnnouncementCard({ announcement, onDismiss }: { announcement: An
   )
 }
 
-/** Comunicados da equipe Unyx no topo do app. Urgentes não podem ser dispensados. */
+/** Comunicados da equipe Ostrian no topo do app. Urgentes não podem ser dispensados. */
 export function AnnouncementsBanner() {
   const { profile } = useAuth()
   const announcements = useAnnouncements()

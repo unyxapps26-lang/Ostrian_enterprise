@@ -1,4 +1,4 @@
-// Administração da plataforma (equipe Unyx): visão geral, tempo real, financeiro, relatórios,
+// Administração da plataforma (equipe Ostrian): visão geral, tempo real, financeiro, relatórios,
 // auditoria e comunicados. Funções SQL em supabase/platform_admin_suite.sql (só is_platform_admin).
 
 import { supabase } from "@/lib/supabase"
@@ -195,7 +195,7 @@ export const getPlatformReports = () => rpc<PlatformReports>("admin_platform_rep
 export const getPlatformAudit = (limit = 300) => rpc<PlatformAuditEntry[]>("admin_platform_audit", { p_limit: limit })
 export const getOrganizationDetail = (orgId: string) => rpc<OrganizationDetail>("admin_organization_detail", { p_org: orgId })
 
-/** Para a equipe Unyx: todos os comunicados. Para os clientes: só os que estão no ar (a política filtra). */
+/** Para a equipe Ostrian: todos os comunicados. Para os clientes: só os que estão no ar (a política filtra). */
 export async function listAnnouncements() {
   const { data, error } = await supabase
     .from("platform_announcements")
@@ -219,7 +219,7 @@ export async function deleteAnnouncement(id: string) {
   raise(error)
 }
 
-/** Só a equipe Unyx: corrige o segmento de uma empresa (fica na auditoria). */
+/** Só a equipe Ostrian: corrige o segmento de uma empresa (fica na auditoria). */
 export async function setOrganizationSegment(orgId: string, segment: string, note?: string) {
   const { error } = await supabase.rpc("admin_set_organization_segment", {
     p_org: orgId,

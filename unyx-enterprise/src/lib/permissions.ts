@@ -62,10 +62,10 @@ export const PERMISSION_LABEL: Record<PermissionKey, string> = {
 }
 
 export const PERMISSION_GROUP: Record<string, PermissionKey[]> = {
-  "Unyx Ops": ["dashboard", "operations", "alerts", "schedules", "checklists", "front_notes", "front_forms"],
-  "Unyx Control": ["branches", "employees", "customers", "users", "settings"],
-  "Unyx POS": ["pos_sell", "pos_tables", "pos_cash", "pos_products", "pos_posters", "pos_sales", "production_orders", "fiscal_documents", "deliveries"],
-  "Unyx Insight": ["reports", "audit", "imo"],
+  "Ostrian Ops": ["dashboard", "operations", "alerts", "schedules", "checklists", "front_notes", "front_forms"],
+  "Ostrian Control": ["branches", "employees", "customers", "users", "settings"],
+  "Ostrian POS": ["pos_sell", "pos_tables", "pos_cash", "pos_products", "pos_posters", "pos_sales", "production_orders", "fiscal_documents", "deliveries"],
+  "Ostrian Insight": ["reports", "audit", "imo"],
   Expansao: ["comms", "game", "academy", "ai"],
 }
 

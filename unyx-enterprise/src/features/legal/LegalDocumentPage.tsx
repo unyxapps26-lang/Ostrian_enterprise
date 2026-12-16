@@ -3,6 +3,7 @@ import { Activity, ArrowLeft } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { LEGAL_VERSION_LABEL } from "./legalVersion"
+import { PRODUCT_NAME } from "@/lib/brand"
 
 export interface LegalSection {
   title: string
@@ -27,7 +28,7 @@ export function LegalDocumentPage({
             <div className="flex size-9 items-center justify-center rounded-xl bg-[color:var(--primary)] text-[color:var(--primary-foreground)]">
               <Activity className="size-4" />
             </div>
-            <span className="font-semibold">Unyx Enterprise</span>
+            <span className="font-semibold">{PRODUCT_NAME}</span>
           </div>
           <Link
             to="/login"

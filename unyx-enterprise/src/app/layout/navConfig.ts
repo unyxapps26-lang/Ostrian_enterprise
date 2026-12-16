@@ -52,7 +52,7 @@ export interface NavItem {
   perm: PermissionKey | null
   /** Restringe a estes papeis (alem de perm). */
   roles?: UserRole[]
-  /** Visivel so para a equipe Unyx (platform_admins). */
+  /** Visivel so para a equipe Ostrian (platform_admins). */
   platformOnly?: boolean
   /** Fica no menu do usuário (conta), não na barra; aparece na busca. */
   placement?: "account"

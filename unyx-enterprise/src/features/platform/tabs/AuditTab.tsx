@@ -39,7 +39,7 @@ export function AuditTab() {
 
   return (
     <SectionCard
-      title="Auditoria da equipe Unyx"
+      title="Auditoria da equipe Ostrian"
       footer={`Ações feitas pela administração da plataforma (últimas 300). Exibindo ${list.length}.`}
       actions={
         <>

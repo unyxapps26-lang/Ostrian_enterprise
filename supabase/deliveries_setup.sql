@@ -5,7 +5,7 @@
 insert into public.modules (key, name, description, active)
 values (
   'unyx_deliveries',
-  'Unyx Deliveries',
+  'Ostrian Deliveries',
   'Entregas integradas ao PDV, pedidos manuais, rotas, status, taxas e historico operacional.',
   true
 )

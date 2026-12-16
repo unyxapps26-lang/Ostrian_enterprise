@@ -39,7 +39,7 @@ export function LegalAcceptanceGate() {
           Termos de Uso e Política de Privacidade
         </h1>
         <p className="mt-2 text-sm leading-6 text-[color:var(--text-muted)]">
-          Para continuar usando o Unyx Enterprise, leia e aceite a versão de {LEGAL_VERSION_LABEL} dos nossos
+          Para continuar usando o Ostrian Enterprise, leia e aceite a versão de {LEGAL_VERSION_LABEL} dos nossos
           documentos. Eles explicam as regras de uso, a cobrança e como tratamos os dados pessoais.
         </p>
 

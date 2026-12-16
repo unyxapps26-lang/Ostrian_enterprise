@@ -107,7 +107,7 @@ export function CommsPage() {
     <>
       <PageHeader
         large
-        title="Unyx Comms"
+        title="Ostrian Comms"
         description="Comunicados internos, avisos por filial ou setor e confirmação de leitura."
         action={
           <Dialog open={open} onOpenChange={setOpen}>
@@ -201,7 +201,7 @@ export function CommsPage() {
         ) : posts.isError ? (
           <StateBlock
             type="error"
-            title="Erro ao carregar Unyx Comms"
+            title="Erro ao carregar Ostrian Comms"
             description={`${posts.error.message}. Rode o SQL atualizado no Supabase se as tabelas ainda nao existirem.`}
           />
         ) : (posts.data ?? []).length === 0 ? (

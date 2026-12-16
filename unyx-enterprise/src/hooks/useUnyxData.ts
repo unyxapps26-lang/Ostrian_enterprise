@@ -2331,7 +2331,7 @@ export function useCancelInvitation() {
   })
 }
 
-// ── Unyx POS hooks ────────────────────────────────────────────────────────────
+// ── Ostrian POS hooks ────────────────────────────────────────────────────────────
 
 export function useProducts(branchId?: string | null) {
   const { profile } = useAuth()

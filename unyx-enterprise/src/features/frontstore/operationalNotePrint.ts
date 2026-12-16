@@ -1,4 +1,5 @@
 import { escapeHtml } from "./formPrint"
+import { PRODUCT_NAME } from "@/lib/brand"
 
 // Impressão de uma anotação operacional em A6 (105 x 148 mm): título, situação, prioridade, escopo, prazo, conteúdo
 // e uma linha de assinatura para o fiscal que recebeu/resolveu a pendência.
@@ -79,7 +80,7 @@ export function buildNoteHtml(note: PrintableNote) {
   <div class="section">Descrição</div>
   <div class="content">${escapeHtml(note.content)}</div>
   <div class="sign"><div>Responsável / Fiscal</div><div>Data</div></div>
-  <div class="foot"><span>Unyx Enterprise</span><span>${note.printedAt ? `Impresso em ${escapeHtml(note.printedAt)}` : ""}</span></div>
+  <div class="foot"><span>${PRODUCT_NAME}</span><span>${note.printedAt ? `Impresso em ${escapeHtml(note.printedAt)}` : ""}</span></div>
 </div>
 </body></html>`
 }

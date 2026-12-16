@@ -651,7 +651,7 @@ export function PlatformAdminPage() {
       <>
         <PageHeader large title="Admin da plataforma" />
         <div className="p-6">
-          <StateBlock title="Acesso restrito" description="Esta área é exclusiva da equipe Unyx." />
+          <StateBlock title="Acesso restrito" description="Esta área é exclusiva da equipe Ostrian." />
         </div>
       </>
     )
@@ -673,7 +673,7 @@ export function PlatformAdminPage() {
       <PageHeader
         large
         title="Admin da plataforma"
-        description="Clientes, testes, receita, comprovantes, comunicados e auditoria da Unyx."
+        description="Clientes, testes, receita, comprovantes, comunicados e auditoria da Ostrian."
         action={
           <Button variant="outline" size="icon" type="button" aria-label="Atualizar" onClick={refresh}>
             <RefreshCw className="size-4" />

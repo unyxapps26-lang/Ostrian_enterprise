@@ -22,7 +22,7 @@ export const moduleLabel: Record<string, string> = {
   unyx_comms: "Comms",
   unyx_game: "Game",
   unyx_academy: "Academy",
-  unyx_ai: "Unyx AI",
+  unyx_ai: "Ostrian AI",
 }
 
 export const moduleLevelLabel: Record<ModuleLevel, string> = {

@@ -4406,7 +4406,7 @@ export async function cancelInvitation(invitationId: string) {
   raise(error)
 }
 
-// ── Unyx POS ─────────────────────────────────────────────────────────────────
+// ── Ostrian POS ─────────────────────────────────────────────────────────────────
 
 function isMissingPosFeature(error: { code?: string; message: string } | null) {
   if (!error) return false
@@ -4441,7 +4441,7 @@ function isMissingPosFeature(error: { code?: string; message: string } | null) {
 }
 
 function posFeatureMessage() {
-  return "Unyx POS ainda não instalado. Rode supabase/pos_setup.sql no SQL Editor e recarregue."
+  return "Ostrian POS ainda não instalado. Rode supabase/pos_setup.sql no SQL Editor e recarregue."
 }
 
 function isMissingDeliveryFeature(error: { code?: string; message: string } | null) {

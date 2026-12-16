@@ -22,7 +22,7 @@ const sections: LegalSection[] = [
       <>
         <p>
           O responsável pelo tratamento dos dados descritos nesta política é {LEGAL_OWNER}, pessoa física,
-          titular do Unyx Enterprise (“Unyx”, “nós”).
+          titular do Ostrian Enterprise (“Ostrian”, “nós”).
         </p>
         <p>
           O encarregado pelo tratamento de dados pessoais (art. 41 da LGPD) é o próprio titular, pelo e-mail{" "}
@@ -36,7 +36,7 @@ const sections: LegalSection[] = [
     title: "Controlador e operador",
     body: (
       <>
-        <p>O papel da Unyx muda conforme o tipo de dado:</p>
+        <p>O papel da Ostrian muda conforme o tipo de dado:</p>
         <ul>
           <li>
             <strong>Somos controladores</strong> dos dados das contas de acesso (quem entra no sistema), dos
@@ -51,7 +51,7 @@ const sections: LegalSection[] = [
           </li>
         </ul>
         <p>
-          Se você é colaborador ou cliente de uma empresa que usa o Unyx Enterprise, a empresa é quem responde
+          Se você é colaborador ou cliente de uma empresa que usa o Ostrian Enterprise, a empresa é quem responde
           pelos seus dados. Os pedidos devem ser feitos primeiro a ela; nós a ajudamos a atendê-los.
         </p>
       </>
@@ -67,7 +67,7 @@ const sections: LegalSection[] = [
             <strong>Conta de acesso:</strong> nome, e-mail, perfil (dono, administrador, gerente, supervisor,
             operador, colaborador ou fiscal), filial, telas liberadas e, para fiscais, código da loja e código de
             acesso. A senha é guardada pelo serviço de autenticação apenas de forma criptografada (hash): ninguém,
-            nem a Unyx, consegue lê-la. Também guardamos a versão destes documentos aceita por você, com data e
+            nem a Ostrian, consegue lê-la. Também guardamos a versão destes documentos aceita por você, com data e
             hora.
           </li>
           <li>
@@ -89,7 +89,7 @@ const sections: LegalSection[] = [
           </li>
           <li>
             <strong>Integração com o Atlas (opcional):</strong> se o usuário ativar a ligação, guardamos o código
-            de ligação gerado no Unyx apenas como hash e a chave fornecida pelo Atlas, que o próprio aplicativo
+            de ligação gerado no Ostrian apenas como hash e a chave fornecida pelo Atlas, que o próprio aplicativo
             não consegue ler.
           </li>
         </ul>
@@ -111,7 +111,7 @@ const sections: LegalSection[] = [
           </li>
         </ul>
         <p>
-          O Unyx Enterprise não foi feito para tratar dados sensíveis (como saúde, biometria, religião ou origem
+          O Ostrian Enterprise não foi feito para tratar dados sensíveis (como saúde, biometria, religião ou origem
           racial). A empresa cliente não deve inseri-los, inclusive em campos de texto livre e anotações.
         </p>
       </>
@@ -316,7 +316,7 @@ const sections: LegalSection[] = [
         <p>
           Para dados da sua conta de acesso ou da sua empresa, escreva para {contact}. Responderemos em até 15
           dias. Podemos pedir informações para confirmar a sua identidade antes de atender. Se você é colaborador
-          ou cliente de uma empresa que usa o Unyx Enterprise, faça o pedido à própria empresa, que é a
+          ou cliente de uma empresa que usa o Ostrian Enterprise, faça o pedido à própria empresa, que é a
           controladora.
         </p>
         <p>Você também pode apresentar reclamação à Autoridade Nacional de Proteção de Dados (ANPD).</p>
@@ -352,7 +352,7 @@ export function PrivacyPage() {
       title="Política de Privacidade"
       intro={
         <p>
-          Esta política explica quais dados pessoais o Unyx Enterprise trata, para quê, com quem compartilha, onde
+          Esta política explica quais dados pessoais o Ostrian Enterprise trata, para quê, com quem compartilha, onde
           ficam, por quanto tempo são guardados, como são protegidos e como você pode exercer os seus direitos,
           conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018).
         </p>

@@ -97,7 +97,7 @@ export function AcademyPage() {
     <>
       <PageHeader
         large
-        title="Unyx Academy"
+        title="Ostrian Academy"
         description="Treinamentos, onboarding e progresso de capacitação da equipe."
         action={
           <Dialog open={open} onOpenChange={setOpen}>
@@ -189,7 +189,7 @@ export function AcademyPage() {
         ) : items.isError ? (
           <StateBlock
             type="error"
-            title="Erro ao carregar Unyx Academy"
+            title="Erro ao carregar Ostrian Academy"
             description={`${items.error.message}. Rode o SQL atualizado no Supabase se as tabelas ainda nao existirem.`}
           />
         ) : progress.isError ? (

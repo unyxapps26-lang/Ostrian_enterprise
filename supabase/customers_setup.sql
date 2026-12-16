@@ -5,7 +5,7 @@
 insert into public.modules (key, name, description, active)
 values (
   'unyx_customers',
-  'Unyx Customers',
+  'Ostrian Customers',
   'Cadastro unico de clientes com codigo numerico, contato, endereco e integracao com entregas.',
   true
 )

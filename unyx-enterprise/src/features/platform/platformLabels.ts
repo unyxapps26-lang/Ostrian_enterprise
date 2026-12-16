@@ -14,7 +14,7 @@ import { centsToBRL, moduleLabel } from "../billing/billingLabels"
 export type Tone = "danger" | "warning" | "success" | "neutral"
 
 export const phaseLabel: Record<OrgPhase, string> = {
-  internal: "Interna (Unyx)",
+  internal: "Interna (Ostrian)",
   no_subscription: "Sem assinatura",
   legacy: "Transição",
   trial: "Em teste",

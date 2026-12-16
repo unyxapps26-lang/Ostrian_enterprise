@@ -10,6 +10,7 @@ import { useOrganization } from "@/hooks/useUnyxData"
 import { isWaiterOnly } from "@/features/staff/staffAccess"
 import { canAccessUser } from "@/lib/permissions"
 import { isPathInSegment } from "@/lib/segmentFeatures"
+import { PRODUCT_NAME } from "@/lib/brand"
 
 export function AccessChoicePage() {
   const { profile, profileLoading } = useAuth()
@@ -59,7 +60,7 @@ export function AccessChoicePage() {
         <div className="w-full space-y-6">
           <div>
             <div className="text-sm font-medium text-[color:var(--text-muted)]">
-              Unyx Enterprise
+              {PRODUCT_NAME}
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight text-[color:var(--text-primary)]">
               O que você vai fazer agora?

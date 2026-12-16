@@ -21,14 +21,14 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          O Unyx Enterprise é um programa de computador desenvolvido, mantido e oferecido por {LEGAL_OWNER},
-          pessoa física, titular de todos os direitos sobre o software (“Unyx”, “nós”). Todo contato sobre estes
+          O Ostrian Enterprise é um programa de computador desenvolvido, mantido e oferecido por {LEGAL_OWNER},
+          pessoa física, titular de todos os direitos sobre o software (“Ostrian”, “nós”). Todo contato sobre estes
           termos, o serviço, a cobrança ou os dados pessoais é feito pelo e-mail {contact}.
         </p>
         <p>Neste documento:</p>
         <ul>
           <li>
-            <strong>Serviço</strong> é o Unyx Enterprise acessado pelo navegador, com todos os seus módulos,
+            <strong>Serviço</strong> é o Ostrian Enterprise acessado pelo navegador, com todos os seus módulos,
             telas, funções do servidor e integrações.
           </li>
           <li>
@@ -68,11 +68,11 @@ const sections: LegalSection[] = [
     ),
   },
   {
-    title: "O que o Unyx Enterprise oferece",
+    title: "O que o Ostrian Enterprise oferece",
     body: (
       <>
         <p>
-          O Unyx Enterprise é um sistema de gestão operacional e empresarial oferecido como serviço (SaaS),
+          O Ostrian Enterprise é um sistema de gestão operacional e empresarial oferecido como serviço (SaaS),
           acessado pelo navegador, sem instalação. No cadastro, o Cliente escolhe o tipo de negócio
           (supermercado, atacado e varejo, restaurante, farmácia ou outro) e o Serviço sugere setores, postos e
           regras adequados. Conforme o plano, o Serviço reúne:
@@ -119,7 +119,7 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          O Unyx Enterprise é desenvolvido de forma contínua. Novas versões são publicadas com frequência, às
+          O Ostrian Enterprise é desenvolvido de forma contínua. Novas versões são publicadas com frequência, às
           vezes mais de uma vez no mesmo dia, e passam a valer para todos os Clientes ao mesmo tempo, sem
           necessidade de instalação. Por isso:
         </p>
@@ -437,7 +437,7 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          O Unyx Enterprise é uma ferramenta de apoio à gestão. Ele não é emissor fiscal homologado, sistema de
+          O Ostrian Enterprise é uma ferramenta de apoio à gestão. Ele não é emissor fiscal homologado, sistema de
           ponto eletrônico (REP), folha de pagamento nem sistema contábil.
         </p>
         <ul>
@@ -492,7 +492,7 @@ const sections: LegalSection[] = [
       <>
         <p>
           O software, o código-fonte e o código objeto, o banco de dados e sua estrutura, as telas, os textos,
-          os modelos de cartaz e as marcas Unyx, Unyx Enterprise e UNYX DIGITAL pertencem ao titular indicado no
+          os modelos de cartaz e as marcas Ostrian e Ostrian Enterprise pertencem ao titular indicado no
           item 1 e são protegidos pelas Leis nº 9.609/1998 (programa de computador), nº 9.610/1998 (direitos
           autorais) e nº 9.279/1996 (propriedade industrial).
         </p>
@@ -597,12 +597,12 @@ export function TermsPage() {
       intro={
         <>
           <p>
-            Estes termos regulam o uso do Unyx Enterprise. Eles explicam o que o serviço oferece hoje, o que ainda
+            Estes termos regulam o uso do Ostrian Enterprise. Eles explicam o que o serviço oferece hoje, o que ainda
             não faz, como funcionam o teste grátis e a cobrança, as regras de uso e os limites de
             responsabilidade.
           </p>
           <p>
-            O Unyx Enterprise está em evolução contínua: recebe melhorias com frequência e pode apresentar falhas.
+            O Ostrian Enterprise está em evolução contínua: recebe melhorias com frequência e pode apresentar falhas.
             Os itens 4, 5 e 6 explicam o que isso significa para você. Leia com atenção.
           </p>
         </>

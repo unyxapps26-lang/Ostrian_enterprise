@@ -381,17 +381,17 @@ create table if not exists public.modules (
 
 insert into public.modules (key, name, description, active)
 values
-  ('unyx_ops', 'Unyx Ops', 'Operacao em tempo real: dashboard, status, acoes e alertas.', true),
-  ('unyx_control', 'Unyx Control', 'Estrutura, cadastros, filiais, setores, usuarios e regras operacionais.', true),
-  ('unyx_insight', 'Unyx Insight', 'Relatorios, auditoria visual e visao gerencial.', true),
-  ('unyx_allocation', 'Unyx Allocation', 'Postos, PDVs, alocacao, cobertura, trocas e sangrias.', true),
-  ('unyx_comms', 'Unyx Comms', 'Comunicacao interna, avisos, feed corporativo e leitura confirmada.', true),
-  ('unyx_game', 'Unyx Game', 'Gamificacao operacional, ranking, pontos, metas e engajamento.', true),
-  ('unyx_deliveries', 'Unyx Deliveries', 'Entregas integradas ao PDV, pedidos manuais, rotas, status, taxas e historico operacional.', true),
-  ('unyx_customers', 'Unyx Customers', 'Cadastro unico de clientes com codigo numerico, contato, endereco e integracao com entregas.', true),
-  ('unyx_checklists', 'Unyx Checklists', 'Procedimentos operacionais, checklists executaveis, evidencias e historico de conclusao.', true),
-  ('unyx_academy', 'Unyx Academy', 'Treinamentos, onboarding, trilhas e progresso de capacitacao.', true),
-  ('unyx_ai', 'Unyx AI', 'Insights automaticos, previsao de risco e sugestoes operacionais.', true)
+  ('unyx_ops', 'Ostrian Ops', 'Operacao em tempo real: dashboard, status, acoes e alertas.', true),
+  ('unyx_control', 'Ostrian Control', 'Estrutura, cadastros, filiais, setores, usuarios e regras operacionais.', true),
+  ('unyx_insight', 'Ostrian Insight', 'Relatorios, auditoria visual e visao gerencial.', true),
+  ('unyx_allocation', 'Ostrian Allocation', 'Postos, PDVs, alocacao, cobertura, trocas e sangrias.', true),
+  ('unyx_comms', 'Ostrian Comms', 'Comunicacao interna, avisos, feed corporativo e leitura confirmada.', true),
+  ('unyx_game', 'Ostrian Game', 'Gamificacao operacional, ranking, pontos, metas e engajamento.', true),
+  ('unyx_deliveries', 'Ostrian Deliveries', 'Entregas integradas ao PDV, pedidos manuais, rotas, status, taxas e historico operacional.', true),
+  ('unyx_customers', 'Ostrian Customers', 'Cadastro unico de clientes com codigo numerico, contato, endereco e integracao com entregas.', true),
+  ('unyx_checklists', 'Ostrian Checklists', 'Procedimentos operacionais, checklists executaveis, evidencias e historico de conclusao.', true),
+  ('unyx_academy', 'Ostrian Academy', 'Treinamentos, onboarding, trilhas e progresso de capacitacao.', true),
+  ('unyx_ai', 'Ostrian AI', 'Insights automaticos, previsao de risco e sugestoes operacionais.', true)
 on conflict (key) do update
 set
   name = excluded.name,

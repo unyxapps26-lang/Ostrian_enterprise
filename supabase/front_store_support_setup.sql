@@ -17,8 +17,8 @@ $$;
 
 insert into public.modules (key, name, description, active)
 values
-  ('unyx_front_notes', 'Unyx Anotacoes', 'Anotacoes, pendencias e ocorrencias para fiscais de frente de loja.', true),
-  ('unyx_front_forms', 'Unyx Formularios', 'Formularios operacionais para rondas, conferencias e coletas rapidas.', true)
+  ('unyx_front_notes', 'Ostrian Anotacoes', 'Anotacoes, pendencias e ocorrencias para fiscais de frente de loja.', true),
+  ('unyx_front_forms', 'Ostrian Formularios', 'Formularios operacionais para rondas, conferencias e coletas rapidas.', true)
 on conflict (key) do update
 set
   name = excluded.name,

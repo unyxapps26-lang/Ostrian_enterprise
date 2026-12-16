@@ -13,6 +13,7 @@ import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 
 import { Button } from "@/components/ui/button"
+import { PRODUCT_NAME } from "@/lib/brand"
 
 const metrics = [
   { label: "Colaboradores", value: "18" },
@@ -33,7 +34,7 @@ export function LandingPage() {
       <section className="relative isolate min-h-[82vh] overflow-hidden bg-[color:var(--bg-surface)] px-6 py-6 lg:px-10">
         <div className="mx-auto flex max-w-7xl items-center justify-between">
           <Link to="/" className="text-lg font-semibold tracking-tight">
-            Unyx Enterprise
+            {PRODUCT_NAME}
           </Link>
           <div className="flex items-center gap-2">
             <Button variant="outline" asChild className="border-[color:var(--border-soft)] bg-[color:var(--bg-surface-soft)]">
@@ -70,7 +71,7 @@ export function LandingPage() {
                 </Link>
               </Button>
               <Button variant="outline" asChild className="border-[color:var(--border-soft)] bg-[color:var(--bg-surface-soft)]">
-                <a href="mailto:unyx.atlas@gmail.com">Falar com a Unyx</a>
+                <a href="mailto:unyx.atlas@gmail.com">Falar com a Ostrian</a>
               </Button>
             </div>
           </div>
@@ -131,39 +132,39 @@ export function LandingPage() {
         <div className="mx-auto grid max-w-7xl gap-4 md:grid-cols-3">
           <ValueCard
             icon={<AlertTriangle className="size-5" />}
-            title="Unyx Ops"
+            title="Ostrian Ops"
             text="Mostra o agora: dashboard vivo, operação do dia, status e alertas."
           />
           <ValueCard
             icon={<ShieldCheck className="size-5" />}
-            title="Unyx Control"
+            title="Ostrian Control"
             text="Organiza a empresa: filiais, setores, colaboradores, usuários e regras."
           />
           <ValueCard
             icon={<BarChart3 className="size-5" />}
-            title="Unyx Insight"
+            title="Ostrian Insight"
             text="Explica o que aconteceu: relatórios, atrasos, faltas e auditoria."
           />
         </div>
         <div className="mx-auto mt-4 grid max-w-7xl gap-4 md:grid-cols-4">
           <ValueCard
             icon={<MessageSquareText className="size-5" />}
-            title="Unyx Comms"
+            title="Ostrian Comms"
             text="Centraliza comunicados, avisos por setor e leitura confirmada."
           />
           <ValueCard
             icon={<Trophy className="size-5" />}
-            title="Unyx Game"
+            title="Ostrian Game"
             text="Transforma comportamento operacional em pontos, ranking e metas."
           />
           <ValueCard
             icon={<GraduationCap className="size-5" />}
-            title="Unyx Academy"
+            title="Ostrian Academy"
             text="Organiza treinamentos, onboarding e progresso da equipe."
           />
           <ValueCard
             icon={<BrainCircuit className="size-5" />}
-            title="Unyx AI"
+            title="Ostrian AI"
             text="Gera insights e sugere acoes para antecipar riscos."
           />
         </div>

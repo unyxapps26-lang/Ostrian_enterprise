@@ -30,6 +30,7 @@ import { legalAcceptanceMetadata } from "@/features/legal/legalVersion"
 import { getAccessMode, setAccessMode } from "@/lib/accessMode"
 import { sendPasswordReset } from "@/features/auth/passwordRecovery"
 import { isEmailNotConfirmed, resendConfirmation, signInErrorMessage } from "@/features/auth/emailConfirmation"
+import { PRODUCT_NAME } from "@/lib/brand"
 
 type AuthMode = "sign-in" | "staff" | "sign-up" | "forgot"
 
@@ -161,7 +162,7 @@ export function LoginPage() {
 
   const modeCopy: Record<AuthMode, { title: string; subtitle: string }> = {
     "sign-in": {
-      title: "Entrar no Unyx Enterprise",
+      title: `Entrar no ${PRODUCT_NAME}`,
       subtitle: "Acesse o painel com o email da sua conta.",
     },
     staff: {
@@ -212,7 +213,7 @@ export function LoginPage() {
             A plataforma de gestão operacional do seu negócio.
           </h1>
           <p className="mt-5 text-base leading-7 text-[color:var(--nav-text-muted)]">
-            O Unyx Enterprise é o sistema que reúne a gestão da empresa e a
+            O {PRODUCT_NAME} é o sistema que reúne a gestão da empresa e a
             operação do dia a dia, do escritório à frente de caixa, ajustado ao
             tipo de negócio de cada cliente.
           </p>
@@ -221,7 +222,7 @@ export function LoginPage() {
         </div>
 
         <div className="relative text-sm text-[color:var(--nav-text-muted)]">
-          © {new Date().getFullYear()} Unyx Enterprise
+          © {new Date().getFullYear()} {PRODUCT_NAME}
         </div>
       </section>
 
@@ -577,7 +578,7 @@ function Brand({ inverse = false }: { inverse?: boolean }) {
         <Activity className="size-5" />
       </div>
       <div className={inverse ? "text-lg font-semibold text-white" : "text-lg font-semibold"}>
-        Unyx Enterprise
+        {PRODUCT_NAME}
       </div>
     </div>
   )

@@ -44,7 +44,7 @@ export function AtlasLinkPanel() {
   return (
     <div className="space-y-6">
       <SectionCard
-        title="Atlas lê e escreve no Unyx"
+        title="Atlas lê e escreve no Ostrian"
         actions={
           status?.token_active ? <Badge variant="secondary">Conectado</Badge> : <Badge variant="outline">Desconectado</Badge>
         }
@@ -104,7 +104,7 @@ export function AtlasLinkPanel() {
       </SectionCard>
 
       <SectionCard
-        title="Unyx pergunta ao Atlas"
+        title="Ostrian pergunta ao Atlas"
         actions={
           status?.atlas_key_set ? <Badge variant="secondary">Chave salva</Badge> : <Badge variant="outline">Sem chave</Badge>
         }

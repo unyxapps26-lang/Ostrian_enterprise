@@ -12,7 +12,7 @@ set search_path = public
 as $$
 begin
   if new.segment is distinct from old.segment and not public.is_platform_admin() then
-    raise exception 'O segmento da empresa é definido no cadastro e não pode ser alterado. Fale com o suporte Unyx.';
+    raise exception 'O segmento da empresa é definido no cadastro e não pode ser alterado. Fale com o suporte Ostrian.';
   end if;
   return new;
 end;

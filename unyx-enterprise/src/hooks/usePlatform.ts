@@ -54,7 +54,7 @@ export function useOrganizationDetail(orgId: string | null) {
   })
 }
 
-/** Comunicados: a equipe Unyx vê todos; o cliente vê só os que estão no ar. */
+/** Comunicados: a equipe Ostrian vê todos; o cliente vê só os que estão no ar. */
 export function useAnnouncements() {
   const { profile } = useAuth()
   return useQuery({

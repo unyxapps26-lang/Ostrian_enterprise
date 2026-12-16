@@ -26,7 +26,7 @@ function Info({ label, value }: { label: string; value: ReactNode }) {
 
 const segmentOptions = Object.entries(SEGMENT_LABELS).map(([value, label]) => ({ value, label }))
 
-/** Só a equipe Unyx troca o segmento (o cliente escolhe uma vez, no cadastro). */
+/** Só a equipe Ostrian troca o segmento (o cliente escolhe uma vez, no cadastro). */
 function SegmentControl({ orgId, orgName, current }: { orgId: string; orgName: string; current: string | null }) {
   const setSegment = useAdminSetSegment()
   const { confirm, confirmDialog } = useConfirmDialog()
@@ -49,7 +49,7 @@ function SegmentControl({ orgId, orgName, current }: { orgId: string; orgName: s
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3 sm:flex-row sm:items-end">
       <div className="flex-1 space-y-1">
-        <div className="text-[11px] text-muted-foreground">Segmento (só a equipe Unyx pode trocar)</div>
+        <div className="text-[11px] text-muted-foreground">Segmento (só a equipe Ostrian pode trocar)</div>
         <Select aria-label="Segmento da empresa" value={value} onValueChange={setValue} options={segmentOptions} />
       </div>
       {value !== current ? (
@@ -175,7 +175,7 @@ export function OrganizationDetailDialog({ orgId, onClose }: { orgId: string | n
 
             {data.admin_actions.length > 0 ? (
               <div>
-                <div className="mb-2 font-semibold">Ações da equipe Unyx</div>
+                <div className="mb-2 font-semibold">Ações da equipe Ostrian</div>
                 <div className="divide-y rounded-lg border">
                   {data.admin_actions.map((action, index) => (
                     <div key={`${action.created_at}-${index}`} className="flex flex-wrap gap-2 px-3 py-2 text-xs">

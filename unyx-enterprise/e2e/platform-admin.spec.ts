@@ -66,7 +66,7 @@ test.describe("platform administration", () => {
         return route.fulfill({ json: { id: userId, aud: "authenticated", role: "authenticated", email: "admin@example.test", app_metadata: {}, user_metadata: { terms_version: "2026-12-11", privacy_version: "2026-12-11" } } })
       }
       if (path.endsWith("/rest/v1/user_profiles")) {
-        return route.fulfill({ json: { id: "33333333-3333-4333-8333-333333333333", auth_user_id: userId, organization_id: organizationId, branch_id: null, name: "Equipe Unyx", email: "admin@example.test", role: "owner", active: true, custom_permissions: null } })
+        return route.fulfill({ json: { id: "33333333-3333-4333-8333-333333333333", auth_user_id: userId, organization_id: organizationId, branch_id: null, name: "Equipe Ostrian", email: "admin@example.test", role: "owner", active: true, custom_permissions: null } })
       }
       if (path.endsWith("/rpc/is_platform_admin")) return route.fulfill({ json: true })
       if (path.endsWith("/rpc/admin_platform_overview")) return route.fulfill({ json: overview })
@@ -145,6 +145,6 @@ test.describe("platform administration", () => {
       return route.fulfill({ json: [] })
     })
     await page.goto("/app/platform/financeiro")
-    await expect(page.getByText("Esta área é exclusiva da equipe Unyx.")).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText("Esta área é exclusiva da equipe Ostrian.")).toBeVisible({ timeout: 20_000 })
   })
 })

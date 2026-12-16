@@ -16,7 +16,7 @@ export type ProductModuleKey = CoreModuleKey | ExpansionModuleKey
 export const coreModules = [
   {
     key: "unyx_ops",
-    name: "Unyx Ops",
+    name: "Ostrian Ops",
     tagline: "Mostra o agora",
     description:
       "Operação em tempo real com dashboard vivo, operação do dia, status e alertas.",
@@ -28,7 +28,7 @@ export const coreModules = [
   },
   {
     key: "unyx_control",
-    name: "Unyx Control",
+    name: "Ostrian Control",
     tagline: "Organiza a empresa",
     description:
       "Estrutura, cadastros, filiais, setores, colaboradores, usuários e regras.",
@@ -40,7 +40,7 @@ export const coreModules = [
   },
   {
     key: "unyx_insight",
-    name: "Unyx Insight",
+    name: "Ostrian Insight",
     tagline: "Explica o que aconteceu",
     description:
       "Relatórios, faltas, atrasos, histórico, auditoria e visão gerencial.",
@@ -55,7 +55,7 @@ export const coreModules = [
 export const expansionModules = [
   {
     key: "unyx_comms",
-    name: "Unyx Comms",
+    name: "Ostrian Comms",
     tagline: "Centraliza a comunicação",
     description:
       "Feed interno, avisos por filial ou setor, comunicados fixados e leitura confirmada.",
@@ -67,7 +67,7 @@ export const expansionModules = [
   },
   {
     key: "unyx_game",
-    name: "Unyx Game",
+    name: "Ostrian Game",
     tagline: "Engaja a operação",
     description:
       "Ranking por comportamento operacional, pontos, niveis e metas de engajamento.",
@@ -79,7 +79,7 @@ export const expansionModules = [
   },
   {
     key: "unyx_deliveries",
-    name: "Unyx Deliveries",
+    name: "Ostrian Deliveries",
     tagline: "Controla entregas",
     description:
       "Entregas integradas ao PDV, pedidos manuais, rotas, status, taxas e histórico operacional.",
@@ -91,7 +91,7 @@ export const expansionModules = [
   },
   {
     key: "unyx_checklists",
-    name: "Unyx Checklists",
+    name: "Ostrian Checklists",
     tagline: "Padroniza procedimentos",
     description:
       "Procedimentos operacionais, checklists executáveis, evidências e histórico de conclusão.",
@@ -103,7 +103,7 @@ export const expansionModules = [
   },
   {
     key: "unyx_academy",
-    name: "Unyx Academy",
+    name: "Ostrian Academy",
     tagline: "Padroniza treinamento",
     description:
       "Conteudos, progresso por usuario, onboarding e trilhas de capacitacao.",
@@ -115,7 +115,7 @@ export const expansionModules = [
   },
   {
     key: "unyx_ai",
-    name: "Unyx AI",
+    name: "Ostrian AI",
     tagline: "Antecipa riscos",
     description:
       "Insights automaticos, previsao de atrasos, risco operacional e sugestoes de acao.",

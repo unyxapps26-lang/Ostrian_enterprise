@@ -22,6 +22,7 @@ import {
   toOrderItems,
   type CartLine,
 } from "./publicCart"
+import { PRODUCT_NAME } from "@/lib/brand"
 
 type MenuItem = PublicMenu["items"][number]
 
@@ -432,7 +433,7 @@ function Shell({ children, padBottom }: { children: React.ReactNode; padBottom?:
       {children}
       <div className={cn("flex items-center justify-center gap-1 pt-2 text-[11px] text-stone-400", padBottom ? "pb-28" : "pb-8")}>
         <UtensilsCrossed className="size-3" />
-        Unyx Enterprise
+        {PRODUCT_NAME}
       </div>
     </div>
   )

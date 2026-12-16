@@ -35,7 +35,7 @@ export function OverviewTab() {
           {
             title: "Empresas clientes",
             value: o.clients_total,
-            detail: "Sem contar a empresa interna da Unyx",
+            detail: "Sem contar a empresa interna da Ostrian",
             icon: <Building2 />,
           },
           {

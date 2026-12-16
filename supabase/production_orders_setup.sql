@@ -8,7 +8,7 @@ create extension if not exists pgcrypto with schema extensions;
 insert into public.modules (key, name, description, active)
 values (
   'unyx_production_orders',
-  'Unyx Production Orders',
+  'Ostrian Production Orders',
   'Pedidos internos para cozinha, pizzaria, padaria e outros setores de producao com cupom de preparo.',
   true
 )

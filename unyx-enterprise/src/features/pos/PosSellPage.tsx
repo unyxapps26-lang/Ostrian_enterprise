@@ -1862,7 +1862,7 @@ export function PosSellPage({
         <div className="w-full max-w-lg">
           <div className="mb-8 text-center">
             <div className="text-4xl font-black tracking-tight text-blue-300">PDV</div>
-            <div className="mt-1 text-sm text-gray-500">Sistema operacional Unyx</div>
+            <div className="mt-1 text-sm text-gray-500">Sistema operacional Ostrian</div>
           </div>
           <div className="rounded-2xl border border-gray-800 bg-gray-900 p-6 shadow-2xl">
             <h1 className="text-lg font-bold">Caixa necessário</h1>

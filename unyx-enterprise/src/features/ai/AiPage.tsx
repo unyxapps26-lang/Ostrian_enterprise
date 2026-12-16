@@ -738,7 +738,7 @@ export function AiPage() {
     <>
       <PageHeader
         large
-        title="Unyx AI"
+        title="Ostrian AI"
         description="Leitura automática dos dados operacionais para antecipar riscos e sugerir ações."
         action={
           <div className="flex flex-wrap gap-2">

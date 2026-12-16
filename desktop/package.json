@@ -1,11 +1,11 @@
 {
   "name": "unyx-enterprise-desktop",
-  "productName": "Unyx Enterprise",
+  "productName": "Ostrian Enterprise",
   "version": "1.0.0",
   "private": true,
-  "description": "Unyx Enterprise para Windows: o mesmo app web numa janela própria, com impressão direta na térmica.",
+  "description": "Ostrian Enterprise para Windows: o mesmo app web numa janela própria, com impressão direta na térmica.",
   "main": "main.js",
-  "author": "Unyx Enterprise",
+  "author": "Ostrian Enterprise",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "br.com.unyxdigital.enterprise",
-    "productName": "Unyx Enterprise",
+    "productName": "Ostrian Enterprise",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -34,7 +34,7 @@
     "win": {
       "target": "nsis",
       "icon": "build/icon.png",
-      "artifactName": "Unyx-Enterprise-Setup-${version}.${ext}"
+      "artifactName": "Ostrian-Enterprise-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -42,7 +42,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Unyx Enterprise"
+      "shortcutName": "Ostrian Enterprise"
     }
   },
   "allowScripts": {

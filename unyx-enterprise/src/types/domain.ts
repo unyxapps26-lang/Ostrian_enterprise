@@ -651,7 +651,7 @@ export interface OrganizationModule {
   modules?: Module | null
 }
 
-// ── Unyx POS ──────────────────────────────────────────────────────────────────
+// ── Ostrian POS ──────────────────────────────────────────────────────────────────
 
 export type CashSessionStatus = "open" | "closed" | "cancelled"
 export type SaleStatus = "draft" | "completed" | "cancelled" | "refunded"

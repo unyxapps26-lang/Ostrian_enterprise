@@ -146,7 +146,6 @@ export function TablesPage() {
   const inKitchen = allItems.filter((item) => kitchenPending(item) && item.status !== "ready").length
   const ready = allItems.filter((item) => item.status === "ready").length
   const bills = orderList.filter((order) => order.status === "bill_requested").length
-  const openValue = orderList.reduce((sum, order) => sum + orderSubtotal(order), 0)
   const occupied = tableList.filter((t) => byTable.has(t.id)).length
   // Pratos prontos esperando o garçom buscar na cozinha (passe ou janela).
   const readyToPick = orderList
@@ -234,22 +233,24 @@ export function TablesPage() {
           <StateBlock type="error" title="Erro ao carregar comandas" description={orders.error.message} />
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-xl border bg-white p-1 dark:bg-[color:var(--bg-surface)]">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="inline-flex max-w-full overflow-x-auto rounded-full border bg-[color:var(--bg-surface)] p-1 shadow-sm [scrollbar-width:none]" role="tablist" aria-label="Filtrar comandas">
                 {filters.map((item) => (
                   <button
                     key={item.value}
                     type="button"
+                    role="tab"
+                    aria-selected={filter === item.value}
                     onClick={() => setFilter(item.value)}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
-                      filter === item.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3.5",
+                      filter === item.value ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                     )}
                   >
                     {item.label}
                     <span
                       className={cn(
-                        "rounded-full px-1.5 text-xs",
+                        "rounded-full px-1.5 text-xs tabular-nums",
                         filter === item.value ? "bg-white/20" : "bg-muted"
                       )}
                     >
@@ -258,24 +259,20 @@ export function TablesPage() {
                   </button>
                 ))}
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-1">
-                  <ChefHat className="size-4" />
-                  <b className="text-foreground">{inKitchen}</b> na cozinha
-                </span>
-                <span className={cn("inline-flex items-center gap-1", ready > 0 && "font-medium text-emerald-600 dark:text-emerald-400")}>
-                  <UtensilsCrossed className="size-4" />
-                  <b>{ready}</b> {ready === 1 ? "pronto" : "prontos"}
-                </span>
-                <span className={cn("inline-flex items-center gap-1", bills > 0 && "font-medium text-amber-600 dark:text-amber-400")}>
-                  <BellRing className="size-4" />
-                  <b>{bills}</b> {bills === 1 ? "conta pedida" : "contas pedidas"}
-                </span>
-                {showValues ? (
-                  <span>
-                    <b className="text-foreground">{formatBRL(openValue)}</b> em aberto
-                  </span>
-                ) : null}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs sm:text-sm">
+                <StatChip icon={<ChefHat className="size-4" />} value={inKitchen} label="na cozinha" />
+                <StatChip
+                  icon={<UtensilsCrossed className="size-4" />}
+                  value={ready}
+                  label={ready === 1 ? "pronto" : "prontos"}
+                  tone={ready > 0 ? "green" : undefined}
+                />
+                <StatChip
+                  icon={<BellRing className="size-4" />}
+                  value={bills}
+                  label={bills === 1 ? "conta pedida" : "contas pedidas"}
+                  tone={bills > 0 ? "amber" : undefined}
+                />
               </div>
             </div>
 
@@ -773,5 +770,23 @@ function ManageTablesDialog({
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Indicador compacto da barra de filtros (cozinha, prontos, contas). */
+function StatChip({ icon, value, label, tone }: { icon: React.ReactNode; value: number; label: string; tone?: "green" | "amber" }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-muted-foreground sm:gap-1.5 sm:px-3 sm:py-1.5",
+        tone === "green" && "border-emerald-300 bg-emerald-50 font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300",
+        tone === "amber" && "border-amber-300 bg-amber-50 font-medium text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300",
+        !tone && "bg-[color:var(--bg-surface)]"
+      )}
+    >
+      {icon}
+      <b className={cn("tabular-nums", !tone && "text-foreground")}>{value}</b>
+      {label}
+    </span>
   )
 }

@@ -572,8 +572,10 @@ test("public digital menu opens without login and shows what is sold out", async
   await expect(page.getByRole("dialog", { name: "X-Burguer" })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  await page.getByRole("button", { name: "Pratos" }).click()
-  await expect(page.getByText("X-Burguer")).toHaveCount(0)
+  // As seções são abas que rolam até a seção (não escondem as outras).
+  await page.getByRole("tab", { name: /Pratos/ }).click()
+  await expect(page.getByRole("heading", { name: "Pratos" })).toBeInViewport()
+  await expect(page.getByRole("tab", { name: /Pratos/ })).toHaveAttribute("aria-selected", "true")
 })
 
 test("staff accepts a phone order and answers the table call", async ({ page }) => {

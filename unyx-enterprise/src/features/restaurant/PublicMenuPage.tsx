@@ -127,7 +127,7 @@ export function PublicMenuPage() {
         {visible.map((s) => (
           <section key={s.name} id={sectionId(s.name)} data-section={s.name} className="scroll-mt-20 pt-6">
             <div className="flex items-center gap-3 px-1 pb-3">
-              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--m-soft)] text-xl shadow-sm">
+              <span aria-hidden className="menu-wiggle flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--m-soft)] text-xl shadow-sm">
                 {sectionEmoji(s.name)}
               </span>
               <div className="min-w-0">
@@ -140,8 +140,8 @@ export function PublicMenuPage() {
               </span>
             </div>
             <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {s.items.map((item) => (
-                <li key={item.id}>
+              {s.items.map((item, index) => (
+                <li key={item.id} className="menu-rise" style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}>
                   <ItemCard
                     item={item}
                     emoji={sectionEmoji(s.name)}
@@ -198,7 +198,7 @@ export function PublicMenuPage() {
             <OrdersSheet orders={order.orders} loading={order.ordersLoading} onClose={() => order.setOrdersOpen(false)} />
           ) : null}
           {order.justSent ? (
-            <div role="status" className="fixed inset-x-0 top-4 z-[60] mx-auto w-fit rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-xl">
+            <div role="status" className="menu-pop fixed inset-x-0 top-4 z-[60] mx-auto w-fit rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-xl">
               Pedido enviado!
             </div>
           ) : null}
@@ -213,7 +213,7 @@ function MenuHeader({ menu, total, ordering, emojis }: { menu: PublicMenu; total
   const floating = [...new Set(emojis)].slice(0, 4)
   return (
     <header
-      className="relative overflow-hidden rounded-b-[2rem] text-white shadow-lg sm:rounded-b-[2.5rem]"
+      className={cn("relative overflow-hidden rounded-b-[2rem] text-white shadow-lg sm:rounded-b-[2.5rem]", !menu.cover && "menu-hero-gradient")}
       style={{ backgroundImage: "linear-gradient(135deg, var(--m-hero-1), var(--m-hero-2) 55%, var(--m-hero-3))" }}
     >
       {menu.cover ? (
@@ -234,12 +234,17 @@ function MenuHeader({ menu, total, ordering, emojis }: { menu: PublicMenu; total
             {floating.map((e, i) => (
               <span
                 key={e}
-                className={cn("absolute text-5xl opacity-90 drop-shadow-xl sm:text-6xl lg:text-7xl", i >= 2 && "hidden sm:block")}
-                style={{
-                  right: `${[6, 30, 18, 42][i]}%`,
-                  top: `${[10, 5, 40, 36][i]}%`,
-                  transform: `rotate(${[-14, 10, 8, -8][i]}deg)`,
-                }}
+                className={cn("menu-float absolute text-5xl opacity-90 drop-shadow-xl sm:text-6xl lg:text-7xl", i >= 2 && "hidden sm:block")}
+                style={
+                  {
+                    right: `${[6, 30, 18, 42][i]}%`,
+                    top: `${[10, 5, 40, 36][i]}%`,
+                    transform: `rotate(${[-14, 10, 8, -8][i]}deg)`,
+                    "--tilt": `${[-6, 16, 2, -14][i]}deg`,
+                    "--float-duration": `${[5, 6.5, 5.8, 7][i]}s`,
+                    animationDelay: `${i * -1.3}s`,
+                  } as React.CSSProperties
+                }
               >
                 {e}
               </span>
@@ -262,7 +267,7 @@ function MenuHeader({ menu, total, ordering, emojis }: { menu: PublicMenu; total
           </p>
         </div>
         {ordering ? (
-          <p className="relative inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-[var(--m-hl)] px-3 py-1.5 text-sm font-bold text-[var(--m-hl-ink)] shadow-lg sm:self-end">
+          <p className="menu-pop relative inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-[var(--m-hl)] px-3 py-1.5 text-sm font-bold text-[var(--m-hl-ink)] shadow-lg sm:self-end">
             <Smartphone className="size-4" />
             Mesa {menu.table} · peça pelo celular
           </p>
@@ -274,7 +279,7 @@ function MenuHeader({ menu, total, ordering, emojis }: { menu: PublicMenu; total
 
 function StoreLogo({ name, logo }: { name: string; logo?: string | null }) {
   return (
-    <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-xl ring-4 ring-white/90 sm:size-28">
+    <div className="menu-pop flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-xl ring-4 ring-white/90 sm:size-28">
       {logo ? (
         <img src={logo} alt={`Logo ${name}`} className="size-full object-contain p-1" />
       ) : (
@@ -416,7 +421,7 @@ function ItemCard({
         type="button"
         onClick={onOpen}
         className={cn(
-          "flex h-full w-full gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-stone-200/70 transition hover:shadow-md hover:ring-stone-300 active:scale-[0.99]",
+          "flex h-full w-full gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-stone-200/70 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:ring-stone-300 active:scale-[0.98]",
           quantity > 0 && "ring-2 ring-[var(--m-accent)] hover:ring-[var(--m-accent)]",
           item.sold_out && "opacity-60"
         )}
@@ -444,7 +449,7 @@ function ItemCard({
         <ItemImage item={item} emoji={emoji} className="size-24 rounded-xl" />
       </button>
       {quantity > 0 ? (
-        <span className="absolute -left-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--m-hl)] px-1.5 text-xs font-bold tabular-nums text-[var(--m-hl-ink)] shadow ring-2 ring-white">
+        <span key={quantity} className="menu-bump absolute -left-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--m-hl)] px-1.5 text-xs font-bold tabular-nums text-[var(--m-hl-ink)] shadow ring-2 ring-white">
           {quantity}
         </span>
       ) : null}
@@ -503,7 +508,7 @@ function Highlights({ items, onOpen }: { items: MenuItem[]; onOpen: (item: MenuI
       </div>
       <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:px-6">
         {list.map((item) => (
-          <li key={item.id} className="w-44 shrink-0 snap-start sm:w-56">
+          <li key={item.id} className="menu-pop w-44 shrink-0 snap-start sm:w-56">
             <button
               type="button"
               onClick={() => onOpen(item)}
@@ -540,7 +545,7 @@ function ItemSheet({ item, onClose }: { item: MenuItem; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={item.name}>
       <button type="button" aria-label="Fechar" className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white pb-6 shadow-2xl sm:rounded-3xl">
+      <div className="menu-slide-up relative max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white pb-6 shadow-2xl sm:rounded-3xl">
         <button
           type="button"
           aria-label="Fechar"

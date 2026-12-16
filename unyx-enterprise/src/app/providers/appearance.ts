@@ -21,6 +21,7 @@ export type BackgroundStyle = "plain" | "tint" | "pattern"
 export type RadiusStyle = "square" | "default" | "round"
 export type TextSize = "compact" | "normal" | "large"
 export type BorderStyle = "soft" | "medium" | "strong"
+export type MotionStyle = "off" | "subtle" | "lively"
 
 export interface Appearance {
   accent: AccentId
@@ -30,6 +31,8 @@ export interface Appearance {
   textSize: TextSize
   /** Contorno de cards, tabelas e campos. */
   border: BorderStyle
+  /** Animações (respeita "reduzir movimento" do aparelho). */
+  motion: MotionStyle
 }
 
 export interface AccentColor {
@@ -66,6 +69,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   radius: "default",
   textSize: "normal",
   border: "medium",
+  motion: "subtle",
 }
 
 /** Combinações prontas (mesmas famílias de cor dos temas do cardápio digital). */
@@ -124,6 +128,7 @@ const OPTIONS = {
   radius: ["square", "default", "round"],
   textSize: ["compact", "normal", "large"],
   border: ["soft", "medium", "strong"],
+  motion: ["off", "subtle", "lively"],
 } as const
 
 /** Lê o que foi salvo, ignorando valores que não existem mais. */
@@ -172,4 +177,5 @@ export function applyAppearance(value: Appearance, root: HTMLElement = document.
   root.dataset.radius = value.radius
   root.dataset.textSize = value.textSize
   root.dataset.border = value.border
+  root.dataset.motion = value.motion
 }

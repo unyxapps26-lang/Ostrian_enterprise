@@ -22,7 +22,7 @@ export function BottomSheet({ label, onClose, children, footer }: { label: strin
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={label}>
       <button type="button" aria-label="Fechar" className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
+      <div className="menu-slide-up relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
         <button
           type="button"
           aria-label="Fechar"
@@ -338,13 +338,13 @@ export function TableActions({
 export function CartBar({ cart, onOpen }: { cart: CartLine[]; onOpen: () => void }) {
   if (cart.length === 0) return null
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="menu-slide-up fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <button
         type="button"
         onClick={onOpen}
         className="mx-auto flex h-14 w-full max-w-md items-center gap-3 rounded-2xl bg-[var(--m-accent)] px-5 font-bold text-[var(--m-ink)] shadow-2xl active:scale-[0.99]"
       >
-        <span className="flex size-8 items-center justify-center rounded-full bg-[var(--m-hl)] text-sm tabular-nums text-[var(--m-hl-ink)]">{cartCount(cart)}</span>
+        <span key={cartCount(cart)} className="menu-bump flex size-8 items-center justify-center rounded-full bg-[var(--m-hl)] text-sm tabular-nums text-[var(--m-hl-ink)]">{cartCount(cart)}</span>
         <span className="flex-1 text-left">Ver pedido</span>
         <span className="tabular-nums">{money(cartTotal(cart))}</span>
       </button>

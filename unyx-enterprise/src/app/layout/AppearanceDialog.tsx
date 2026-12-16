@@ -40,7 +40,7 @@ export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpen
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {APPEARANCE_PRESETS.map((preset) => {
               // Tema pronto mexe só em cores e cantos: texto e bordas ficam como a pessoa deixou.
-              const mine = { textSize: appearance.textSize, border: appearance.border }
+              const mine = { textSize: appearance.textSize, border: appearance.border, motion: appearance.motion }
               const selected = sameAppearance(appearance, { ...preset.value, ...mine })
               return (
                 <button
@@ -152,6 +152,17 @@ export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpen
               ]}
             />
           </Group>
+          <Group title="Animações">
+            <Segmented
+              value={appearance.motion}
+              onChange={(v) => set("motion", v)}
+              options={[
+                { value: "off", label: "Desligadas" },
+                { value: "subtle", label: "Sutis" },
+                { value: "lively", label: "Vivas" },
+              ]}
+            />
+          </Group>
           <Group title="Tamanho do texto">
             <Segmented
               value={appearance.textSize}
@@ -166,7 +177,7 @@ export function AppearanceDialog({ open, onOpenChange }: { open: boolean; onOpen
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t pt-3">
-          <p className="text-xs text-muted-foreground">Cada pessoa pode ter o seu visual em cada aparelho.</p>
+          <p className="text-xs text-muted-foreground">Cada pessoa pode ter o seu visual em cada aparelho. Se o aparelho pede menos movimento, as animações ficam desligadas.</p>
           <Button
             type="button"
             variant="outline"

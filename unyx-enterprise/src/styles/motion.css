@@ -1,0 +1,140 @@
+/*
+ * Animações do app e do cardápio digital.
+ * <html data-motion="off|subtle|lively"> vem da Aparência (src/app/providers/appearance.ts).
+ * Quem pediu "reduzir movimento" no aparelho não vê nada disto.
+ * fill-mode "backwards": depois de animar não sobra transform (não quebra position: fixed/sticky dentro).
+ */
+
+@keyframes app-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 8px));
+  }
+}
+
+@keyframes app-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes app-bump {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+@keyframes app-float {
+  50% {
+    transform: translateY(-10px) rotate(var(--tilt, 0deg));
+  }
+}
+
+@keyframes app-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(110%);
+  }
+}
+
+@keyframes app-gradient {
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes app-wiggle {
+  25% {
+    transform: rotate(-8deg);
+  }
+  75% {
+    transform: rotate(8deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ------------------------------------------------------------ app: troca de tela */
+  html:not([data-motion="off"]) .app-content > * {
+    animation: app-rise 280ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  /* Cards entram em cascata. */
+  html:not([data-motion="off"]) .app-content [data-slot="card"],
+  html:not([data-motion="off"]) .app-content .app-card {
+    animation: app-rise 340ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease,
+      border-color 180ms ease;
+  }
+
+  html:not([data-motion="off"]) .app-content :is([data-slot="card"], .app-card):nth-child(2) { animation-delay: 40ms; }
+  html:not([data-motion="off"]) .app-content :is([data-slot="card"], .app-card):nth-child(3) { animation-delay: 80ms; }
+  html:not([data-motion="off"]) .app-content :is([data-slot="card"], .app-card):nth-child(4) { animation-delay: 120ms; }
+  html:not([data-motion="off"]) .app-content :is([data-slot="card"], .app-card):nth-child(5) { animation-delay: 160ms; }
+  html:not([data-motion="off"]) .app-content :is([data-slot="card"], .app-card):nth-child(n + 6) { animation-delay: 200ms; }
+
+  /* Botões afundam ao tocar. */
+  html:not([data-motion="off"]) [data-slot="button"] {
+    transition:
+      transform 120ms ease,
+      background-color 160ms ease,
+      box-shadow 160ms ease,
+      filter 160ms ease;
+  }
+
+  html:not([data-motion="off"]) [data-slot="button"]:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  /* ------------------------------------------------------------ app: modo vivo */
+  html[data-motion="lively"] {
+    --rise: 14px;
+  }
+
+  html[data-motion="lively"] .app-content :is([data-slot="card"], .app-card):hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-elevated);
+  }
+
+  html[data-motion="lively"] [data-slot="button"]:hover:not(:disabled) {
+    filter: brightness(1.06);
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 22%, transparent);
+  }
+
+  html[data-motion="lively"][data-header="color"] .app-topbar {
+    background-size: 220% 100%;
+    animation: app-gradient 14s ease-in-out infinite;
+  }
+
+  /* ------------------------------------------------------------ cardápio digital */
+  html:not([data-motion="off"]) .menu-rise {
+    animation: app-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  html:not([data-motion="off"]) .menu-pop {
+    animation: app-pop 380ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+  }
+
+  html:not([data-motion="off"]) .menu-bump {
+    animation: app-bump 360ms ease-out;
+  }
+
+  html:not([data-motion="off"]) .menu-slide-up {
+    animation: app-slide-up 360ms cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
+  }
+
+  html:not([data-motion="off"]) .menu-float {
+    animation: app-float var(--float-duration, 5s) ease-in-out infinite;
+  }
+
+  html:not([data-motion="off"]) .menu-wiggle:hover {
+    animation: app-wiggle 420ms ease-in-out;
+  }
+
+  html:not([data-motion="off"]) .menu-hero-gradient {
+    background-size: 200% 200%;
+    animation: app-gradient 16s ease-in-out infinite;
+  }
+}

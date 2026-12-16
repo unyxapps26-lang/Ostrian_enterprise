@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { Reservation } from "@/services/tablesApi"
 
 import { orderTitle } from "./tableMath"
-import { upcomingByTable } from "./reservations"
+import { holdStartsAt, isHoldingTable, upcomingByTable } from "./reservations"
 
 const now = new Date("2026-12-15T22:00:00Z").getTime()
 const r = (id: string, table: string | null, minutes: number, status: Reservation["status"] = "booked"): Reservation => ({
@@ -38,5 +38,28 @@ describe("título do delivery", () => {
     const base = { label: "Delivery", code: 9, pickup_at: null }
     expect(orderTitle({ ...base, service_type: "delivery", customer_name: "Carla" })).toBe("Delivery · Carla")
     expect(orderTitle({ ...base, service_type: "delivery", customer_name: null })).toBe("Delivery 9")
+  })
+})
+
+describe("isHoldingTable", () => {
+  const at = new Date("2026-12-16T20:00:00").getTime()
+  const r = { reserved_for: new Date(at).toISOString(), status: "booked" as const }
+
+  it("guarda a mesa de 2 h antes até 1 h depois do horário", () => {
+    expect(isHoldingTable(r, at - 121 * 60000)).toBe(false)
+    expect(isHoldingTable(r, at - 120 * 60000)).toBe(true)
+    expect(isHoldingTable(r, at)).toBe(true)
+    expect(isHoldingTable(r, at + 60 * 60000)).toBe(true)
+    expect(isHoldingTable(r, at + 61 * 60000)).toBe(false)
+  })
+
+  it("libera quando a reserva chegou, não veio ou foi cancelada", () => {
+    for (const status of ["seated", "no_show", "cancelled"] as const) {
+      expect(isHoldingTable({ ...r, status }, at)).toBe(false)
+    }
+  })
+
+  it("mostra até quando a mesa fica livre para outros", () => {
+    expect(holdStartsAt(r).getTime()).toBe(at - 120 * 60000)
   })
 })

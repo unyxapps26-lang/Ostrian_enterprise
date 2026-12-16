@@ -40,3 +40,59 @@ export function upcomingByTable(reservations: Reservation[], now = Date.now()) {
   }
   return map
 }
+
+/**
+ * Janela em que a reserva segura a mesa (igual a restaurant_table_hold no banco):
+ * de 2 h antes do horário até 1 h depois, enquanto ninguém marcar Chegou / Não veio / Cancelar.
+ * Nesse tempo a mesa não abre comanda para outra pessoa nem aceita pedido pelo QR.
+ */
+export const HOLD_BEFORE_MIN = 120
+export const HOLD_AFTER_MIN = 60
+
+export function holdStartsAt(reservation: Pick<Reservation, "reserved_for">) {
+  return new Date(new Date(reservation.reserved_for).getTime() - HOLD_BEFORE_MIN * 60000)
+}
+
+export function isHoldingTable(reservation: Pick<Reservation, "reserved_for" | "status">, now = Date.now()) {
+  if (reservation.status !== "booked") return false
+  const at = new Date(reservation.reserved_for).getTime()
+  return now >= at - HOLD_BEFORE_MIN * 60000 && now <= at + HOLD_AFTER_MIN * 60000
+}
+
+/**
+ * "Chegou": marca a reserva antes de abrir a comanda (o banco só deixa abrir mesa reservada
+ * para a própria reserva). Se a comanda não abrir, a reserva volta a "marcada".
+ */
+export async function seatReservation(input: {
+  reservation: Reservation
+  branchId: string
+  tableId: string
+  openOrder: (args: {
+    branchId: string
+    tableId: string
+    label: null
+    guests: number
+    customerName: string
+    serviceType: "table"
+  }) => Promise<string>
+  setStatus: (args: { id: string; status: "seated" | "booked"; orderId?: string | null }) => Promise<unknown>
+}) {
+  const { reservation, branchId, tableId, openOrder, setStatus } = input
+  await setStatus({ id: reservation.id, status: "seated" })
+  let orderId: string
+  try {
+    orderId = await openOrder({
+      branchId,
+      tableId,
+      label: null,
+      guests: reservation.party_size,
+      customerName: reservation.customer_name,
+      serviceType: "table",
+    })
+  } catch (error) {
+    await setStatus({ id: reservation.id, status: "booked" }).catch(() => undefined)
+    throw error
+  }
+  await setStatus({ id: reservation.id, status: "seated", orderId })
+  return orderId
+}

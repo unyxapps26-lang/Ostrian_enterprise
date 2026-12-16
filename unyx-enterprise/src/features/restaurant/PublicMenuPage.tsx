@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { ChefHat, Plus, Search, Smartphone, UtensilsCrossed, X } from "lucide-react"
+import { CalendarClock, ChefHat, Plus, Search, Smartphone, UtensilsCrossed, X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { callWaiter, getPublicMenu, getPublicOrders, placePublicOrder, type PublicMenu, type TableCallKind } from "@/services/tablesApi"
@@ -115,6 +115,15 @@ export function PublicMenuPage() {
               onOrders={() => order.setOrdersOpen(true)}
             />
             {order.notice ? <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-center text-sm font-medium text-red-700">{order.notice}</p> : null}
+          </div>
+        ) : null}
+        {data.reserved ? (
+          <div role="status" className="menu-pop mt-4 flex items-start gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
+            <CalendarClock className="mt-0.5 size-5 shrink-0 text-[var(--m-accent)]" />
+            <div>
+              <p className="font-bold text-stone-900">Esta mesa está reservada agora</p>
+              <p className="text-sm text-stone-600">Dá para ver o cardápio, mas os pedidos por esta mesa estão fechados. Fale com o garçom para escolher outra mesa.</p>
+            </div>
           </div>
         ) : null}
         {sections.length === 0 ? <EmptyState title="Nenhum item agora" text="Volte daqui a pouco ou fale com o garçom." /> : null}
@@ -266,7 +275,12 @@ function MenuHeader({ menu, total, ordering, emojis }: { menu: PublicMenu; total
             </span>
           </p>
         </div>
-        {ordering ? (
+        {menu.reserved && menu.table ? (
+          <p className="menu-pop relative inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-white px-3 py-1.5 text-sm font-bold text-stone-900 shadow-lg sm:self-end">
+            <CalendarClock className="size-4" />
+            Mesa {menu.table} · reservada
+          </p>
+        ) : ordering ? (
           <p className="menu-pop relative inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-[var(--m-hl)] px-3 py-1.5 text-sm font-bold text-[var(--m-hl-ink)] shadow-lg sm:self-end">
             <Smartphone className="size-4" />
             Mesa {menu.table} · peça pelo celular

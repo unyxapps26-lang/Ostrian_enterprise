@@ -429,6 +429,8 @@ export interface PublicMenu {
   theme?: string | null
   /** Mesa do QR Code (quando o link é de uma mesa). */
   table?: string | null
+  /** Mesa do QR guardada para uma reserva agora: o cliente não pede por ela. */
+  reserved?: boolean
   /** O cliente pode pedir pelo celular (mesa do QR + pedidos ligados na filial). */
   ordering?: boolean
   items: PublicMenuItem[]

@@ -513,15 +513,21 @@ test("reservation shows on the table and seats the guests when they arrive", asy
     await page.setViewportSize({ width: 1400, height: 1000 })
     await page.goto("/app/pos/tables")
     await expect(page.getByText(/Reservada \d\d:\d\d · Família Souza/)).toBeVisible({ timeout: 20_000 })
+    // Reserva daqui a 1 h: a mesa já está guardada e não abre comanda para outra pessoa.
+    await expect(page.getByText("Mesa guardada: não aceita outros pedidos")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Abrir mesa 2" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Chegou Família Souza na mesa 2" })).toBeVisible()
 
     await page.getByRole("button", { name: /^Reservas/ }).click()
     const dialog = page.getByRole("dialog", { name: "Reservas" })
     await expect(dialog.getByText("aniversário")).toBeVisible()
     await dialog.getByRole("button", { name: "Chegou Família Souza" }).click()
     await dialog.getByRole("button", { name: "Abrir a mesa" }).click()
-    await expect.poll(() => calls.set_reservation_status.length).toBe(1)
+    // Marca "chegou" antes de abrir (o banco só deixa a própria reserva abrir a mesa) e liga a comanda depois.
+    await expect.poll(() => calls.set_reservation_status.length).toBe(2)
+    expect(calls.set_reservation_status[0]).toEqual({ p_id: "r-1", p_status: "seated", p_order: null })
     expect(calls.open_table_order[0]).toMatchObject({ p_table: "t-2", p_guests: 4, p_customer_name: "Família Souza" })
-    expect(calls.set_reservation_status[0]).toEqual({ p_id: "r-1", p_status: "seated", p_order: "o-r" })
+    expect(calls.set_reservation_status[1]).toEqual({ p_id: "r-1", p_status: "seated", p_order: "o-r" })
   } finally {
     reservations.length = 0
   }

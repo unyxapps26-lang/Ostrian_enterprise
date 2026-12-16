@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 import type { Reservation, RestaurantTable } from "@/services/tablesApi"
 
 import { Field, FormError } from "../erp/ui"
-import { dayRange, localDateInput, reservationIso, timeOf } from "./reservations"
+import { dayRange, localDateInput, reservationIso, timeOf, seatReservation } from "./reservations"
 
 const STATUS: Record<Reservation["status"], { label: string; className: string }> = {
   booked: { label: "Reservada", className: "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200" },
@@ -111,15 +111,13 @@ export function ReservationsDialog({
     setError(null)
     if (!seatTable) return setError("Escolha a mesa livre para sentar a reserva.")
     try {
-      const orderId = await openOrder.mutateAsync({
+      const orderId = await seatReservation({
+        reservation: seating,
         branchId,
         tableId: seatTable,
-        label: null,
-        guests: seating.party_size,
-        customerName: seating.customer_name,
-        serviceType: "table",
+        openOrder: openOrder.mutateAsync,
+        setStatus: setStatus.mutateAsync,
       })
-      await setStatus.mutateAsync({ id: seating.id, status: "seated", orderId })
       toast.success(`${seating.customer_name} na mesa ${tableLabel(seatTable) ?? ""}.`)
       setSeating(null)
       onSeated(orderId)

@@ -30,6 +30,7 @@ import {
   useOpenTableOrder,
   useOpenTableOrders,
   useReservations,
+  useSetReservationStatus,
   useRestaurantBranch,
   useRestaurantTables,
   useSaveRestaurantTable,
@@ -37,7 +38,7 @@ import {
 } from "@/hooks/useTables"
 import { canAccessUser } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
-import type { RestaurantTable, TableOrder, TableServiceType } from "@/services/tablesApi"
+import type { Reservation, RestaurantTable, TableOrder, TableServiceType } from "@/services/tablesApi"
 
 import { formatBRL, useRefresh } from "../erp/helpers"
 import { Field, FormError } from "../erp/ui"
@@ -45,7 +46,7 @@ import { OnlineOrdersPanel } from "./OnlineOrdersPanel"
 import { OpenOrderDialog, type OpenInput } from "./OpenOrderDialog"
 import { ReservationsDialog } from "./ReservationsDialog"
 import { TableOrderDialog, type TableDialogMode } from "./TableOrderDialog"
-import { dayRange, localDateInput, timeOf, upcomingByTable } from "./reservations"
+import { dayRange, holdStartsAt, isHoldingTable, localDateInput, seatReservation, timeOf, upcomingByTable } from "./reservations"
 import { draftCount } from "./tableDraft"
 import {
   elapsedLabel,
@@ -81,6 +82,29 @@ export function TablesPage() {
   const tables = useRestaurantTables(branchId)
   const orders = useOpenTableOrders(branchId)
   const openOrder = useOpenTableOrder()
+  const setReservation = useSetReservationStatus()
+  const [seatingId, setSeatingId] = useState<string | null>(null)
+
+  /** Mesa reservada: só a própria reserva senta nela ("Chegou"). */
+  async function seatHere(reservation: Reservation, tableId: string) {
+    if (!branchId) return
+    setSeatingId(reservation.id)
+    try {
+      const orderId = await seatReservation({
+        reservation,
+        branchId,
+        tableId,
+        openOrder: openOrder.mutateAsync,
+        setStatus: setReservation.mutateAsync,
+      })
+      toast.success(`${reservation.customer_name} chegou.`)
+      setSelection({ id: orderId, mode: "order" })
+    } catch {
+      // O erro já aparece no aviso do próprio pedido.
+    } finally {
+      setSeatingId(null)
+    }
+  }
   const today = dayRange(localDateInput(new Date()))
   const reservations = useReservations(branchId, today.from, today.to)
   const setItemStatus = useSetTableItemStatus()
@@ -324,6 +348,8 @@ export function TablesPage() {
                       const state = tableState(order)
                       const readyCount = order?.table_order_items.filter((i) => i.status === "ready").length ?? 0
                       const unsent = order ? draftCount(order.id) : 0
+                      const reservation = order ? undefined : nextReservation.get(table.id)
+                      const held = reservation ? isHoldingTable(reservation, now) : false
                       return (
                         <div
                           key={table.id}
@@ -348,10 +374,22 @@ export function TablesPage() {
                               </div>
                               <UnsentBadge count={unsent} />
                             </div>
-                          ) : nextReservation.get(table.id) ? (
-                            <div className="mt-auto rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-500/15 dark:text-sky-200">
+                          ) : reservation ? (
+                            <div
+                              className={cn(
+                                "mt-auto rounded px-1.5 py-0.5 text-xs font-medium",
+                                held
+                                  ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950"
+                                  : "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200"
+                              )}
+                            >
                               <CalendarClock className="mr-1 inline size-3" />
-                              Reservada {timeOf(nextReservation.get(table.id)!.reserved_for)} · {nextReservation.get(table.id)!.customer_name}
+                              Reservada {timeOf(reservation.reserved_for)} · {reservation.customer_name}
+                              <span className="block text-[11px] font-normal opacity-85">
+                                {held
+                                  ? "Mesa guardada: não aceita outros pedidos"
+                                  : `Livre para outros até ${timeOf(holdStartsAt(reservation).toISOString())}`}
+                              </span>
                             </div>
                           ) : (
                             <div className="mt-auto text-xs text-muted-foreground">
@@ -365,6 +403,18 @@ export function TablesPage() {
                               onOrder={() => setSelection({ id: order.id, mode: "order" })}
                               onDetails={() => setSelection({ id: order.id, mode: "details" })}
                             />
+                          ) : held && reservation ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="mt-2 h-8 w-full"
+                              aria-label={`Chegou ${reservation.customer_name} na mesa ${table.label}`}
+                              disabled={seatingId !== null}
+                              onClick={() => void seatHere(reservation, table.id)}
+                            >
+                              <CalendarClock className="size-4" />
+                              {seatingId === reservation.id ? "Abrindo..." : `Chegou ${reservation.customer_name.split(" ")[0]}`}
+                            </Button>
                           ) : (
                             <Button
                               type="button"

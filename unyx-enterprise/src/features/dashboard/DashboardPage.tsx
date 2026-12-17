@@ -27,7 +27,7 @@ import { Link } from "react-router-dom"
 import { useAuth } from "@/app/providers/auth-context"
 import { StatusBadge } from "@/components/bento/StatusBadge"
 import { PageHeader } from "@/components/shared/PageHeader"
-import { RestaurantLiveSection } from "@/features/dashboard/RestaurantLiveSection"
+import { RestaurantDashboard } from "@/features/dashboard/RestaurantDashboard"
 import { StateBlock } from "@/components/shared/StateBlock"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -1066,7 +1066,14 @@ function getPriority(row: DashboardRow, mode: ReturnType<typeof getOperationalMo
   })
 }
 
+/** Restaurante tem um painel próprio (salão, cozinha, vendas e equipe); os demais seguem o da equipe. */
 export function DashboardPage() {
+  const organization = useOrganization()
+  if (organization.data?.segment === "restaurant") return <RestaurantDashboard />
+  return <TeamDashboardPage />
+}
+
+function TeamDashboardPage() {
   const [statusFilter, setStatusFilter] = useState("")
   const [showAllPrimary, setShowAllPrimary] = useState(false)
   const [showAllSecondary, setShowAllSecondary] = useState(false)
@@ -1483,8 +1490,6 @@ export function DashboardPage() {
             </Button>
           </div>
         )}
-
-        {isToday && organization.data?.segment === "restaurant" ? <RestaurantLiveSection /> : null}
 
         <MissingSchedulesPrompt
           date={date}

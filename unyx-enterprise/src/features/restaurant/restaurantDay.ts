@@ -6,10 +6,40 @@ import type { OnlineOrder, Reservation, RestaurantTable, TableCall, TableOrder }
 import { LATE_MINUTES } from "./salonReport"
 import { kitchenPending, minutesSince, orderSubtotal, orderTitle } from "./tableMath"
 
+const round2 = (value: number) => Math.round(value * 100) / 100
+
 /** Venda do dia (só o que entra na conta do faturamento). */
 export interface DaySale {
   total_amount: number | string | null
   status: string
+  sold_at?: string | null
+}
+
+export interface HourSales {
+  hour: number
+  revenue: number
+  count: number
+}
+
+/**
+ * Vendas por hora do dia (horário do aparelho). Vai da primeira hora com venda (ou 11h)
+ * até a hora atual (ou a última venda), para o gráfico não ter 24 colunas vazias.
+ */
+export function salesByHour(sales: DaySale[], now: number): HourSales[] {
+  const map = new Map<number, HourSales>()
+  for (const sale of sales) {
+    if (sale.status !== "completed" || !sale.sold_at) continue
+    const hour = new Date(sale.sold_at).getHours()
+    const row = map.get(hour) ?? { hour, revenue: 0, count: 0 }
+    row.revenue = round2(row.revenue + Number(sale.total_amount ?? 0))
+    row.count += 1
+    map.set(hour, row)
+  }
+  const hours = [...map.keys()]
+  const nowHour = new Date(now).getHours()
+  const first = Math.min(11, ...hours)
+  const last = Math.max(Math.max(first, nowHour), ...hours)
+  return Array.from({ length: last - first + 1 }, (_, i) => map.get(first + i) ?? { hour: first + i, revenue: 0, count: 0 })
 }
 
 export interface RestaurantDayInput {
@@ -43,8 +73,6 @@ export const READY_WAIT_MINUTES = 5
 export const CALL_DANGER_MINUTES = 5
 /** Reserva que não chegou: tolerância antes do aviso. */
 export const RESERVATION_LATE_MINUTES = 15
-
-const round2 = (value: number) => Math.round(value * 100) / 100
 
 export function buildRestaurantDay(input: RestaurantDayInput) {
   const { tables, openOrders, closedOrders, sales, reservations, onlineOrders, calls, now } = input
@@ -101,6 +129,7 @@ export function buildRestaurantDay(input: RestaurantDayInput) {
       ticket: completed.length ? round2(revenue / completed.length) : 0,
       closedTables: closedTables.length,
       guestsServed,
+      byHour: salesByHour(sales, now),
     },
     reservations: { remaining: booked.length, next: nextReservation, late: lateReservations.length },
     online: { pending: onlineOrders.length, calls: calls.length },

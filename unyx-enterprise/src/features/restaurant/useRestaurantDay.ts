@@ -58,6 +58,10 @@ export function useRestaurantDay() {
   return {
     branchId,
     day,
+    now,
+    tables: tables.data ?? [],
+    openOrders: openOrders.data ?? [],
+    reservations: reservations.data ?? [],
     loading: branchLoading || tables.isLoading || openOrders.isLoading,
     error: (openOrders.error ?? tables.error) as Error | null,
     refetch: () => {

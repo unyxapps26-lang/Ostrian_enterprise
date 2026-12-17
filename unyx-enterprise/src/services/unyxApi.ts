@@ -6334,7 +6334,7 @@ export async function listSales(
 export async function listSaleTotalsBetween(branchId: string | null, fromIso: string, toIso: string, organizationId: string) {
   let query = supabase
     .from("sales")
-    .select("total_amount, status")
+    .select("total_amount, status, sold_at")
     .eq("organization_id", organizationId)
     .gte("sold_at", fromIso)
     .lt("sold_at", toIso)
@@ -6343,7 +6343,7 @@ export async function listSaleTotalsBetween(branchId: string | null, fromIso: st
   const { data, error } = await query
   if (isMissingPosFeature(error)) return []
   raise(error)
-  return (data ?? []) as Array<Pick<Sale, "total_amount" | "status">>
+  return (data ?? []) as Array<Pick<Sale, "total_amount" | "status" | "sold_at">>
 }
 
 export async function listSaleItems(saleId: string) {

@@ -1,7 +1,9 @@
 // Carrinho do cliente no cardápio digital (pedido pelo celular). Regras puras, sem tela.
 // O banco confere tudo de novo (preço, opções, esgotado); aqui é só para o cliente ver certo.
 
-import type { PublicCartLine, PublicMenuItem } from "@/services/tablesApi"
+import type { PublicCartLine, PublicMenuItem, PublicPizza } from "@/services/tablesApi"
+
+import { flavorPrice, isPizzaFlavor, pizzaName, pizzaPrice } from "./pizzaMath"
 
 export const MAX_QTY = 20
 
@@ -16,6 +18,8 @@ export interface CartLine {
   options: string[]
   option_names: string[]
   notes: string | null
+  /** Pizza montada (product_id = primeiro sabor, só para contar no cardápio). */
+  pizza?: { size_id: string; flavors: string[]; crust_id: string | null }
 }
 
 export function lineKey(productId: string, options: string[], notes: string | null) {
@@ -66,6 +70,53 @@ export function buildLine(item: PublicMenuItem, chosen: string[], quantity: numb
   }
 }
 
+/** Sabor de pizza que o cliente monta (a casa tem tamanhos e o item tem preço por tamanho). */
+export const isOnlineFlavor = (pizza: PublicPizza | null | undefined, item: PublicMenuItem) =>
+  Boolean(pizza && pizza.sizes.length > 0 && isPizzaFlavor(item))
+
+export interface PizzaChoice {
+  sizeId: string
+  flavorIds: string[]
+  crustId: string | null
+}
+
+/** Nome e preço da pizza montada; string = o que impede (tamanho, sabor, borda). */
+export function pricePizza(pizza: PublicPizza, items: PublicMenuItem[], choice: PizzaChoice) {
+  const size = pizza.sizes.find((s) => s.id === choice.sizeId)
+  if (!size) return "Escolha o tamanho."
+  const flavors = choice.flavorIds.map((id) => items.find((i) => i.id === id))
+  if (flavors.length === 0) return "Escolha pelo menos um sabor."
+  if (flavors.some((f) => !f || f.sold_out)) return "Um dos sabores esgotou. Escolha outro."
+  if (flavors.length > size.max_flavors) return `A ${size.name} aceita até ${size.max_flavors} sabor(es).`
+  const list = flavors as PublicMenuItem[]
+  const off = list.find((f) => flavorPrice(f, size.id) === undefined)
+  if (off) return `${off.name} não é feita na ${size.name}.`
+  const crust = choice.crustId ? pizza.crusts.find((c) => c.id === choice.crustId) : null
+  if (choice.crustId && (!crust || crust.prices[size.id] == null)) return "Essa borda não é servida neste tamanho."
+  const price = pizzaPrice(size, list, crust ?? null)
+  if (price === null) return "Algum sabor ou a borda não é servido neste tamanho."
+  const name = pizzaName(size.name, list.map((f) => f.name)) + (crust ? ` · Borda ${crust.name}` : "")
+  return { name, price }
+}
+
+export function buildPizzaLine(pizza: PublicPizza, items: PublicMenuItem[], choice: PizzaChoice, quantity: number, notes: string | null): CartLine | string {
+  const priced = pricePizza(pizza, items, choice)
+  if (typeof priced === "string") return priced
+  const cleanNotes = notes?.trim() ? notes.trim().slice(0, 140) : null
+  const key = `pizza|${choice.sizeId}|${[...choice.flavorIds].sort().join(",")}|${choice.crustId ?? ""}|${(cleanNotes ?? "").toLowerCase()}`
+  return {
+    key,
+    product_id: choice.flavorIds[0],
+    name: priced.name,
+    quantity: clampQty(quantity),
+    unit_price: priced.price,
+    options: [],
+    option_names: [],
+    notes: cleanNotes,
+    pizza: { size_id: choice.sizeId, flavors: [...choice.flavorIds], crust_id: choice.crustId },
+  }
+}
+
 const clampQty = (qty: number) => Math.max(1, Math.min(MAX_QTY, Math.round(qty)))
 
 /** Junta com a linha igual (mesmo item, opções e observação). */
@@ -85,12 +136,21 @@ export const cartCount = (cart: CartLine[]) => cart.reduce((n, l) => n + l.quant
 export const cartTotal = (cart: CartLine[]) => Math.round(cart.reduce((sum, l) => sum + l.unit_price * l.quantity, 0) * 100) / 100
 
 export function toOrderItems(cart: CartLine[]): PublicCartLine[] {
-  return cart.map((l) => ({ product_id: l.product_id, quantity: l.quantity, notes: l.notes, options: l.options }))
+  return cart.map((l) =>
+    l.pizza
+      ? { product_id: null, quantity: l.quantity, notes: l.notes, options: [], pizza: l.pizza }
+      : { product_id: l.product_id, quantity: l.quantity, notes: l.notes, options: l.options }
+  )
 }
 
 /** Tira do carrinho o que saiu do cardápio ou esgotou e atualiza nome e preço. */
-export function reconcileCart(cart: CartLine[], items: PublicMenuItem[]) {
+export function reconcileCart(cart: CartLine[], items: PublicMenuItem[], pizza?: PublicPizza | null) {
   return cart.flatMap((line) => {
+    if (line.pizza) {
+      if (!pizza) return []
+      const priced = pricePizza(pizza, items, { sizeId: line.pizza.size_id, flavorIds: line.pizza.flavors, crustId: line.pizza.crust_id })
+      return typeof priced === "string" ? [] : [{ ...line, name: priced.name, unit_price: priced.price }]
+    }
     const item = items.find((i) => i.id === line.product_id)
     if (!item || item.sold_out) return []
     const known = new Set(item.options.flatMap((g) => g.options.map((o) => o.id)))

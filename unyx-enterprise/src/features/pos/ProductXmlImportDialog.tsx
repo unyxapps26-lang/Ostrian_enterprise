@@ -137,7 +137,7 @@ export function ProductXmlImportDialog({
   /** Custo por unidade de uso (custo da nota / conteúdo da embalagem). */
   const costPerUseUnit = (row: Row) => {
     const content = parseMoney(row.content)
-    return content > 0 ? Math.round((row.cost / content) * 100) / 100 : row.cost
+    return content > 0 ? Math.round((row.cost / content) * 10000) / 10000 : row.cost
   }
   const allNewSelected = rows.filter((r) => !r.existing).every((r) => r.selected)
 

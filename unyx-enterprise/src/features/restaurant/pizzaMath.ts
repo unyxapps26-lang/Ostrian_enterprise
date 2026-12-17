@@ -18,7 +18,7 @@ export function flavorPrice(flavor: Flavor, sizeId: string) {
 }
 
 /** Menor preço entre os tamanhos ativos ("a partir de"). */
-export function flavorFromPrice(flavor: Flavor, sizes: PizzaSize[]) {
+export function flavorFromPrice(flavor: Flavor, sizes: Array<Pick<PizzaSize, "id">>) {
   const prices = sizes.map((s) => flavorPrice(flavor, s.id)).filter((p): p is number => p !== undefined)
   return prices.length ? Math.min(...prices) : undefined
 }
@@ -26,7 +26,7 @@ export function flavorFromPrice(flavor: Flavor, sizes: PizzaSize[]) {
 const round2 = (value: number) => Math.round(value * 100) / 100
 
 /** Média dos sabores no tamanho + borda. null = algum sabor ou a borda não serve no tamanho. */
-export function pizzaPrice(size: PizzaSize, flavors: Flavor[], crust: PizzaCrust | null) {
+export function pizzaPrice(size: Pick<PizzaSize, "id">, flavors: Flavor[], crust: Pick<PizzaCrust, "prices"> | null) {
   if (flavors.length === 0) return null
   const prices = flavors.map((f) => flavorPrice(f, size.id))
   if (prices.some((p) => p === undefined)) return null

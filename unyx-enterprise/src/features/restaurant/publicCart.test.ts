@@ -5,13 +5,18 @@ import type { PublicMenuItem } from "@/services/tablesApi"
 import {
   addLine,
   buildLine,
+  buildPizzaLine,
   cartCount,
   cartTotal,
+  isOnlineFlavor,
   optionsProblem,
+  pricePizza,
   reconcileCart,
   setLineQty,
+  toOrderItems,
   toggleOption,
   unitPrice,
+  type CartLine,
 } from "./publicCart"
 
 const burger: PublicMenuItem = {
@@ -65,5 +70,52 @@ describe("carrinho do cardápio digital", () => {
     const cart = [buildLine(burger, ["mal", "bacon"], 1, null), { ...buildLine(burger, ["mal"], 1, null), product_id: "sumiu", key: "x" }]
     expect(reconcileCart(cart, [{ ...burger, price: 32 }])).toMatchObject([{ product_id: "b", unit_price: 36 }])
     expect(reconcileCart(cart, [{ ...burger, sold_out: true }])).toEqual([])
+  })
+})
+
+describe("pizza montada pelo celular", () => {
+  const pizza = {
+    sizes: [
+      { id: "m", name: "Média", slices: 6, max_flavors: 1 },
+      { id: "g", name: "Grande", slices: 8, max_flavors: 2 },
+    ],
+    crusts: [{ id: "cat", name: "Catupiry", prices: { g: 8 } as Record<string, number> }],
+  }
+  const flavor = (id: string, name: string, prices: Record<string, number>, sold_out = false): PublicMenuItem => ({
+    id, name, description: null, price: Math.min(...Object.values(prices)), section: "Pizzas", image_url: null, sold_out, options: [], pizza_prices: prices,
+  })
+  const cala = flavor("cala", "Calabresa", { m: 40, g: 50 })
+  const marg = flavor("marg", "Marguerita", { g: 60 })
+  const items = [cala, marg, burger]
+
+  it("sabor só conta quando a casa tem tamanhos", () => {
+    expect(isOnlineFlavor(pizza, cala)).toBe(true)
+    expect(isOnlineFlavor(pizza, burger)).toBe(false)
+    expect(isOnlineFlavor(null, cala)).toBe(false)
+  })
+
+  it("meio a meio cobra a média + borda e envia a montagem", () => {
+    const line = buildPizzaLine(pizza, items, { sizeId: "g", flavorIds: ["cala", "marg"], crustId: "cat" }, 2, " bem assada ")
+    if (typeof line === "string") throw new Error(line)
+    expect(line.unit_price).toBe(63)
+    expect(line.name).toBe("Pizza Grande ½ Calabresa ½ Marguerita · Borda Catupiry")
+    expect(cartTotal([line])).toBe(126)
+    expect(toOrderItems([line])).toEqual([
+      { product_id: null, quantity: 2, notes: "bem assada", options: [], pizza: { size_id: "g", flavors: ["cala", "marg"], crust_id: "cat" } },
+    ])
+  })
+
+  it("explica o que impede", () => {
+    expect(pricePizza(pizza, items, { sizeId: "m", flavorIds: ["marg"], crustId: null })).toBe("Marguerita não é feita na Média.")
+    expect(pricePizza(pizza, items, { sizeId: "m", flavorIds: ["cala", "marg"], crustId: null })).toBe("A Média aceita até 1 sabor(es).")
+    expect(pricePizza(pizza, items, { sizeId: "m", flavorIds: ["cala"], crustId: "cat" })).toBe("Essa borda não é servida neste tamanho.")
+    expect(pricePizza(pizza, items, { sizeId: "g", flavorIds: [], crustId: null })).toBe("Escolha pelo menos um sabor.")
+  })
+
+  it("carrinho tira a pizza quando um sabor esgota e atualiza o preço", () => {
+    const line = buildPizzaLine(pizza, items, { sizeId: "g", flavorIds: ["cala"], crustId: null }, 1, null) as CartLine
+    expect(reconcileCart([line], [flavor("cala", "Calabresa", { g: 55 }), marg], pizza)[0].unit_price).toBe(55)
+    expect(reconcileCart([line], [flavor("cala", "Calabresa", { g: 50 }, true)], pizza)).toEqual([])
+    expect(reconcileCart([line], items, null)).toEqual([])
   })
 })

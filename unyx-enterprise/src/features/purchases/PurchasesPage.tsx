@@ -29,6 +29,7 @@ import {
   useCreateSupplierQuote,
   useDeleteSupplier,
   useDeleteSupplierQuote,
+  useProductPackagings,
   usePurchaseOrders,
   usePurchaseRequests,
   useReceivePurchaseOrder,
@@ -47,6 +48,7 @@ import type { PurchaseOrder, PurchaseOrderStatus, PurchaseRequest, Supplier } fr
 import type { Product } from "@/types/domain"
 
 import { addDaysKey, daysUntil, formatBRL, formatQty, parseDecimal, useRefresh } from "../erp/helpers"
+import { packUnits, toProductUnit } from "./purchasePack"
 import {
   cellClass,
   DataTable,
@@ -88,7 +90,47 @@ function productItems(products: Product[]) {
   return products.map((p) => ({ id: p.id, label: p.name, hint: p.sku || p.barcode }))
 }
 
-type DraftItem = { key: number; productId: string; quantity: string; unitCost: string }
+/** pack: "unit" | id da embalagem | "other"; per: quantas unidades vêm em cada embalagem. */
+type DraftItem = { key: number; productId: string; quantity: string; unitCost: string; pack: string; per: string }
+
+const UNIT_PACK = { pack: "unit", per: "1" }
+
+/** "Comprado em": unidade do produto, embalagem cadastrada (Caixa 12 un) ou outra. */
+function PackField({ product, item, onChange }: { product: Product | undefined; item: DraftItem; onChange: (patch: Partial<DraftItem>) => void }) {
+  const packagings = useProductPackagings(product?.id ?? null)
+  const unit = product?.unit ?? "un"
+  const options = [
+    { value: "unit", label: unit },
+    ...(packagings.data ?? []).filter((p) => p.active && p.units > 1).map((p) => ({ value: p.id, label: `${p.name} (${formatQty(p.units)} ${unit})` })),
+    { value: "other", label: "Outra embalagem" },
+  ]
+  return (
+    <div className="flex gap-1">
+      <Select
+        aria-label="Comprado em"
+        className="min-w-0 flex-1"
+        value={item.pack}
+        onValueChange={(value) => {
+          if (value === "unit") return onChange(UNIT_PACK)
+          if (value === "other") return onChange({ pack: "other", per: "" })
+          const found = packagings.data?.find((p) => p.id === value)
+          onChange({ pack: value, per: String(found?.units ?? 1) })
+        }}
+        options={options}
+      />
+      {item.pack === "other" ? (
+        <Input
+          aria-label={`Quantos ${unit} vêm em cada embalagem`}
+          className="w-16"
+          inputMode="decimal"
+          placeholder={`${unit}/emb.`}
+          value={item.per}
+          onChange={(e) => onChange({ per: e.target.value })}
+        />
+      ) : null}
+    </div>
+  )
+}
 
 /** Seletor de fornecedor com cadastro rápido ("Novo") sem sair da tela. */
 function SupplierPicker({
@@ -239,10 +281,10 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
     setCreateError(null)
     if (fromRequests) {
       const selected = openRequests.filter((r) => r.product_id)
-      setItems(selected.map((r, i) => ({ key: i, productId: r.product_id!, quantity: String(r.quantity).replace(".", ","), unitCost: "" })))
+      setItems(selected.map((r, i) => ({ key: i, productId: r.product_id!, quantity: String(r.quantity).replace(".", ","), unitCost: "", ...UNIT_PACK })))
       setRequestIds(selected.map((r) => r.id))
     } else {
-      setItems([{ key: 0, productId: "", quantity: "", unitCost: "" }])
+      setItems([{ key: 0, productId: "", quantity: "", unitCost: "", ...UNIT_PACK }])
       setRequestIds([])
     }
     setCreateOpen(true)
@@ -262,14 +304,18 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
     event.preventDefault()
     setCreateError(null)
     if (!supplierId) return setCreateError("Escolha o fornecedor.")
-    const parsed = items
-      .filter((item) => item.productId)
-      .map((item) => ({
+    const chosen = items.filter((item) => item.productId)
+    const noPer = chosen.find((item) => Number.isNaN(packUnits(item.per)))
+    if (noPer) return setCreateError(`Informe quantos ${productById.get(noPer.productId)?.unit ?? "un"} vêm em cada embalagem de ${productById.get(noPer.productId)?.name ?? "produto"}.`)
+    const parsed = chosen.map((item) => {
+      const converted = toProductUnit(parseDecimal(item.quantity), parseDecimal(item.unitCost), packUnits(item.per))
+      return {
         product_id: item.productId,
         product_name: productById.get(item.productId)?.name ?? "Produto",
-        quantity: parseDecimal(item.quantity),
-        unit_cost: parseDecimal(item.unitCost),
-      }))
+        quantity: converted.quantity,
+        unit_cost: converted.unitCost,
+      }
+    })
     if (!parsed.length) return setCreateError("Adicione ao menos um produto.")
     if (parsed.some((i) => !(i.quantity > 0) || Number.isNaN(i.unit_cost) || i.unit_cost < 0)) {
       return setCreateError("Confira quantidade e custo de cada item.")
@@ -464,31 +510,45 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
               <div className="text-sm font-medium">Itens</div>
               {items.map((item) => {
                 const quoted = item.productId && supplierId ? quotedCost(item.productId) : null
+                const product = productById.get(item.productId)
+                const per = packUnits(item.per)
+                const inPack = item.pack !== "unit" && per > 1
+                const q = parseDecimal(item.quantity)
+                const c = parseDecimal(item.unitCost)
+                const converted = inPack && q > 0 && c >= 0 ? toProductUnit(q, c, per) : null
                 return (
-                  <div key={item.key} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-[1fr_110px_130px_auto] sm:items-end">
+                  <div key={item.key} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-[1fr_150px_90px_120px_auto] sm:items-end">
                     <Field label="Produto">
                       <EntityPicker
                         items={productItems(products)}
                         value={item.productId}
                         onChange={(id) => {
                           const cost = id ? (supplierId ? quotedCost(id) : null) ?? productById.get(id)?.cost_price ?? null : null
-                          updateItem(item.key, { productId: id, unitCost: item.unitCost || (cost != null ? String(cost).replace(".", ",") : "") })
+                          updateItem(item.key, { productId: id, unitCost: item.unitCost || (cost != null ? String(cost).replace(".", ",") : ""), ...UNIT_PACK })
                         }}
                       />
+                    </Field>
+                    <Field label="Comprado em">
+                      <PackField product={product} item={item} onChange={(patch) => updateItem(item.key, patch)} />
                     </Field>
                     <Field label="Quantidade">
                       <Input inputMode="decimal" value={item.quantity} onChange={(e) => updateItem(item.key, { quantity: e.target.value })} />
                     </Field>
-                    <Field label={quoted != null ? `Custo (cotado ${formatBRL(quoted)})` : "Custo unitário"}>
+                    <Field label={inPack ? "Custo da embalagem" : quoted != null ? `Custo (cotado ${formatBRL(quoted)})` : "Custo unitário"}>
                       <Input inputMode="decimal" value={item.unitCost} onChange={(e) => updateItem(item.key, { unitCost: e.target.value })} />
                     </Field>
                     <Button type="button" size="icon" variant="outline" aria-label="Remover item" onClick={() => setItems((c) => c.filter((i) => i.key !== item.key))}>
                       <Trash2 className="size-4" />
                     </Button>
+                    {converted ? (
+                      <p className="text-xs text-muted-foreground sm:col-span-5">
+                        Entra no estoque: {formatQty(converted.quantity)} {product?.unit ?? "un"} a R$ {converted.unitCost.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} cada
+                      </p>
+                    ) : null}
                   </div>
                 )
               })}
-              <Button type="button" variant="outline" size="sm" onClick={() => setItems((c) => [...c, { key: Date.now(), productId: "", quantity: "", unitCost: "" }])}>
+              <Button type="button" variant="outline" size="sm" onClick={() => setItems((c) => [...c, { key: Date.now(), productId: "", quantity: "", unitCost: "", ...UNIT_PACK }])}>
                 <Plus className="size-3.5" />
                 Adicionar item
               </Button>

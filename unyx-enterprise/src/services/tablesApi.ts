@@ -429,6 +429,14 @@ export type PublicMenuItem = {
   image_url: string | null
   sold_out: boolean
   options: Array<{ id: string; name: string; min: number; max: number; options: Array<{ id: string; name: string; price: number }> }>
+  /** Sabor de pizza: preço em cada tamanho (só vem quando a casa tem pizzaria). */
+  pizza_prices?: Record<string, number> | null
+}
+
+/** Pizzaria no cardápio do cliente: tamanhos e bordas para montar a pizza. */
+export interface PublicPizza {
+  sizes: Array<{ id: string; name: string; slices: number; max_flavors: number }>
+  crusts: Array<{ id: string; name: string; prices: Record<string, number> }>
 }
 
 export interface PublicMenu {
@@ -445,6 +453,8 @@ export interface PublicMenu {
   reserved?: boolean
   /** O cliente pode pedir pelo celular (mesa do QR + pedidos ligados na filial). */
   ordering?: boolean
+  /** Tamanhos e bordas (null = a casa não vende pizza montada). */
+  pizza?: PublicPizza | null
   items: PublicMenuItem[]
 }
 
@@ -477,10 +487,12 @@ export async function saveMenuBranding(input: MenuBranding) {
 }
 
 export interface PublicCartLine {
-  product_id: string
+  product_id: string | null
   quantity: number
   notes: string | null
   options: string[]
+  /** Pizza montada pelo cliente (o banco confere tamanho, sabores e borda). */
+  pizza?: { size_id: string; flavors: string[]; crust_id: string | null }
 }
 
 /** Cliente envia o pedido da mesa; devolve o id para acompanhar. */

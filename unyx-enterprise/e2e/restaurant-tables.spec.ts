@@ -264,6 +264,43 @@ test("an extra can use an ingredient: Bacon spends 0,03 kg from stock", async ({
   }
 })
 
+test("purchase bought by the box enters the order in units with the unit cost", async ({ page }) => {
+  await mockRestaurant(page, {})
+  const inserted: unknown[] = []
+  await page.route("https://test.supabase.co/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith("/rest/v1/suppliers")) {
+      return route.fulfill({ json: [{ id: "sup-1", name: "Distribuidora Sul", document: null, contact_name: null, phone: null, email: null, notes: null, active: true, created_at: now }] })
+    }
+    if (path.endsWith("/rest/v1/product_packagings")) {
+      return route.fulfill({ json: [{ id: "pk-1", product_id: "p-soda", name: "Fardo", units: 12, barcode: null, price: null, active: true }] })
+    }
+    if (path.endsWith("/rest/v1/purchase_orders") && route.request().method() === "POST") return route.fulfill({ json: { id: "po-1" } })
+    if (path.endsWith("/rest/v1/purchase_order_items") && route.request().method() === "POST") {
+      inserted.push(route.request().postDataJSON())
+      return route.fulfill({ status: 201, json: null })
+    }
+    return route.fallback()
+  })
+  await page.goto("/app/purchases")
+  await page.getByRole("button", { name: "Novo pedido" }).click()
+  const dialog = page.getByRole("dialog", { name: "Novo pedido de compra" })
+  await dialog.getByRole("combobox").first().click()
+  await page.getByRole("option", { name: "Distribuidora Sul" }).click()
+  await dialog.getByPlaceholder("Digite para buscar").first().fill("Refri")
+  await page.getByRole("button", { name: /^Refrigerante lata/ }).click()
+  await dialog.getByRole("combobox", { name: "Comprado em" }).click()
+  await page.getByRole("option", { name: "Fardo (12 un)" }).click()
+  await dialog.getByLabel("Quantidade").fill("2")
+  await dialog.getByLabel("Custo da embalagem").fill("30")
+  await expect(dialog).toContainText("Entra no estoque: 24 un a R$ 2,50 cada")
+  await dialog.getByRole("button", { name: "Criar pedido" }).click()
+  await expect.poll(() => inserted.length).toBe(1)
+  expect(inserted[0]).toEqual([
+    { product_id: "p-soda", product_name: "Refrigerante lata", quantity: 24, unit_cost: 2.5, purchase_order_id: "po-1" },
+  ])
+})
+
 test("waiter adds an order and asks for the bill; the cashier receives it in the PDV", async ({ page }) => {
   const calls: Record<string, unknown[]> = { add_table_order_items: [], close_table_order: [], set_table_item_status: [], update_table_order: [] }
   await mockRestaurant(page, calls)
@@ -860,6 +897,57 @@ test("customer orders from the table QR code and calls the waiter", async ({ pag
   await page.getByRole("button", { name: "Chamar garçom" }).click()
   await expect.poll(() => waiter).toEqual([{ p_table: token, p_kind: "waiter" }])
   await expect(page.getByText("Já avisamos o garçom")).toBeVisible()
+})
+
+test("customer builds a half-and-half pizza from the table QR code", async ({ page }) => {
+  const token = "66666666-6666-4666-8666-666666666666"
+  const placed: unknown[] = []
+  await page.route("https://test.supabase.co/**", async (route) => {
+    const rpc = new URL(route.request().url()).pathname.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
+    if (rpc === "public_menu") {
+      return route.fulfill({
+        json: {
+          store: "Pizzaria da Ana", branch: null, table: "3", ordering: true,
+          pizza: {
+            sizes: [{ id: "s-m", name: "Média", slices: 6, max_flavors: 1 }, { id: "s-g", name: "Grande", slices: 8, max_flavors: 2 }],
+            crusts: [{ id: "c-cat", name: "Catupiry", prices: { "s-g": 8 } }],
+          },
+          items: [
+            { id: "f-cala", name: "Calabresa", description: null, price: 40, section: "Pizzas", image_url: null, sold_out: false, options: [], pizza_prices: { "s-m": 40, "s-g": 50 } },
+            { id: "f-marg", name: "Marguerita", description: null, price: 60, section: "Pizzas", image_url: null, sold_out: false, options: [], pizza_prices: { "s-g": 60 } },
+          ],
+        },
+      })
+    }
+    if (rpc === "public_place_order") {
+      placed.push(route.request().postDataJSON())
+      return route.fulfill({ json: "oo-10" })
+    }
+    return route.fulfill({ json: [] })
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/cardapio/${organizationId}?mesa=${token}`)
+  await expect(page.getByText("Mesa 3 · peça pelo celular")).toBeVisible({ timeout: 20_000 })
+
+  // Sabor não tem "+" direto: abre a montagem; o preço do cartão é "a partir de".
+  await expect(page.getByRole("button", { name: "Adicionar Calabresa ao pedido" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Calabresa/ })).toContainText("a partir de")
+  await page.getByRole("button", { name: /^Calabresa/ }).click()
+  const sheet = page.getByRole("dialog", { name: "Montar pizza" })
+  await expect(sheet.getByRole("radio", { name: /Grande/ })).toHaveAttribute("aria-checked", "true")
+  await sheet.getByRole("button", { name: "Sabor Marguerita" }).click()
+  await sheet.getByLabel("Catupiry").check()
+  await expect(sheet).toContainText("Pizza Grande ½ Calabresa ½ Marguerita · Borda Catupiry")
+  await sheet.getByRole("button", { name: /^Adicionar R\$ 63,00/ }).click()
+  await expect(page.getByRole("button", { name: /Ver pedido/ })).toContainText("R$ 63,00")
+
+  await page.getByRole("button", { name: /Ver pedido/ }).click()
+  const cart = page.getByRole("dialog", { name: "Seu pedido" })
+  await cart.getByRole("button", { name: /Enviar pedido/ }).click()
+  await expect.poll(() => placed.length).toBe(1)
+  expect((placed[0] as { p_items: unknown }).p_items).toEqual([
+    { product_id: null, quantity: 1, notes: null, options: [], pizza: { size_id: "s-g", flavors: ["f-cala", "f-marg"], crust_id: "c-cat" } },
+  ])
 })
 
 test("cashier takes a delivery order in the PDV Delivery tab and charges it", async ({ page }) => {

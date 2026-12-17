@@ -38,7 +38,7 @@ export function BottomSheet({ label, onClose, children, footer }: { label: strin
   )
 }
 
-function QtyStepper({ value, onChange, label, small }: { value: number; onChange: (v: number) => void; label: string; small?: boolean }) {
+export function QtyStepper({ value, onChange, label, small }: { value: number; onChange: (v: number) => void; label: string; small?: boolean }) {
   const size = small ? "size-8" : "size-11"
   return (
     <div className="flex items-center gap-1 rounded-full bg-stone-100 p-1">

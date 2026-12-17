@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { callWaiter, getPublicMenu, getPublicOrders, placePublicOrder, type PublicMenu, type TableCallKind } from "@/services/tablesApi"
 
 import { CartBar, CartSheet, ItemOrderSheet, OrdersSheet, TableActions } from "./PublicMenuOrdering"
+import { PublicPizzaSheet } from "./PublicPizzaSheet"
 import {
   addLine,
   buildLine,
@@ -14,6 +15,7 @@ import {
   loadName,
   loadOrderIds,
   money,
+  isOnlineFlavor,
   reconcileCart,
   rememberOrder,
   saveCart,
@@ -49,7 +51,9 @@ export function PublicMenuPage() {
 
   const sections = useMemo(() => groupSections(menu.data), [menu.data])
   const ordering = Boolean(tableToken && menu.data?.ordering && menu.data.table)
-  const order = useTableOrdering(ordering ? tableToken : null, menu.data?.items)
+  const order = useTableOrdering(ordering ? tableToken : null, menu.data?.items, menu.data?.pizza)
+  const pizza = menu.data?.pizza ?? null
+  const flavors = useMemo(() => (menu.data?.items ?? []).filter((i) => isOnlineFlavor(pizza, i)), [menu.data?.items, pizza])
   const inCart = useMemo(() => {
     const map = new Map<string, number>()
     for (const line of order.cart) map.set(line.product_id, (map.get(line.product_id) ?? 0) + line.quantity)
@@ -155,8 +159,13 @@ export function PublicMenuPage() {
                     item={item}
                     emoji={sectionEmoji(s.name)}
                     quantity={inCart.get(item.id) ?? 0}
+                    fromPrice={isOnlineFlavor(pizza, item)}
                     onOpen={() => setOpen(item)}
-                    onQuickAdd={ordering && !item.sold_out && item.options.length === 0 ? () => order.add(buildLine(item, [], 1, null)) : undefined}
+                    onQuickAdd={
+                      ordering && !item.sold_out && item.options.length === 0 && !isOnlineFlavor(pizza, item)
+                        ? () => order.add(buildLine(item, [], 1, null))
+                        : undefined
+                    }
                   />
                 </li>
               ))}
@@ -173,7 +182,18 @@ export function PublicMenuPage() {
         </div>
       </main>
 
-      {open && ordering ? (
+      {open && ordering && pizza && isOnlineFlavor(pizza, open) ? (
+        <PublicPizzaSheet
+          pizza={pizza}
+          flavors={flavors}
+          first={open}
+          onClose={() => setOpen(null)}
+          onAdd={(line) => {
+            order.add(line)
+            setOpen(null)
+          }}
+        />
+      ) : open && ordering ? (
         <ItemOrderSheet
           item={open}
           image={<ItemImage item={open} emoji={sectionEmoji(open.section)} className="h-52 w-full [&>span]:text-7xl" />}
@@ -184,7 +204,7 @@ export function PublicMenuPage() {
           }}
         />
       ) : open ? (
-        <ItemSheet item={open} onClose={() => setOpen(null)} />
+        <ItemSheet item={open} pizza={isOnlineFlavor(pizza, open) ? pizza : null} onClose={() => setOpen(null)} />
       ) : null}
 
       {ordering ? (
@@ -421,10 +441,13 @@ function ItemCard({
   quantity,
   onOpen,
   onQuickAdd,
+  fromPrice,
 }: {
   item: MenuItem
   emoji: string
   quantity: number
+  /** Sabor de pizza: o preço mostrado é o do menor tamanho. */
+  fromPrice?: boolean
   onOpen: () => void
   onQuickAdd?: () => void
 }) {
@@ -451,7 +474,9 @@ function ItemCard({
                 Esgotado
               </span>
             ) : (
-              <span className="text-base font-extrabold tabular-nums text-[var(--m-price)]">{money(item.price)}</span>
+              <span className="text-base font-extrabold tabular-nums text-[var(--m-price)]">{fromPrice ? <span className="text-xs font-semibold text-stone-500">a partir de </span> : null}
+                {money(item.price)}
+              </span>
             )}
             {extras > 0 && !item.sold_out ? (
               <span className="rounded-full bg-[var(--m-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--m-price)]">
@@ -544,7 +569,7 @@ function Highlights({ items, onOpen }: { items: MenuItem[]; onOpen: (item: MenuI
   )
 }
 
-function ItemSheet({ item, onClose }: { item: MenuItem; onClose: () => void }) {
+function ItemSheet({ item, pizza, onClose }: { item: MenuItem; pizza: PublicMenu["pizza"]; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
     const overflow = document.body.style.overflow
@@ -573,8 +598,32 @@ function ItemSheet({ item, onClose }: { item: MenuItem; onClose: () => void }) {
           <h3 className="text-2xl font-bold leading-tight text-stone-900">{item.name}</h3>
           {item.description ? <p className="mt-2 text-[15px] leading-relaxed text-stone-600">{item.description}</p> : null}
           <p className="mt-4 text-2xl font-extrabold tabular-nums text-[var(--m-price)]">
-            {item.sold_out ? <span className="text-red-600">Esgotado hoje</span> : money(item.price)}
+            {item.sold_out ? <span className="text-red-600">Esgotado hoje</span> : pizza ? `a partir de ${money(item.price)}` : money(item.price)}
           </p>
+
+          {pizza && !item.sold_out ? (
+            <div className="mt-6">
+              <div className="flex items-baseline justify-between gap-2 rounded-xl bg-stone-100 px-3 py-2">
+                <span className="text-sm font-bold text-stone-800">Tamanhos</span>
+                <span className="text-xs text-stone-500">dá para pedir meio a meio</span>
+              </div>
+              <ul className="divide-y divide-stone-100">
+                {pizza.sizes
+                  .filter((sz) => item.pizza_prices?.[sz.id] != null)
+                  .map((sz) => (
+                    <li key={sz.id} className="flex items-center justify-between gap-3 px-3 py-3 text-[15px]">
+                      <span className="text-stone-800">
+                        {sz.name}{" "}
+                        <span className="text-xs text-stone-500">
+                          · {sz.slices} fatias · {sz.max_flavors === 1 ? "1 sabor" : `até ${sz.max_flavors} sabores`}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums text-stone-600">{money(Number(item.pizza_prices?.[sz.id]))}</span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ) : null}
 
           {item.options.map((group) => (
             <div key={group.id} className="mt-6">
@@ -675,10 +724,10 @@ function Shell({ children, padBottom, theme }: { children: React.ReactNode; padB
 }
 
 /** Estado do pedido pelo celular de uma mesa: carrinho, envio, acompanhamento e chamadas. */
-function useTableOrdering(token: string | null, items: MenuItem[] | undefined) {
+function useTableOrdering(token: string | null, items: MenuItem[] | undefined, pizza: PublicMenu["pizza"]) {
   const [rawCart, setCart] = useState<CartLine[]>(() => (token ? loadCart(token) : []))
   // O cardápio mudou (esgotou, saiu, mudou o preço): o carrinho acompanha.
-  const cart = useMemo(() => (items ? reconcileCart(rawCart, items) : rawCart), [items, rawCart])
+  const cart = useMemo(() => (items ? reconcileCart(rawCart, items, pizza) : rawCart), [items, rawCart, pizza])
   const [orderIds, setOrderIds] = useState(() => (token ? loadOrderIds(token).map((o) => o.id) : []))
   const [name, setNameState] = useState(loadName)
   const [cartOpen, setCartOpen] = useState(false)

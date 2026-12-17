@@ -927,3 +927,108 @@ update products set stock_quantity = stock_quantity - (-12) where id = 'e848c415
 update cash_sessions set expected_amount = expected_amount - 2377.2 where id = 'b449566e-9f36-413a-9e29-3534f2c1448b';
 
 commit;
+
+-- ---------------------------------------------------------------- carga 2: fornecedores e compras
+-- Rodar à parte ou junto com o bloco acima. Apaga contas a pagar, entradas de estoque, pedidos,
+-- cotações, solicitações, fornecedores e insumos criados pela carga, e devolve o estoque da água e do refrigerante.
+begin;
+delete from public.payables where id in (
+  '583478b8-3527-4f21-8ca5-d97581885f26',
+  '6493c93f-3ff7-46c6-8d1c-f569047ff493',
+  '818c1fe3-a883-4875-ad6a-99a1caba2063',
+  '946cf6ce-a25d-4396-a270-4c53db9c5db5',
+  'af783fb5-f47f-46d6-8e19-2bc971ccfbac',
+  'c254285b-8b68-4443-aa09-9ce138d258a6',
+  'c34a1fae-39c5-4ccb-a9ca-71bc70639980',
+  'ec3a62c2-e2b9-40d8-9081-f8639e81471f'
+);
+delete from public.stock_movements where id in (
+  '1af6f428-a435-4c1f-b768-9ca412d43eec',
+  '24cafe95-25dd-4491-b2f6-c57f10ef4ad1',
+  '49b94002-1dd3-426d-b8ec-ef568c34a667',
+  '5adf5ecd-0771-4ca1-a8cb-0ed83a379e0c',
+  '5e0f5705-c79d-4043-91ae-7deef4c12b0b',
+  '6e9ff972-5fcf-416c-b568-dff72742d6e6',
+  '7ee93200-41fe-4d93-a1dc-edcd0dd290bc',
+  '863b3533-428b-4a26-bdc7-985280d4663d',
+  '877353d5-b806-4e45-a6e0-51ab709bcc83',
+  '94b6af84-1661-4cb0-9399-7232bb2d8cf5',
+  'a092d0b4-2fc8-4399-9998-05ff7af159f8',
+  'a59f964b-c50a-4a8d-be60-9f3ac8c56adb',
+  'c026900f-5062-46ad-8ced-d3d150649367',
+  'c361af2e-9dfd-4b32-9625-5eb02c5dfca6',
+  'd4ef1750-5463-4933-aa3f-d7617c0e8c20',
+  'da8404e7-7a4f-421f-b60a-f8f61913736c',
+  'ed4504aa-bc13-49f4-a88f-4d53b2288df0'
+);
+delete from public.purchase_order_items where id in (
+  '04faf84d-7f1c-47ee-9458-dc6b9b93ac67',
+  '0b61ad64-db29-4ba2-91ea-c2fb5c63fa42',
+  '0d23a006-8701-4266-91e7-1e0a2b22f3a1',
+  '0e360301-4be9-40c7-a8b4-e1d92dd7924f',
+  '111ed45a-7a9e-44a7-bba1-a8d4cbfb43e2',
+  '19e11586-7b7a-4ffa-8bae-4afba5d0ad95',
+  '3aba21b0-d24e-463a-bac9-b0e4148c87e6',
+  '41f9c425-2457-4f82-887d-17ef92c2c12c',
+  '4bd326dd-0c5f-44e7-abfa-fec8b9da4286',
+  '5dc2aa74-9b1b-4a0f-a223-eff703f66a91',
+  '658d5418-d6c8-4cb6-a678-a0342ab65202',
+  '73aed907-bd0b-4099-b6a5-be67f83e295d',
+  '77261463-dbfa-486e-8661-ac9641aea5c8',
+  '876972aa-637d-4f3b-8816-073b836a1a1e',
+  '987300d7-b18c-4c9b-b008-a8d4326af3b8',
+  'bc9417ea-1912-44db-be66-47526ef15b0e',
+  'ca9e110e-2064-4228-94da-188ae10fff37',
+  'd277d7a7-5afc-481f-8cfa-f60c74a50724',
+  'f2e67b9e-4546-478e-a9ab-1018a4825988',
+  'f4170e60-a3db-480d-b3bb-65591866617b',
+  'f516b560-860d-4290-96ee-189310528c1e',
+  'f7d3627c-95ad-42d4-bc1e-92a8bb42830f'
+);
+delete from public.purchase_orders where id in (
+  '0e2a1462-d7ce-4276-a8dd-d04f1504c704',
+  '547107ca-64ad-4271-a735-54a410441b5b',
+  '648ff822-6e23-46c1-9fd8-d0cf07f70a04',
+  '69b98e49-472e-4d7e-9b0e-0c28ac391d3f',
+  '9950a52e-63bb-423b-b06a-2e36839871ee',
+  'a8d6f082-4bde-4b81-a483-04b20eccc888',
+  'ad4a8003-ac3c-4e61-a858-034a5368ad89',
+  'b82b93a3-3c4f-4335-be92-ff4814d6b0e8',
+  'd9997a76-9bab-49e6-9c1d-ee4c20110fb6',
+  'e1e375cb-34f8-46f6-a370-8adbc2b87635'
+);
+delete from public.supplier_quotes where id in (
+  '20d0d170-de24-42df-8dee-3313420f2398',
+  '27f27ed8-4536-4f0c-90d9-f5f6c3ffd196',
+  '5d70c6e0-7b2f-4866-a47b-6dc04a819dfc',
+  '748b122f-2120-4f78-b32a-1e66db4a5055',
+  'b62ec87c-054f-4f4e-bef9-eba51c015f48',
+  'ebfac4e3-620c-4e0b-8d41-26e34d676dea'
+);
+delete from public.purchase_requests where id in (
+  '1804ddf1-faf2-4ecc-928d-beab861d6629',
+  '7bc1287b-859e-40be-af64-12d426b21e17',
+  '922a3c18-1444-4448-88aa-dbb00d0fe775'
+);
+delete from public.suppliers where id in (
+  '3507aafa-d1c5-4c01-8919-786b753a4f67',
+  '7d99b699-e8cc-4409-9aa1-b509579a6f02',
+  '952f404a-3e5d-42e8-add3-62c42956dcd0',
+  '9e56a8f4-adb1-462a-8287-df52401280a5',
+  'b1eec05d-34e4-416f-965c-829293b997b4'
+);
+delete from public.products where id in (
+  '08a6ae05-6843-42b0-87f5-4fdefeea98c8',
+  '17bf21ad-d73b-458d-8895-73dde4aa8341',
+  '19cbfe5e-5057-4c3b-bb18-ec09e9dc8ea4',
+  '61663ce7-c96e-4446-882f-b12ae0136d5d',
+  '92d77ac5-9220-4658-879a-f860e30d370b',
+  '9344c065-c0ab-4524-b5a6-b7c20e5d8cb2',
+  'bfeb4627-bcda-47b5-905b-af80b46fb301',
+  'c64f8c16-16c4-42a4-832f-43ab46f449e7',
+  'cd99f463-d677-49f6-914a-b5a54785c890',
+  'e82831f5-331a-415d-88e1-25cec36d07da'
+);
+update products set stock_quantity = stock_quantity - (120) where id = '03f364f4-cbcf-4fc5-a3e3-b2b233df118c';
+update products set stock_quantity = stock_quantity - (360) where id = '30c60c7b-aba7-4c1f-9947-acaeff349530';
+commit;

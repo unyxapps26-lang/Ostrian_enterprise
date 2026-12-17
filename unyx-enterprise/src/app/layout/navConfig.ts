@@ -199,8 +199,8 @@ export const navItemDescriptions: Record<string, string> = {
 
 /** No restaurante as telas de operação falam do dia do salão, não de postos e intervalos. */
 const restaurantDescriptions: Record<string, string> = {
-  "/app": "Vendas, mesas, cozinha e reservas de hoje.",
-  "/app/dashboard": "Salão ao vivo: mesas, fila da cozinha, avisos e equipe do turno.",
+  "/app": "Situação do salão em uma linha, pendências do dia e atalhos.",
+  "/app/dashboard": "Acompanhamento ao vivo: mesas, cozinha, próximas horas, equipe e vendas por hora.",
   "/app/allocation": "Quem está em cada praça agora: salão, cozinha, bar e caixa.",
   "/app/alerts": "Pratos atrasados, chamados das mesas, pedidos pelo celular e equipe.",
   "/app/schedules": "Escala da equipe por turno, almoço e jantar.",

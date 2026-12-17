@@ -670,8 +670,9 @@ export function AppLayout() {
   )
 }
 
-/** No restaurante, "Produtos" é o cardápio. */
+/** No restaurante, "Produtos" é o cardápio e o Dashboard é o Salão ao vivo. */
 function segmentLabel<T extends { to: string; label: string }>(item: T, segment: string | null): T {
   if (segment === "restaurant" && item.to === "/app/pos/products") return { ...item, label: "Cardápio" }
+  if (segment === "restaurant" && item.to === "/app/dashboard") return { ...item, label: "Salão ao vivo" }
   return item
 }

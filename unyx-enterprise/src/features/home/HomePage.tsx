@@ -21,7 +21,6 @@ import { isWaiterOnly } from "@/features/staff/staffAccess"
 
 import { useAuth } from "@/app/providers/auth-context"
 import { navGroups, navItemDescription, roleLabel } from "@/app/layout/navConfig"
-import { RestaurantAlertList, RestaurantDayCards, RestaurantDayStrip } from "@/features/restaurant/RestaurantTodayPanel"
 import { useRestaurantDay } from "@/features/restaurant/useRestaurantDay"
 import { readRecentModules } from "@/features/home/recentModules"
 import { PageHeader } from "@/components/shared/PageHeader"
@@ -29,6 +28,7 @@ import { localDateKey } from "@/features/operational/utils/operationalCalculatio
 import {
   useBranches,
   useChecklistProcedures,
+  useChecklistRuns,
   useEmployees,
   useOperationalNotes,
   useOperationalStatuses,
@@ -36,6 +36,7 @@ import {
   useSchedules,
   useSectors,
 } from "@/hooks/useUnyxData"
+import { formatCurrency } from "@/lib/format"
 import { canAccessUser, type PermissionKey } from "@/lib/permissions"
 import { sectorExamples } from "@/lib/segmentConfig"
 import { isPathInSegment } from "@/lib/segmentFeatures"
@@ -329,40 +330,156 @@ function SummaryPlaceholders() {
   )
 }
 
-// Restaurante: o dia é medido pelo salão, pela cozinha e pelo caixa; a equipe vem depois.
-function RestaurantToday({ can }: { can: (perm: PermissionKey) => boolean }) {
+// Restaurante: o Início é o ponto de partida de quem entra. Uma linha com a situação do salão
+// (o acompanhamento completo fica no Salão ao vivo) e as pendências do dia; sem repetir o painel.
+function RestaurantNowBar({ can }: { can: (perm: PermissionKey) => boolean }) {
   const { day, loading } = useRestaurantDay()
+  const seeMoney = can("pos_sales") || can("pos_cash")
   const seesSalon = can("pos_tables") || can("production_orders")
+  if (!seeMoney && !seesSalon) return null
+  const danger = day.alerts.filter((alert) => alert.severity === "danger").length
+  const parts: Array<{ key: string; label: string; value: string; tone?: Tone }> = []
+  if (can("pos_tables")) {
+    parts.push({
+      key: "tables",
+      label: "Mesas",
+      value: day.tables.total ? `${day.tables.occupied} de ${day.tables.total} ocupadas` : "sem mesas cadastradas",
+    })
+  }
+  if (can("production_orders")) {
+    parts.push({
+      key: "kitchen",
+      label: "Cozinha",
+      value: day.kitchen.late ? `${day.kitchen.queue} em preparo, ${day.kitchen.late} atrasado${day.kitchen.late === 1 ? "" : "s"}` : `${day.kitchen.queue} em preparo`,
+      tone: day.kitchen.late ? "danger" : undefined,
+    })
+  }
+  if (seeMoney) parts.push({ key: "sales", label: "Vendido hoje", value: formatCurrency(day.sales.revenue) })
+  if (seesSalon) {
+    parts.push({
+      key: "alerts",
+      label: "Avisos",
+      value: day.alerts.length ? `${day.alerts.length}${danger ? ` (${danger} urgente${danger === 1 ? "" : "s"})` : ""}` : "nenhum",
+      tone: danger ? "danger" : day.alerts.length ? "warn" : "good",
+    })
+  }
+  const target = can("dashboard") ? { to: "/app/dashboard", label: "Abrir Salão ao vivo" } : { to: "/app/pos/tables", label: "Abrir Mesas" }
+  return (
+    <section
+      aria-label="Agora no restaurante"
+      className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-[color:var(--border-soft)] bg-[color:var(--bg-surface)] px-4 py-3 shadow-sm"
+    >
+      <span className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]">
+        <Radio className="size-4 text-[color:var(--primary)]" />
+        Agora
+      </span>
+      {parts.map((part) => (
+        <span key={part.key} className="text-sm">
+          <span className="text-[color:var(--text-muted)]">{part.label}: </span>
+          <b className={cn("font-semibold text-[color:var(--text-primary)]", part.tone && part.tone !== "neutral" && TONE_STYLES[part.tone].hint)}>
+            {loading ? "…" : part.value}
+          </b>
+        </span>
+      ))}
+      <Link
+        to={target.to}
+        className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl bg-[color:var(--primary)] px-3.5 text-sm font-medium text-[color:var(--primary-foreground)] shadow-sm transition hover:opacity-90"
+      >
+        {target.label}
+        <ArrowRight className="size-3.5" />
+      </Link>
+    </section>
+  )
+}
+
+type TaskRow = { key: string; to: string; icon: LucideIcon; text: string; done: boolean }
+
+/** Pendências do dia que não aparecem no Salão ao vivo: rotinas, anotações e escala. */
+function DayTasks({ can }: { can: (perm: PermissionKey) => boolean }) {
+  const todayKey = localDateKey()
+  const procedures = useChecklistProcedures()
+  const runs = useChecklistRuns(`${todayKey}T00:00:00`)
+  const notes = useOperationalNotes("open")
+  const schedules = useSchedules(todayKey)
+
+  const rows: TaskRow[] = []
+  if (can("checklists")) {
+    const doneToday = new Set((runs.data ?? []).filter((run) => run.status === "completed").map((run) => run.procedure_id))
+    const daily = (procedures.data ?? []).filter((procedure) => procedure.active && procedure.frequency === "daily")
+    const pending = daily.filter((procedure) => !doneToday.has(procedure.id))
+    rows.push({
+      key: "checklists",
+      to: "/app/checklists",
+      icon: ListChecks,
+      done: pending.length === 0,
+      text:
+        daily.length === 0
+          ? "Nenhuma rotina diária cadastrada (abertura, fechamento)"
+          : pending.length === 0
+            ? `Rotinas de hoje concluídas (${daily.length})`
+            : `${pending.length} de ${daily.length} rotinas de hoje por fazer: ${pending.slice(0, 2).map((p) => p.title).join(", ")}${pending.length > 2 ? "…" : ""}`,
+    })
+  }
+  if (can("front_notes")) {
+    const open = notes.data?.length ?? 0
+    rows.push({
+      key: "notes",
+      to: "/app/notes",
+      icon: StickyNote,
+      done: open === 0,
+      text: open === 0 ? "Nenhuma anotação em aberto" : `${open} anotaç${open === 1 ? "ão" : "ões"} em aberto`,
+    })
+  }
+  if (can("schedules")) {
+    const count = schedules.data?.length ?? 0
+    rows.push({
+      key: "schedules",
+      to: "/app/schedules",
+      icon: CalendarDays,
+      done: count > 0,
+      text: count === 0 ? "Sem escala para hoje: monte antes do turno" : `${count} pessoa${count === 1 ? "" : "s"} na escala de hoje`,
+    })
+  }
+  if (rows.length === 0) return null
+  const loading = procedures.isLoading || runs.isLoading || notes.isLoading || schedules.isLoading
+  return (
+    <section aria-labelledby="home-tasks">
+      <h2 id="home-tasks" className="mb-2 flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]">
+        <ListChecks className="size-4 text-[color:var(--primary)]" />
+        Pendências do dia
+      </h2>
+      <ul className="divide-y divide-[color:var(--border-soft)] overflow-hidden rounded-2xl border border-[color:var(--border-soft)] bg-[color:var(--bg-surface)]">
+        {rows.map((row) => {
+          const Icon = row.icon
+          return (
+            <li key={row.key}>
+              <Link to={row.to} className="group flex items-center gap-3 px-4 py-2.5 text-sm transition hover:bg-[color:var(--primary)]/5">
+                {loading ? (
+                  <Circle className="size-4 shrink-0 text-[color:var(--text-muted)]" />
+                ) : row.done ? (
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-500" aria-label="Em dia" />
+                ) : (
+                  <AlertTriangle className="size-4 shrink-0 text-amber-500" aria-label="Pendente" />
+                )}
+                <Icon className="size-4 shrink-0 text-[color:var(--text-muted)]" />
+                <span className={cn("min-w-0 flex-1 truncate", row.done ? "text-[color:var(--text-muted)]" : "text-[color:var(--text-primary)]")}>
+                  {loading ? "Carregando..." : row.text}
+                </span>
+                <ArrowRight className="size-3.5 shrink-0 text-[color:var(--text-muted)] opacity-0 transition group-hover:opacity-100" />
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+function RestaurantToday({ can }: { can: (perm: PermissionKey) => boolean }) {
   return (
     <>
-      <section aria-labelledby="home-today" className="space-y-3">
-        <h2
-          id="home-today"
-          className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]"
-        >
-          <Gauge className="size-4 text-[color:var(--primary)]" />
-          Hoje no restaurante
-        </h2>
-        <RestaurantDayCards day={day} loading={loading} can={can} />
-        {seesSalon && !loading ? <RestaurantDayStrip day={day} /> : null}
-      </section>
-      {seesSalon ? (
-        <section aria-labelledby="home-attention" className="space-y-3">
-          <h2
-            id="home-attention"
-            className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]"
-          >
-            <AlertTriangle className="size-4 text-[color:var(--primary)]" />
-            Precisa de atenção agora
-          </h2>
-          {loading ? (
-            <div className="h-14 animate-pulse rounded-2xl border border-[color:var(--border-soft)] bg-[color:var(--bg-surface)]" />
-          ) : (
-            <RestaurantAlertList alerts={day.alerts} limit={5} />
-          )}
-        </section>
-      ) : null}
-      <TeamSummaries can={can} title="Equipe de hoje" />
+      <RestaurantNowBar can={can} />
+      <DayTasks can={can} />
     </>
   )
 }
@@ -525,7 +642,7 @@ export function HomePage() {
         title="Início"
         description={
           isRestaurant
-            ? "Vendas, mesas, cozinha e reservas de hoje, e atalhos para o salão."
+            ? "Situação do salão, pendências do dia e atalhos."
             : "Resumo do dia e atalhos para o que você mais usa."
         }
         large
@@ -544,13 +661,13 @@ export function HomePage() {
                 {roleLabel[profile.role]} · veja como está o dia e vá direto ao que precisa.
               </p>
             </div>
-            {can("dashboard") ? (
+            {can("dashboard") && !isRestaurant ? (
               <Link
                 to="/app/dashboard"
                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-[color:var(--primary)] px-4 text-sm font-medium text-[color:var(--primary-foreground)] shadow-sm transition hover:opacity-90"
               >
                 <Radio className="size-4" />
-                {isRestaurant ? "Salão ao vivo" : "Operação ao vivo"}
+                Operação ao vivo
                 <ArrowRight className="size-4" />
               </Link>
             ) : null}

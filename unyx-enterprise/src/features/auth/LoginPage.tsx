@@ -51,8 +51,13 @@ export function LoginPage() {
   // O link de entrada do fiscal (/login?loja=xxx) já traz a loja. Sem link, o computador que já
   // recebeu um fiscal abre direto na entrada do fiscal; os outros, no login da empresa.
   const linkStore = normalizeStaffCode(searchParams.get("loja") ?? "")
+  // O site (/site) manda para /login?modo=cadastro: abre direto em "Criar conta".
   const [mode, setMode] = useState<AuthMode>(() =>
-    linkStore || readStoredStore() ? "staff" : "sign-in"
+    searchParams.get("modo") === "cadastro"
+      ? "sign-up"
+      : linkStore || readStoredStore()
+        ? "staff"
+        : "sign-in"
   )
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -451,7 +456,10 @@ export function LoginPage() {
           </CardContent>
         </Card>
 
-        <nav aria-label="Documentos legais" className="flex gap-4 text-xs text-[color:var(--text-muted)]">
+        <nav aria-label="Links do site" className="flex flex-wrap justify-center gap-4 text-xs text-[color:var(--text-muted)]">
+          <Link to="/site" className="hover:text-[color:var(--text-primary)] hover:underline">
+            Conheça o {PRODUCT_NAME}
+          </Link>
           <Link to="/termos" className="hover:text-[color:var(--text-primary)] hover:underline">
             Termos de Uso
           </Link>

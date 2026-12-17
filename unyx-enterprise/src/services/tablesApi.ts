@@ -19,6 +19,16 @@ export interface RestaurantTable {
   sort: number
 }
 
+export interface TableItemPizza {
+  size_id: string
+  size: string
+  slices: number
+  recipe_factor: number
+  flavors: Array<{ id: string; name: string; fraction: number }>
+  crust_id: string | null
+  crust: string | null
+}
+
 export interface TableOrderItem {
   id: string
   order_id: string
@@ -30,6 +40,8 @@ export interface TableOrderItem {
   notes: string | null
   /** Opções escolhidas (ponto, adicionais); o preço já está em unit_price. */
   options: ChosenOption[]
+  /** Pizza montada (tamanho, sabores com a fração e borda). */
+  pizza?: TableItemPizza | null
   station: PrepStation
   status: TableItemStatus
   added_by_name: string | null

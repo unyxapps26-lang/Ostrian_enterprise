@@ -15,6 +15,7 @@ import {
   MoreHorizontal,
   Package,
   Pencil,
+  Pizza,
   Plus,
   Power,
   QrCode,
@@ -46,9 +47,10 @@ import { formatBRL, parseDecimal } from "../erp/helpers"
 import { MetricGrid, ViewTabs } from "../erp/ui"
 import { RecipeDialog } from "../recipes/RecipeDialog"
 import { MenuQrDialog } from "./MenuQrDialog"
+import { PizzaPanel } from "./PizzaPanel"
 import { buildMenuRows, groupBySection, marginTone, reorder, todayInSaoPaulo, type MenuRow } from "./menuView"
 
-type Tab = "menu" | "ingredients" | "sections"
+type Tab = "menu" | "pizzas" | "ingredients" | "sections"
 type Filter = "all" | "no_recipe" | "sold_out" | "stock" | "offline" | "inactive"
 
 const FILTERS: Array<{ key: Filter; label: string }> = [
@@ -102,7 +104,7 @@ export function RestaurantMenuView({
 }: {
   products: Product[]
   categories: ProductCategory[]
-  onCreate: (kind: "menu" | "ingredient") => void
+  onCreate: (kind: "menu" | "ingredient" | "pizza") => void
   onEdit: (product: Product) => void
   onDelete: (product: Product) => void
   onToggleActive: (product: Product) => void
@@ -293,6 +295,7 @@ export function RestaurantMenuView({
         onChange={setTab}
         tabs={[
           { key: "menu", label: `Cardápio (${menuRows.length})`, icon: UtensilsCrossed },
+          { key: "pizzas", label: "Pizzas", icon: Pizza },
           { key: "ingredients", label: `Insumos (${ingredientRows.length})`, icon: Package },
           { key: "sections", label: "Seções", icon: Layers },
         ]}
@@ -312,6 +315,8 @@ export function RestaurantMenuView({
 
       {tab === "sections" ? (
         sectionsPanel
+      ) : tab === "pizzas" ? (
+        <PizzaPanel flavors={products} onCreateFlavor={() => onCreate("pizza")} onEditFlavor={onEdit} />
       ) : tab === "ingredients" ? (
         <div className="space-y-3 rounded-xl border bg-white p-3 shadow-sm dark:bg-[color:var(--bg-surface)]">
           <div className="flex flex-wrap items-center gap-2">

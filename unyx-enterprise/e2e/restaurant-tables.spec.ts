@@ -59,6 +59,7 @@ const openOrders = [
 ]
 
 const reservations: Array<Record<string, unknown>> = []
+const pizzaConfig: { sizes: unknown[]; crusts: unknown[] } = { sizes: [], crusts: [] }
 const online: { mode: string; orders: unknown[]; calls: unknown[] } = { mode: "off", orders: [], calls: [] }
 
 const sessions = [
@@ -129,6 +130,8 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
       return route.fulfill({ json: id ? [one] : products })
     }
     if (path.endsWith("/rest/v1/recipes")) return route.fulfill({ json: [] })
+    if (path.endsWith("/rest/v1/pizza_sizes")) return route.fulfill({ json: pizzaConfig.sizes })
+    if (path.endsWith("/rest/v1/pizza_crusts")) return route.fulfill({ json: pizzaConfig.crusts })
     if (path.endsWith("/rest/v1/restaurant_reservations")) return route.fulfill({ json: reservations })
     if (path.endsWith("/rest/v1/restaurant_tables")) return route.fulfill({ json: tables })
     if (path.endsWith("/rest/v1/restaurant_settings")) return route.fulfill({ json: [{ online_orders: online.mode }] })
@@ -530,6 +533,55 @@ test("reservation shows on the table and seats the guests when they arrive", asy
     expect(calls.set_reservation_status[1]).toEqual({ p_id: "r-1", p_status: "seated", p_order: "o-r" })
   } finally {
     reservations.length = 0
+  }
+})
+
+test("waiter builds a half-and-half pizza with crust; price is the average plus the crust", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { add_table_order_items: [], add_table_order_pizzas: [] }
+  pizzaConfig.sizes = [
+    { id: "s-m", name: "Média", slices: 6, max_flavors: 2, recipe_factor: 0.7, sort: 1 },
+    { id: "s-g", name: "Grande", slices: 8, max_flavors: 3, recipe_factor: 1, sort: 2 },
+  ]
+  pizzaConfig.crusts = [{ id: "c-cat", name: "Catupiry", prices: { "s-m": 8, "s-g": 10 }, sort: 1 }]
+  products.push(
+    product("p-cala", "Calabresa", { price: 40, category: "Pizzas", pizza_prices: { "s-m": 40, "s-g": 50 } }),
+    product("p-marg", "Marguerita", { price: 45, category: "Pizzas", pizza_prices: { "s-m": 45, "s-g": 61 } })
+  )
+  try {
+    await mockRestaurant(page, calls)
+    await page.setViewportSize({ width: 1400, height: 1000 })
+    await page.goto("/app/pos/tables")
+    await page.getByRole("button", { name: "Novo pedido Mesa 1" }).click({ timeout: 20_000 })
+    const dialog = page.getByRole("dialog", { name: /Mesa 1/ })
+    await dialog.getByRole("button", { name: "Calabresa · a partir de R$ 40,00" }).click()
+
+    const builder = dialog.getByRole("group", { name: "Montar pizza" })
+    await expect(builder.getByRole("radio", { name: /Grande/ })).toHaveAttribute("aria-checked", "true")
+    await builder.getByRole("button", { name: "Sabor Marguerita" }).click()
+    await builder.getByRole("radio", { name: /Catupiry/ }).click()
+    // Grande: média (50 + 61) / 2 = 55,50 + borda 10 = 65,50
+    await builder.getByRole("button", { name: "Mais uma pizza" }).click()
+    await builder.getByRole("button", { name: "Adicionar R$ 131,00" }).click()
+
+    await expect(dialog).toContainText("Pizza Grande ½ Calabresa ½ Marguerita · Borda Catupiry")
+    await dialog.getByRole("button", { name: "X-Burguer · R$ 30,00" }).click()
+    await dialog.getByRole("group", { name: "Ponto da carne" }).getByRole("button", { name: "Ao ponto" }).click()
+    await dialog.getByRole("button", { name: "Adicionar ao pedido" }).click()
+    await dialog.getByRole("button", { name: "Realizar pedido (R$ 161,00)" }).click()
+
+    await expect.poll(() => calls.add_table_order_items.length).toBe(1)
+    expect(calls.add_table_order_pizzas[0]).toEqual({
+      p_order: "o-1",
+      p_pizzas: [{ size_id: "s-g", flavors: ["p-cala", "p-marg"], crust_id: "c-cat", quantity: 2, notes: null }],
+    })
+    expect(calls.add_table_order_items[0]).toEqual({
+      p_order: "o-1",
+      p_items: [{ product_id: "p-burger", variant_id: null, quantity: 1, notes: null, options: ["o-ponto"] }],
+    })
+  } finally {
+    products.splice(-2)
+    pizzaConfig.sizes = []
+    pizzaConfig.crusts = []
   }
 })
 

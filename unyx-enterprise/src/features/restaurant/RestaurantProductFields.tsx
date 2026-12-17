@@ -1,8 +1,9 @@
-import { GlassWater, Power, UtensilsCrossed, Wheat } from "lucide-react"
+import { GlassWater, Pizza, Power, UtensilsCrossed, Wheat } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
+import { usePizzaConfig } from "@/hooks/usePizza"
 import { cn } from "@/lib/utils"
 
 import { OptionGroupsEditor } from "./OptionGroupsEditor"
@@ -13,6 +14,12 @@ import { restaurantItemType, restaurantTypeDefaults, type RestaurantItemType, ty
 
 const TYPES: Array<{ key: RestaurantItemType; label: string; hint: string; icon: typeof Wheat }> = [
   { key: "dish", label: "Prato ou drink", hint: "Preparado na casa. Os ingredientes saem do estoque pela ficha técnica.", icon: UtensilsCrossed },
+  {
+    key: "pizza",
+    label: "Sabor de pizza",
+    hint: "Preço por tamanho. Na comanda o garçom monta a pizza: tamanho, até N sabores (cobra a média) e borda.",
+    icon: Pizza,
+  },
   { key: "resale", label: "Bebida ou revenda", hint: "Vendido como chega (lata, água, sobremesa pronta). Controla estoque próprio.", icon: GlassWater },
   { key: "ingredient", label: "Insumo", hint: "Ingrediente comprado e usado nas fichas técnicas. Não aparece no cardápio.", icon: Wheat },
 ]
@@ -54,6 +61,10 @@ export function RestaurantProductFields({
   editing: boolean
 }) {
   const type = restaurantItemType(form)
+  const pizza = usePizzaConfig()
+  const pizzaSizes = pizza.data?.sizes ?? []
+  // "Sabor de pizza" só aparece depois que a pizzaria tem tamanhos (aba Pizzas do Cardápio).
+  const types = TYPES.filter((t) => t.key !== "pizza" || pizzaSizes.length > 0 || type === "pizza")
   const current = TYPES.find((t) => t.key === type) ?? TYPES[0]
   const byWeight = type === "dish" && form.unit === "kg"
   const unitLabel = INGREDIENT_UNITS.find(([value]) => value === form.unit)?.[0] ?? form.unit
@@ -73,7 +84,7 @@ export function RestaurantProductFields({
         onValueChange={(value) => patch({ prep_station: value as RestaurantProductForm["prep_station"] })}
         options={STATION_OPTIONS.map((option) =>
           option.value === ""
-            ? { ...option, label: type === "dish" ? "Automático (cozinha)" : "Automático (direto)" }
+            ? { ...option, label: type === "dish" || type === "pizza" ? "Automático (cozinha)" : "Automático (direto)" }
             : option
         )}
       />
@@ -83,8 +94,8 @@ export function RestaurantProductFields({
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <div role="radiogroup" aria-label="Tipo de item" className="grid gap-2 sm:grid-cols-3">
-          {TYPES.map((t) => {
+        <div role="radiogroup" aria-label="Tipo de item" className={cn("grid gap-2", types.length > 3 ? "grid-cols-2 sm:grid-cols-4" : "sm:grid-cols-3")}>
+          {types.map((t) => {
             const Icon = t.icon
             const on = t.key === type
             return (
@@ -113,7 +124,15 @@ export function RestaurantProductFields({
           <span className={caption}>Nome *</span>
           <Input
             required
-            placeholder={type === "ingredient" ? "Ex.: Carne moída, Queijo muçarela" : type === "dish" ? "Ex.: X-Burguer, Caipirinha" : "Ex.: Refrigerante lata"}
+            placeholder={
+              type === "ingredient"
+                ? "Ex.: Carne moída, Queijo muçarela"
+                : type === "pizza"
+                  ? "Ex.: Calabresa, Marguerita, Quatro queijos"
+                  : type === "dish"
+                    ? "Ex.: X-Burguer, Caipirinha"
+                    : "Ex.: Refrigerante lata"
+            }
             value={form.name}
             onChange={(e) => patch({ name: e.target.value })}
           />
@@ -193,6 +212,48 @@ export function RestaurantProductFields({
         </>
       ) : null}
 
+      {type === "pizza" ? (
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium">Preço por tamanho *</span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {pizzaSizes.map((size) => (
+                <label key={size.id} className="space-y-1 rounded-lg border p-2 text-sm">
+                  <span className="flex items-baseline justify-between gap-1">
+                    <span className="font-medium">{size.name}</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {size.slices} fatias{size.max_flavors > 1 ? ` · até ${size.max_flavors}` : ""}
+                    </span>
+                  </span>
+                  <Input
+                    aria-label={`Preço ${size.name}`}
+                    inputMode="decimal"
+                    placeholder="não faz"
+                    value={form.pizza_prices[size.id] ?? ""}
+                    onChange={(e) => patch({ pizza_prices: { ...form.pizza_prices, [size.id]: e.target.value } })}
+                  />
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">Deixe vazio o tamanho em que o sabor não é feito.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-4">
+            <label className={label}>
+              <span className={caption}>Tempo de preparo (min)</span>
+              <Input type="number" min="0" step="1" value={form.preparation_time_minutes} onChange={(e) => patch({ preparation_time_minutes: e.target.value })} />
+            </label>
+            {stationField}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            A{" "}
+            <Link to="/app/recipes" className="font-medium text-primary underline-offset-2 hover:underline">
+              ficha técnica
+            </Link>{" "}
+            do sabor é a da pizza inteira no tamanho de fator 1 (veja a aba Pizzas). Os outros tamanhos usam o fator.
+          </p>
+        </div>
+      ) : null}
+
       {type === "resale" ? (
         <div className="grid gap-3 sm:grid-cols-4">
           {priceField}
@@ -265,7 +326,7 @@ export function RestaurantProductFields({
         </label>
       ) : null}
 
-      {type !== "ingredient" ? (
+      {type !== "ingredient" && type !== "pizza" ? (
         <OptionGroupsEditor value={form.option_groups} onChange={(next) => patch({ option_groups: next })} />
       ) : null}
     </div>

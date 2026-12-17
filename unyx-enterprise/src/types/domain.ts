@@ -722,6 +722,8 @@ export interface Product {
   option_groups?: ProductOptionGroup[] | null
   /** Restaurante: falso = insumo (ingrediente), fora do cardápio. */
   menu_item?: boolean
+  /** Pizzaria: preço do sabor em cada tamanho ({id do tamanho: preço}). Preenchido = é sabor de pizza. */
+  pizza_prices?: Record<string, number> | null
   /** Restaurante: esgotado neste dia (AAAA-MM-DD); some da comanda só nesse dia. */
   sold_out_on?: string | null
   /** Restaurante: ordem dentro da seção do cardápio. */

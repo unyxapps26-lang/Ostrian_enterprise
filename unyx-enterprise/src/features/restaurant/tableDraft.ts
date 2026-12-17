@@ -12,6 +12,25 @@ export interface DraftItem {
   notes: string
   optionIds: string[]
   options: ChosenOption[]
+  /** Pizza montada (tamanho + sabores + borda): vai pelo add_table_order_pizzas. */
+  pizza?: DraftPizza
+}
+
+export interface DraftPizza {
+  sizeId: string
+  flavorIds: string[]
+  crustId: string | null
+}
+
+function isDraftPizza(value: unknown): value is DraftPizza {
+  const pizza = value as DraftPizza
+  return (
+    typeof pizza?.sizeId === "string" &&
+    Array.isArray(pizza.flavorIds) &&
+    pizza.flavorIds.length > 0 &&
+    pizza.flavorIds.every((id) => typeof id === "string") &&
+    (pizza.crustId === null || typeof pizza.crustId === "string")
+  )
 }
 
 const PREFIX = "unyx.table-draft."
@@ -26,7 +45,8 @@ function isDraftItem(value: unknown): value is DraftItem {
     typeof item.name === "string" &&
     typeof item.price === "number" &&
     typeof item.quantity === "number" &&
-    Array.isArray(item.optionIds)
+    Array.isArray(item.optionIds) &&
+    (item.pizza === undefined || isDraftPizza(item.pizza))
   )
 }
 

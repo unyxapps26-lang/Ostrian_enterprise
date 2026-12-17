@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
+import { useAddTableOrderPizzas, usePizzaConfig } from "@/hooks/usePizza"
 import { useProductCategories, useProducts } from "@/hooks/useUnyxData"
 import {
   useAddTableOrderItems,
@@ -35,6 +36,8 @@ import { printHtml } from "../frontstore/formPrint"
 import { buildBillCheckHtml } from "./billPrint"
 import { isSoldOutToday, todayInSaoPaulo } from "./menuView"
 import { MoveItemsDialog, type MoveMode } from "./MoveItemsDialog"
+import { PizzaBuilder, type BuiltPizza } from "./PizzaBuilder"
+import { flavorFromPrice, isPizzaFlavor, pizzaReady } from "./pizzaMath"
 import { loadDraft, saveDraft, type DraftItem } from "./tableDraft"
 import { useBillStore } from "./useBillStore"
 import { activeItems, elapsedLabel, minutesSince, orderSubtotal, orderTitle, serviceFee } from "./tableMath"
@@ -99,6 +102,11 @@ export function TableOrderDialog({
   const cancelItem = useCancelTableItem()
   const updateOrder = useUpdateTableOrder()
   const cancelOrder = useCancelTableOrder()
+  const pizzaConfig = usePizzaConfig()
+  const addPizzas = useAddTableOrderPizzas()
+  const pizzas = pizzaReady(pizzaConfig.data) ? pizzaConfig.data : null
+  // Montagem de pizza aberta: guarda o sabor tocado (e uma chave para recomeçar do zero).
+  const [building, setBuilding] = useState<{ flavorId: string | null; key: number } | null>(null)
 
   const [mode, setMode] = useState<TableDialogMode>(initialMode)
   const [productId, setProductId] = useState("")
@@ -165,6 +173,7 @@ export function TableOrderDialog({
   const draftCount = draft.reduce((sum, d) => sum + d.quantity, 0)
   const freeTables = tables.filter((t) => t.id === order.table_id || !busyTableIds.has(t.id))
   const minutes = minutesSince(order.opened_at)
+  const flavors = useMemo(() => menu.filter(isPizzaFlavor), [menu])
 
   function clearPick() {
     setProductId("")
@@ -179,6 +188,13 @@ export function TableOrderDialog({
    */
   function tapItem(product: (typeof menu)[number]) {
     setError(null)
+    if (isPizzaFlavor(product)) {
+      clearPick()
+      if (!pizzas) return setError("Cadastre os tamanhos da pizza em Cardápio → Pizzas para vender este sabor.")
+      setBuilding((prev) => ({ flavorId: product.id, key: (prev?.key ?? 0) + 1 }))
+      return
+    }
+    setBuilding(null)
     if (productGroups(product).length > 0) {
       if (productId === product.id) return clearPick()
       clearPick()
@@ -238,6 +254,24 @@ export function TableOrderDialog({
     clearPick()
   }
 
+  function addPizza(pizza: BuiltPizza) {
+    setDraft((prev) => [
+      ...prev,
+      {
+        key: `pizza-${Date.now()}`,
+        productId: pizza.flavorIds[0],
+        name: pizza.name,
+        price: pizza.price,
+        quantity: pizza.quantity,
+        notes: pizza.notes,
+        optionIds: [],
+        options: [],
+        pizza: { sizeId: pizza.sizeId, flavorIds: pizza.flavorIds, crustId: pizza.crustId },
+      },
+    ])
+    setBuilding(null)
+  }
+
   function changeDraft(key: string, patch: Partial<Draft>) {
     setDraft((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)))
   }
@@ -251,10 +285,26 @@ export function TableOrderDialog({
   async function placeOrder() {
     setError(null)
     if (draft.length === 0) return setError("Toque nos itens do cardápio para montar o pedido.")
+    const pizzaLines = draft.filter((d) => d.pizza)
+    const plain = draft.filter((d) => !d.pizza)
     try {
-      await addItems.mutateAsync({
+      // Pizzas vão primeiro (o banco recalcula o preço); se o resto falhar, elas já saíram do rascunho.
+      if (pizzaLines.length > 0) {
+        await addPizzas.mutateAsync({
+          orderId: order.id,
+          pizzas: pizzaLines.map((d) => ({
+            size_id: d.pizza!.sizeId,
+            flavors: d.pizza!.flavorIds,
+            crust_id: d.pizza!.crustId,
+            quantity: d.quantity,
+            notes: d.notes.trim() || null,
+          })),
+        })
+        setDraft(plain)
+      }
+      if (plain.length > 0) await addItems.mutateAsync({
         orderId: order.id,
-        items: draft.map((d) => ({
+        items: plain.map((d) => ({
           product_id: d.productId,
           variant_id: null,
           quantity: d.quantity,
@@ -352,8 +402,12 @@ export function TableOrderDialog({
               ) : (
                 <div className="grid max-h-60 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
                   {visibleMenu.map((p) => {
-                    const price = formatBRL(Number(p.price))
-                    const inDraft = draft.filter((d) => d.productId === p.id).reduce((sum, d) => sum + d.quantity, 0)
+                    const flavor = isPizzaFlavor(p)
+                    const from = flavor && pizzas ? flavorFromPrice(p, pizzas.sizes) : undefined
+                    const price = from !== undefined ? `a partir de ${formatBRL(from)}` : formatBRL(Number(p.price))
+                    const inDraft = draft
+                      .filter((d) => (d.pizza ? d.pizza.flavorIds.includes(p.id) : d.productId === p.id))
+                      .reduce((sum, d) => sum + d.quantity, 0)
                     const on = p.id === productId
                     const soldOut = isSoldOutToday(p, today)
                     return (
@@ -375,7 +429,7 @@ export function TableOrderDialog({
                         <span className={cn("line-clamp-2 pr-5 font-medium leading-tight", soldOut && "line-through")}>{p.name}</span>
                         <span className="text-xs text-muted-foreground">
                           {soldOut ? "Esgotado hoje" : price}
-                          {!soldOut && productGroups(p).length > 0 ? " · opções" : ""}
+                          {!soldOut && flavor ? " · montar" : !soldOut && productGroups(p).length > 0 ? " · opções" : ""}
                         </span>
                         {inDraft ? (
                           <span className="absolute right-1.5 top-1.5 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
@@ -387,6 +441,18 @@ export function TableOrderDialog({
                   })}
                 </div>
               )}
+
+              {building && pizzas ? (
+                <PizzaBuilder
+                  key={building.key}
+                  config={pizzas}
+                  flavors={flavors}
+                  initialFlavorId={building.flavorId}
+                  isSoldOut={(f) => isSoldOutToday(f, today)}
+                  onAdd={addPizza}
+                  onCancel={() => setBuilding(null)}
+                />
+              ) : null}
 
               {selected ? (
                 <div className="space-y-2 rounded-lg border bg-slate-50 p-2.5 dark:bg-slate-900">
@@ -497,7 +563,7 @@ export function TableOrderDialog({
                     </div>
                   ))}
                 </div>
-              ) : !selected ? (
+              ) : !selected && !building ? (
                 <p className="text-center text-xs text-muted-foreground">Toque nos itens do cardápio para montar o pedido.</p>
               ) : null}
 
@@ -516,9 +582,9 @@ export function TableOrderDialog({
                   )}
                 </div>
                 {draft.length > 0 ? (
-                  <Button type="button" onClick={() => void placeOrder()} disabled={addItems.isPending}>
+                  <Button type="button" onClick={() => void placeOrder()} disabled={addItems.isPending || addPizzas.isPending}>
                     <Send className="size-4" />
-                    {addItems.isPending ? "Enviando..." : `Realizar pedido (${formatBRL(draftTotal)})`}
+                    {addItems.isPending || addPizzas.isPending ? "Enviando..." : `Realizar pedido (${formatBRL(draftTotal)})`}
                   </Button>
                 ) : null}
               </DialogFooter>
@@ -632,7 +698,7 @@ export function TableOrderDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={addItems.isPending}
+                  disabled={addItems.isPending || addPizzas.isPending}
                   onClick={() =>
                     addItems.mutate(
                       { orderId: order.id, items: [{ product_id: couvert.id, variant_id: null, quantity: order.guests, notes: null }] },

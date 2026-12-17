@@ -4615,6 +4615,8 @@ export interface ProductInput {
   prep_station?: "kitchen" | "bar" | "none" | null
   option_groups?: ProductOptionGroup[]
   menu_item?: boolean
+  /** Pizzaria: preço do sabor por tamanho. Só vai no envio quando o item é (ou era) sabor de pizza. */
+  pizza_prices?: Record<string, number> | null
   /** Restaurante: data (AAAA-MM-DD) em que o item está esgotado; some da comanda só nesse dia. */
   sold_out_on?: string | null
   /** Restaurante: ordem dentro da seção do cardápio. */

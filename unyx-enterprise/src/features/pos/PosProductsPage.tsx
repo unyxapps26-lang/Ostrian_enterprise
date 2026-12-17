@@ -57,7 +57,9 @@ import { ProductExtrasPanel } from "@/features/pos/ProductExtrasPanel"
 import { ProductXmlImportDialog } from "@/features/pos/ProductXmlImportDialog"
 import { RestaurantMenuView } from "@/features/restaurant/RestaurantMenuView"
 import { RestaurantProductFields } from "@/features/restaurant/RestaurantProductFields"
-import { restaurantTypeDefaults } from "@/features/restaurant/restaurantProduct"
+import { parsePizzaPrices, restaurantTypeDefaults } from "@/features/restaurant/restaurantProduct"
+import { isPizzaFlavor } from "@/features/restaurant/pizzaMath"
+import { usePizzaConfig } from "@/hooks/usePizza"
 import { fromGroupDrafts, productGroups, toGroupDrafts, type OptionGroupDraft } from "@/features/restaurant/menuOptions"
 import { formatCurrency } from "@/lib/format"
 import { cellToText, getCell, normalizeColumn, parseSpreadsheet } from "@/lib/spreadsheet"
@@ -153,6 +155,11 @@ type ProductForm = {
   option_groups: OptionGroupDraft[]
   /** Restaurante: falso = insumo (não vai para o cardápio). */
   menu_item: boolean
+  /** Pizzaria: sabor com preço por tamanho (id do tamanho → texto). */
+  is_pizza: boolean
+  pizza_prices: Record<string, string>
+  /** Era sabor de pizza ao abrir (para limpar os preços se virar prato comum). */
+  had_pizza: boolean
   active: boolean
 }
 
@@ -203,6 +210,9 @@ function emptyProductForm(branchId?: string | null): ProductForm {
     prep_station: "",
     option_groups: [],
     menu_item: true,
+    is_pizza: false,
+    pizza_prices: {},
+    had_pizza: false,
     active: true,
   }
 }
@@ -241,12 +251,21 @@ function optionalMinutes(value: string) {
 
 function productFormToInput(
   form: ProductForm,
-  categories: ProductCategory[]
+  categories: ProductCategory[],
+  pizzaSizeNames: Record<string, string> = {}
 ): ProductInput {
   const selectedCategory = categories.find((category) => category.id === form.category_id)
-  const options = fromGroupDrafts(form.option_groups)
+  const options = fromGroupDrafts(form.is_pizza ? [] : form.option_groups)
   if ("error" in options) throw new Error(options.error)
+  // Sabor de pizza: o preço "de lista" é o menor entre os tamanhos (aparece como "a partir de").
+  let pizza: Pick<ProductInput, "pizza_prices" | "price"> | null = null
+  if (form.is_pizza) {
+    const parsed = parsePizzaPrices(form.pizza_prices, pizzaSizeNames)
+    if ("error" in parsed) throw new Error(parsed.error)
+    pizza = { pizza_prices: parsed.prices, price: Math.min(...Object.values(parsed.prices)) }
+  }
   return {
+    ...(form.is_pizza || form.had_pizza ? { pizza_prices: null } : {}),
     option_groups: options.groups,
     menu_item: form.menu_item,
     branch_id: form.branch_id || null,
@@ -273,6 +292,7 @@ function productFormToInput(
     controlled_substance: form.controlled_substance,
     preparation_time_minutes: optionalMinutes(form.preparation_time_minutes),
     prep_station: form.prep_station || null,
+    ...(pizza ?? {}),
   }
 }
 
@@ -875,6 +895,7 @@ function ProductsImportDialog({
 
 export function PosProductsPage() {
   const isRestaurant = useOrganization().data?.segment === "restaurant"
+  const pizzaConfig = usePizzaConfig()
   const selectedBranchId = useAppStore((state) => state.selectedBranchId)
   const branches = useBranches()
   const products = useProducts()
@@ -1034,10 +1055,13 @@ export function PosProductsPage() {
     setProductDialogOpen(true)
   }
 
-  function openCreateRestaurantItem(kind: "menu" | "ingredient") {
+  function openCreateRestaurantItem(kind: "menu" | "ingredient" | "pizza") {
     setEditingProduct(null)
     setFormError(null)
-    setProductForm({ ...emptyProductForm(selectedBranchId), ...restaurantTypeDefaults(kind === "menu" ? "dish" : "ingredient") })
+    setProductForm({
+      ...emptyProductForm(selectedBranchId),
+      ...restaurantTypeDefaults(kind === "menu" ? "dish" : kind),
+    })
     setProductDialogOpen(true)
   }
 
@@ -1074,6 +1098,11 @@ export function PosProductsPage() {
       prep_station: product.prep_station ?? "",
       option_groups: toGroupDrafts(productGroups(product)),
       menu_item: product.menu_item ?? true,
+      is_pizza: isPizzaFlavor(product),
+      had_pizza: isPizzaFlavor(product),
+      pizza_prices: Object.fromEntries(
+        Object.entries(product.pizza_prices ?? {}).map(([sizeId, price]) => [sizeId, String(price).replace(".", ",")])
+      ),
       active: product.active,
     })
     setProductDialogOpen(true)
@@ -1126,7 +1155,11 @@ export function PosProductsPage() {
     event.preventDefault()
     setFormError(null)
     try {
-      const input = productFormToInput(productForm, allCategories)
+      const input = productFormToInput(
+        productForm,
+        allCategories,
+        Object.fromEntries((pizzaConfig.data?.sizes ?? []).map((s) => [s.id, s.name]))
+      )
       if (editingProduct) {
         await updateProduct.mutateAsync({
           productId: editingProduct.id,

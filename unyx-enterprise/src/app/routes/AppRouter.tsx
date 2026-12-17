@@ -36,6 +36,9 @@ const FinancePage = lazy(() =>
 const StockPage = lazy(() =>
   import("@/features/stock/StockPage").then((m) => ({ default: m.StockPage }))
 )
+const SuppliersPage = lazy(() =>
+  import("@/features/purchases/SuppliersPage").then((m) => ({ default: m.SuppliersPage }))
+)
 const PurchasesPage = lazy(() =>
   import("@/features/purchases/PurchasesPage").then((m) => ({ default: m.PurchasesPage }))
 )
@@ -295,6 +298,7 @@ export function AppRouter() {
               <Route path="stock" element={<StockPage />} />
               <Route path="recipes" element={<RecipesPage />} />
               <Route path="purchases" element={<PurchasesPage />} />
+              <Route path="suppliers" element={<SuppliersPage />} />
             </Route>
 
             <Route element={<RequirePermission perm="reports" />}>

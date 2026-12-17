@@ -56,6 +56,7 @@ const ROUTE_SEGMENTS: Array<[prefix: string, segments: BusinessSegment[]]> = [
   ["/app/stock", FOOD],
   ["/app/recipes", FOOD],
   ["/app/purchases", FOOD],
+  ["/app/suppliers", FOOD],
   ["/app/commercial", FOOD],
   ["/app/reports", FOOD],
   ["/app/imo", FOOD],

@@ -5,7 +5,6 @@ import {
   ClipboardList,
   FileText,
   PackageCheck,
-  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -27,7 +26,6 @@ import {
   useCreatePurchaseOrder,
   useCreatePurchaseRequest,
   useCreateSupplierQuote,
-  useDeleteSupplier,
   useDeleteSupplierQuote,
   useProductPackagings,
   usePurchaseOrders,
@@ -63,7 +61,7 @@ import {
   ViewTabs,
 } from "../erp/ui"
 
-type Tab = "orders" | "requests" | "quotes" | "suppliers"
+type Tab = "orders" | "requests" | "quotes"
 
 const orderStatusLabel: Record<PurchaseOrderStatus, string> = {
   draft: "Rascunho",
@@ -416,7 +414,7 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
         ) : orders.isError ? (
           <StateBlock type="error" title="Erro ao carregar" description={orders.error.message} />
         ) : filtered.length === 0 ? (
-          <StateBlock title="Nenhum pedido" description={list.length ? "Ajuste os filtros." : suppliers.length ? "Crie o primeiro pedido de compra." : "Cadastre um fornecedor na aba Fornecedores."} />
+          <StateBlock title="Nenhum pedido" description={list.length ? "Ajuste os filtros." : suppliers.length ? "Crie o primeiro pedido de compra." : "Cadastre um fornecedor em Cadastros > Fornecedores (ou pelo botão Novo no pedido)."} />
         ) : (
           <DataTable head={["Nº", "Fornecedor", "Itens", "Total", "Previsão", "Situação", ""]}>
             {filtered.map((o) => {
@@ -878,157 +876,6 @@ function QuotesTab({ products, suppliers }: { products: Product[]; suppliers: Su
 
 // ================================================================ fornecedores
 
-const emptySupplier = { name: "", document: "", contact_name: "", phone: "", email: "", notes: "", active: true }
-
-function SuppliersTab({ suppliers, loading }: { suppliers: Supplier[]; loading: boolean }) {
-  const save = useSaveSupplier()
-  const remove = useDeleteSupplier()
-  const [open, setOpen] = useState(false)
-  const [editing, setEditing] = useState<Supplier | null>(null)
-  const [form, setForm] = useState(emptySupplier)
-  const [error, setError] = useState<string | null>(null)
-  const [search, setSearch] = useState("")
-
-  const filtered = suppliers.filter((s) => {
-    const q = search.trim().toLowerCase()
-    return !q || [s.name, s.document, s.contact_name, s.phone, s.email].filter(Boolean).join(" ").toLowerCase().includes(q)
-  })
-
-  function openForm(s: Supplier | null) {
-    setEditing(s)
-    setForm(
-      s
-        ? { name: s.name, document: s.document ?? "", contact_name: s.contact_name ?? "", phone: s.phone ?? "", email: s.email ?? "", notes: s.notes ?? "", active: s.active }
-        : emptySupplier
-    )
-    setError(null)
-    setOpen(true)
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!form.name.trim()) return setError("Informe o nome.")
-    try {
-      await save.mutateAsync({
-        id: editing?.id,
-        name: form.name.trim(),
-        document: form.document.trim() || null,
-        contact_name: form.contact_name.trim() || null,
-        phone: form.phone.trim() || null,
-        email: form.email.trim() || null,
-        notes: form.notes.trim() || null,
-        active: form.active,
-      })
-      setOpen(false)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível salvar.")
-    }
-  }
-
-  async function handleDelete(s: Supplier) {
-    if (!window.confirm(`Excluir o fornecedor ${s.name}?`)) return
-    try {
-      await remove.mutateAsync(s.id)
-    } catch {
-      window.alert("Este fornecedor tem pedidos ou cotações. Marque-o como inativo em vez de excluir.")
-    }
-  }
-
-  return (
-    <SectionCard
-      title="Fornecedores"
-      footer={`Exibindo ${filtered.length} de ${suppliers.length} fornecedor(es).`}
-      actions={
-        <>
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="w-full pl-9 sm:w-60" placeholder="Nome, CNPJ, contato" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
-          <Button type="button" onClick={() => openForm(null)}>
-            <Plus className="size-4" />
-            Novo fornecedor
-          </Button>
-        </>
-      }
-    >
-      {loading ? (
-        <StateBlock type="loading" title="Carregando fornecedores" />
-      ) : filtered.length === 0 ? (
-        <StateBlock title="Nenhum fornecedor" description={suppliers.length ? "Ajuste a busca." : "Cadastre fornecedores para fazer cotações e pedidos."} />
-      ) : (
-        <DataTable head={["Fornecedor", "Contato", "Situação", ""]}>
-          {filtered.map((s) => (
-            <tr key={s.id} className={rowClass}>
-              <td className={cellClass}>
-                <div className="font-medium">{s.name}</div>
-                <div className="text-xs text-muted-foreground">{s.document ?? "Sem documento"}</div>
-              </td>
-              <td className={cn(cellClass, "text-xs")}>
-                <div>{s.contact_name ?? "-"}</div>
-                <div className="text-muted-foreground">{[s.phone, s.email].filter(Boolean).join(" · ")}</div>
-              </td>
-              <td className={cellClass}>
-                <Badge variant={s.active ? "outline" : "secondary"}>{s.active ? "Ativo" : "Inativo"}</Badge>
-              </td>
-              <td className={cellClass}>
-                <div className="flex justify-end gap-1">
-                  <Button type="button" size="icon-sm" variant="outline" aria-label={`Editar ${s.name}`} onClick={() => openForm(s)}>
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button type="button" size="icon-sm" variant="destructive" aria-label={`Excluir ${s.name}`} disabled={remove.isPending} onClick={() => void handleDelete(s)}>
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </DataTable>
-      )}
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Editar fornecedor" : "Novo fornecedor"}</DialogTitle>
-          </DialogHeader>
-          <form className="space-y-4" onSubmit={(e) => void submit(e)}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Nome *">
-                <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-              </Field>
-              <Field label="CNPJ / CPF">
-                <Input value={form.document} onChange={(e) => setForm((f) => ({ ...f, document: e.target.value }))} />
-              </Field>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Contato">
-                <Input value={form.contact_name} onChange={(e) => setForm((f) => ({ ...f, contact_name: e.target.value }))} />
-              </Field>
-              <Field label="Telefone">
-                <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
-              </Field>
-              <Field label="E-mail">
-                <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
-              </Field>
-            </div>
-            <Field label="Observações">
-              <textarea className={textareaClass} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
-            </Field>
-            <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-              <input type="checkbox" checked={form.active} onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} />
-              Ativo
-            </label>
-            <FormError message={error} />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-              <Button type="submit" disabled={save.isPending}>Salvar</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </SectionCard>
-  )
-}
-
 // ================================================================ página
 
 export function PurchasesPage() {
@@ -1047,7 +894,7 @@ export function PurchasesPage() {
       <PageHeader
         large
         title="Compras"
-        description="Pedidos de compra com recebimento no estoque, solicitações, cotações e fornecedores."
+        description="Pedidos de compra com recebimento no estoque, solicitações e cotações. Fornecedores ficam em Cadastros."
         action={
           <Button variant="outline" size="icon" type="button" aria-label="Atualizar" onClick={refresh}>
             <RefreshCw className="size-4" />
@@ -1060,7 +907,6 @@ export function PurchasesPage() {
             { key: "orders", label: "Pedidos", icon: ShoppingBag },
             { key: "requests", label: "Solicitações", icon: ClipboardList, badge: openRequests },
             { key: "quotes", label: "Cotações", icon: Tags },
-            { key: "suppliers", label: "Fornecedores", icon: Truck },
           ]}
           value={tab}
           onChange={setTab}
@@ -1075,10 +921,8 @@ export function PurchasesPage() {
           <OrdersTab products={productList} suppliers={supplierList} />
         ) : tab === "requests" ? (
           <RequestsTab products={productList} />
-        ) : tab === "quotes" ? (
-          <QuotesTab products={productList} suppliers={supplierList} />
         ) : (
-          <SuppliersTab suppliers={supplierList} loading={suppliers.isLoading} />
+          <QuotesTab products={productList} suppliers={supplierList} />
         )}
       </div>
     </>

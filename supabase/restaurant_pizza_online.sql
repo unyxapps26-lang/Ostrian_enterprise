@@ -8,11 +8,26 @@
 -- Rodar depois de restaurant_option_supplies.sql. Idempotente.
 
 -- ---------------------------------------------------------------- custo com 4 casas
+-- Gatilhos que citam cost_price (ex.: products_refresh_recipe_costs) travam a troca de tipo:
+-- guarda a definição, tira, troca o tipo e recria igual.
 do $$
+declare t record; v_defs text[] := '{}'; d text;
 begin
   if (select numeric_scale from information_schema.columns
        where table_schema = 'public' and table_name = 'products' and column_name = 'cost_price') < 4 then
+    for t in
+      select tg.tgname, pg_get_triggerdef(tg.oid) as def
+        from pg_trigger tg
+       where tg.tgrelid = 'public.products'::regclass and not tg.tgisinternal
+         and pg_get_triggerdef(tg.oid) ilike '%cost_price%'
+    loop
+      v_defs := v_defs || t.def;
+      execute format('drop trigger %I on public.products', t.tgname);
+    end loop;
     alter table public.products alter column cost_price type numeric(14,4);
+    foreach d in array v_defs loop
+      execute d;
+    end loop;
   end if;
 end;
 $$;

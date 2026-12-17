@@ -4,16 +4,10 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
-  Check,
   Eye,
   EyeOff,
   Loader2,
-  Pill,
-  Radio,
-  ShoppingCart,
   Store,
-  UtensilsCrossed,
-  Warehouse,
 } from "lucide-react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 
@@ -23,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   normalizeStaffCode,
+  STAFF_STORE_STORAGE_KEY,
   staffEmail,
   staffLoginErrorMessage,
 } from "@/features/staff/staffAccess"
@@ -31,11 +26,12 @@ import { getAccessMode, setAccessMode } from "@/lib/accessMode"
 import { sendPasswordReset } from "@/features/auth/passwordRecovery"
 import { isEmailNotConfirmed, resendConfirmation, signInErrorMessage } from "@/features/auth/emailConfirmation"
 import { PRODUCT_NAME } from "@/lib/brand"
+import "@/features/site/site.css"
 
 type AuthMode = "sign-in" | "staff" | "sign-up" | "forgot"
 
 // O computador lembra a loja do último fiscal: no dia a dia ele digita só código e senha.
-const STAFF_STORE_KEY = "unyx-staff-store"
+const STAFF_STORE_KEY = STAFF_STORE_STORAGE_KEY
 
 function readStoredStore() {
   try {
@@ -190,54 +186,50 @@ export function LoginPage() {
   ]
 
   return (
-    <main className="grid min-h-screen bg-[color:var(--bg-app)] lg:grid-cols-[1.05fr_0.95fr]">
-      <section className="relative hidden overflow-hidden bg-[color:var(--nav-bg)] p-12 text-[color:var(--nav-text)] lg:flex lg:flex-col lg:justify-between">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
-            backgroundSize: "44px 44px",
-            maskImage: "radial-gradient(ellipse at 30% 40%, black 20%, transparent 75%)",
-          }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -left-32 top-1/3 size-[28rem] rounded-full bg-indigo-500/25 blur-3xl"
-        />
+    <main className="site-root relative flex min-h-screen flex-col overflow-hidden !bg-[#0b1020]">
+      <LoginBackdrop />
 
-        <Brand inverse />
-
-        <div className="relative max-w-xl">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm text-[color:var(--nav-text-muted)]">
-            <Radio className="size-4 text-indigo-300" />
-            Inteligência operacional
-          </div>
-          <h1 className="text-4xl font-semibold tracking-tight text-white 2xl:text-5xl">
-            A plataforma de gestão operacional do seu negócio.
-          </h1>
-          <p className="mt-5 text-base leading-7 text-[color:var(--nav-text-muted)]">
-            O {PRODUCT_NAME} é o sistema que reúne a gestão da empresa e a
-            operação do dia a dia, do escritório à frente de caixa, ajustado ao
-            tipo de negócio de cada cliente.
-          </p>
-
-          <SegmentPicker />
-        </div>
-
-        <div className="relative text-sm text-[color:var(--nav-text-muted)]">
-          © {new Date().getFullYear()} {PRODUCT_NAME}
-        </div>
-      </section>
-
-      <section className="flex flex-col items-center justify-center gap-8 p-6">
-        <div className="lg:hidden">
+      <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-6 py-5">
+        <Link to="/" aria-label={`${PRODUCT_NAME}: conheça a plataforma`}>
           <Brand />
+        </Link>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-300 transition hover:bg-white/10 hover:text-white"
+        >
+          <ArrowLeft className="size-4" />
+          <span className="hidden sm:inline">Conheça a plataforma</span>
+          <span className="sm:hidden">Site</span>
+        </Link>
+      </header>
+
+      <section className="relative flex flex-1 flex-col items-center justify-center px-4 py-8">
+        <div className="mb-8 text-center">
+          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+            {mode === "sign-up" ? (
+              <>
+                Comece <span className="site-gradient-text">agora mesmo.</span>
+              </>
+            ) : mode === "staff" ? (
+              <>
+                Bom trabalho <span className="site-gradient-text">hoje!</span>
+              </>
+            ) : (
+              <>
+                Que bom te ver <span className="site-gradient-text">de novo.</span>
+              </>
+            )}
+          </h1>
+          <p className="mt-2 text-sm text-slate-400">
+            {mode === "sign-up"
+              ? "14 dias grátis para conhecer tudo, sem cartão."
+              : "A gestão e a operação da sua loja, numa tela só."}
+          </p>
         </div>
 
-        <Card className="w-full max-w-md border border-[color:var(--border-soft)] bg-[color:var(--bg-surface)] shadow-[0_20px_48px_rgb(15_23_42/0.10)]">
-          <CardHeader className="space-y-1">
+        <Card className="relative w-full max-w-md overflow-hidden rounded-3xl border-0 bg-white shadow-[0_30px_80px_-20px_rgb(0_0_0/0.6)] ring-1 ring-white/10">
+          <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400" />
+          <CardHeader className="space-y-1 pt-7">
             <CardTitle className="text-xl">{modeCopy[mode].title}</CardTitle>
             <p className="text-sm text-[color:var(--text-muted)]">{modeCopy[mode].subtitle}</p>
           </CardHeader>
@@ -455,140 +447,56 @@ export function LoginPage() {
             ) : null}
           </CardContent>
         </Card>
+      </section>
 
-        <nav aria-label="Links do site" className="flex flex-wrap justify-center gap-4 text-xs text-[color:var(--text-muted)]">
-          <Link to="/site" className="hover:text-[color:var(--text-primary)] hover:underline">
+      <footer className="relative mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-3 px-6 py-6 text-xs text-slate-500 sm:flex-row">
+        <span>
+          © {new Date().getFullYear()} {PRODUCT_NAME}
+        </span>
+        <nav aria-label="Links do site" className="flex flex-wrap justify-center gap-5">
+          <Link to="/" className="transition hover:text-white">
             Conheça o {PRODUCT_NAME}
           </Link>
-          <Link to="/termos" className="hover:text-[color:var(--text-primary)] hover:underline">
+          <Link to="/termos" className="transition hover:text-white">
             Termos de Uso
           </Link>
-          <Link to="/privacidade" className="hover:text-[color:var(--text-primary)] hover:underline">
+          <Link to="/privacidade" className="transition hover:text-white">
             Política de Privacidade
           </Link>
         </nav>
-      </section>
+      </footer>
     </main>
   )
 }
 
-// Os mesmos modos de operação que a empresa escolhe no cadastro (operationalModes.ts e
-// segmentConfig.ts): cada um mostra os módulos que o modo coloca em primeiro plano.
-const segments = [
-  {
-    icon: ShoppingCart,
-    label: "Supermercado",
-    modules: [
-      "Frente de caixa e PDV",
-      "Sangria e troca de caixa",
-      "Escala e intervalos",
-      "Cobertura de padaria, açougue e hortifrúti",
-      "Cartazes de preço",
-    ],
-  },
-  {
-    icon: Warehouse,
-    label: "Atacado e varejo",
-    modules: [
-      "Cobertura por setor",
-      "Estoque e reposição",
-      "Recebimento e expedição",
-      "Caixa e PDV",
-      "Realocação de equipe",
-    ],
-  },
-  {
-    icon: UtensilsCrossed,
-    label: "Restaurante",
-    modules: [
-      "Equipe mínima por turno",
-      "Escala de almoço, jantar e picos",
-      "Cozinha, salão e bar",
-      "Delivery",
-      "Caixa",
-    ],
-  },
-  {
-    icon: Pill,
-    label: "Farmácia",
-    modules: [
-      "Farmacêutico responsável presente",
-      "Balcão e atendimento",
-      "Caixa e PDV",
-      "Estoque e perfumaria",
-      "Auditoria e rastreabilidade",
-    ],
-  },
-]
-
-function SegmentPicker() {
-  const [open, setOpen] = useState<string | null>(null)
-  const current = segments.find((segment) => segment.label === open)
-
+function Brand() {
   return (
-    <div className="mt-10">
-      <div className="text-xs text-[color:var(--nav-text-muted)]">
-        <span className="font-medium uppercase tracking-wider">Pronto para</span>
-        <span className="ml-2">· clique para ver os módulos</span>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {segments.map(({ icon: Icon, label }) => {
-          const active = open === label
-          return (
-            <button
-              key={label}
-              type="button"
-              aria-expanded={active}
-              aria-controls="segment-modules"
-              onClick={() => setOpen(active ? null : label)}
-              className={
-                active
-                  ? "inline-flex items-center gap-2 rounded-full border border-indigo-300/60 bg-indigo-400/20 px-3 py-1.5 text-sm text-white"
-                  : "inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white transition-colors hover:border-white/25 hover:bg-white/10"
-              }
-            >
-              <Icon className="size-4 text-indigo-300" />
-              {label}
-            </button>
-          )
-        })}
-      </div>
-
-      {current ? (
-        <div
-          id="segment-modules"
-          className="mt-3 max-w-lg rounded-2xl border border-white/10 bg-white/5 p-4"
-        >
-          <div className="text-sm font-medium text-white">
-            Módulos de operação · {current.label}
-          </div>
-          <ul className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-2">
-            {current.modules.map((module) => (
-              <li
-                key={module}
-                className="flex items-start gap-2 text-sm text-[color:var(--nav-text-muted)]"
-              >
-                <Check className="mt-0.5 size-4 shrink-0 text-indigo-300" />
-                {module}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
+    <span className="flex items-center gap-2.5">
+      <span className="flex size-9 items-center justify-center rounded-xl bg-[color:var(--primary)] text-white shadow-[0_6px_18px_-6px_rgb(79_70_229/0.9)]">
+        <Activity className="size-5" />
+      </span>
+      <span className="font-semibold text-white">{PRODUCT_NAME}</span>
+    </span>
   )
 }
 
-function Brand({ inverse = false }: { inverse?: boolean }) {
+/** O mesmo fundo do site: grade sutil e brilho nas cores da marca. */
+function LoginBackdrop() {
   return (
-    <div className="relative flex items-center gap-3">
-      <div className="flex size-10 items-center justify-center rounded-2xl bg-[color:var(--primary)] text-[color:var(--primary-foreground)] shadow-sm">
-        <Activity className="size-5" />
-      </div>
-      <div className={inverse ? "text-lg font-semibold text-white" : "text-lg font-semibold"}>
-        {PRODUCT_NAME}
-      </div>
-    </div>
+    <>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.07]"
+        style={{
+          backgroundImage:
+            "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
+          backgroundSize: "44px 44px",
+          maskImage: "radial-gradient(ellipse at 50% 40%, black 15%, transparent 70%)",
+        }}
+      />
+      <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/3 size-[40rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-600/25 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-40 -right-40 size-[30rem] rounded-full bg-violet-600/20 blur-3xl" />
+    </>
   )
 }
 

@@ -104,3 +104,15 @@ export function staffLoginErrorMessage(error: unknown) {
   if (/rate limit|too many/i.test(message)) return "Muitas tentativas. Aguarde um pouco e tente de novo."
   return message || "Não foi possível entrar."
 }
+
+// O computador lembra a loja do último fiscal que entrou (tela de login).
+export const STAFF_STORE_STORAGE_KEY = "unyx-staff-store"
+
+/** Este computador já recebeu um fiscal: ele abre direto na entrada da equipe, não no site. */
+export function hasStaffDevice() {
+  try {
+    return Boolean(window.localStorage.getItem(STAFF_STORE_STORAGE_KEY))
+  } catch {
+    return false
+  }
+}

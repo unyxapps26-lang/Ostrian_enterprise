@@ -353,11 +353,13 @@ test("keeps editor text readable in light and dark application themes", async ({
 })
 })
 
-test("production bundle renders the public login page without runtime errors", async ({ page }) => {
+test("production bundle renders the public site and login without runtime errors", async ({ page }) => {
   test.skip(!production, "Runs only against the deployed base path bundle.")
   const runtimeErrors: string[] = []
   page.on("pageerror", (error) => runtimeErrors.push(error.message))
   await page.goto(`${pagesPrefix}/`)
-  await expect(page.getByRole("heading", { name: "A plataforma de gestão operacional do seu negócio." })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("numa tela só")
+  await page.goto(`${pagesPrefix}/login`)
+  await expect(page.getByRole("tab", { name: "Entrar" })).toBeVisible()
   expect(runtimeErrors).toEqual([])
 })

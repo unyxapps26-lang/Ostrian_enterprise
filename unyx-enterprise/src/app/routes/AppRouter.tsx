@@ -10,6 +10,7 @@ import { ErrorBoundary } from "@/components/shared/ErrorBoundary"
 import { StateBlock } from "@/components/shared/StateBlock"
 import { LegalAcceptanceGate } from "@/features/legal/LegalAcceptanceGate"
 import { hasAcceptedCurrentLegal } from "@/features/legal/legalVersion"
+import { hasStaffDevice } from "@/features/staff/staffAccess"
 import { canAccessUser, type PermissionKey } from "@/lib/permissions"
 
 const AccessChoicePage = lazy(() =>
@@ -183,6 +184,18 @@ function RecoveryRedirect() {
   return null
 }
 
+/**
+ * "/" é a apresentação da plataforma. Quem já está logado vai direto para o app, e o
+ * computador que já recebeu um fiscal (entrada pelo código da loja) continua abrindo no login.
+ */
+function HomeRoute() {
+  const { loading, session } = useAuth()
+  if (loading) return <main className="min-h-screen bg-[#0b1020]" />
+  if (session) return <Navigate to="/app" replace />
+  if (hasStaffDevice()) return <Navigate to="/login" replace />
+  return <LandingPage />
+}
+
 function RouteFallback() {
   return (
     <main className="min-h-screen bg-[color:var(--bg-app)] p-6">
@@ -209,7 +222,7 @@ export function AppRouter() {
         <RecoveryRedirect />
         <Routes>
           <Route path={RESET_PASSWORD_PATH} element={<ResetPasswordPage />} />
-          <Route path="/" element={<LoginPage />} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/site" element={<LandingPage />} />
           <Route path="/termos" element={<TermsPage />} />

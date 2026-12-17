@@ -1,0 +1,96 @@
+/* Animações da página de apresentação (/). Quem pede menos movimento no sistema não vê nenhuma. */
+
+@keyframes site-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes site-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.site-float {
+  animation: site-float 6s ease-in-out infinite;
+}
+
+.site-float-delayed {
+  animation: site-float 7s ease-in-out 1.5s infinite;
+}
+
+.site-pop {
+  animation: site-pop 0.35s ease-out both;
+}
+
+.site-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.6s ease-out,
+    transform 0.6s ease-out;
+}
+
+.site-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.site-gradient-text {
+  background: linear-gradient(90deg, #a5b4fc, #c4b5fd 45%, #67e8f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-float,
+  .site-float-delayed,
+  .site-pop {
+    animation: none;
+  }
+  .site-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Cores próprias do site e do login: quem visita vê sempre a marca Ostrian, sem a aparência
+   escolhida dentro do app (cor principal, modo escuro) por quem já usou este navegador. */
+.site-root {
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --border: #e3e7ef;
+  --input: #d8dde8;
+  --ring: #6366f1;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --ring-soft: #6366f1;
+  --bg-app: #f7f8fc;
+  --bg-surface: #ffffff;
+  --bg-surface-soft: #f1f3fa;
+  --text-primary: #0f172a;
+  --text-muted: #5b6478;
+  --border-soft: #e3e7ef;
+  --nav-bg: #0b1020;
+  --nav-text: #e2e8f0;
+  --nav-text-muted: #94a3b8;
+  color-scheme: light;
+  background: var(--bg-app);
+  color: var(--text-primary);
+}

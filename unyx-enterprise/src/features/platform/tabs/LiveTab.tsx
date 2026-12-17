@@ -1,10 +1,10 @@
-import { Activity, Building2, ShoppingCart, Users } from "lucide-react"
+import { Activity, Building2, CalendarCheck, Users } from "lucide-react"
 
 import { StateBlock } from "@/components/shared/StateBlock"
 import { DataTable, MetricGrid, SectionCard, cellClass, rowClass } from "@/features/erp/ui"
 import { Pill } from "@/features/reports/reportKit"
 import { usePlatformLive } from "@/hooks/usePlatform"
-import { formatCurrency, formatDateTimeBR } from "@/lib/format"
+import { formatDateTimeBR } from "@/lib/format"
 
 import { centsToBRL } from "../../billing/billingLabels"
 import { eventLabel, eventTone, relativeTime } from "../platformLabels"
@@ -33,29 +33,29 @@ export function LiveTab() {
           { title: "Usuários em 24 h", value: l.users_24h, detail: "Pessoas que entraram no app hoje", icon: <Activity /> },
           { title: "Empresas ativas (1 h)", value: l.orgs_60m, detail: "Com alguém usando na última hora", icon: <Building2 /> },
           {
-            title: "Vendas hoje (clientes)",
-            value: formatCurrency(l.sales_today_total),
-            detail: `${l.sales_today_count} venda(s) concluída(s) hoje em todas as empresas`,
-            icon: <ShoppingCart />,
+            title: "Empresas ativas (24 h)",
+            value: l.orgs_24h ?? "—",
+            detail: "Com alguém entrando no app nas últimas 24 horas",
+            icon: <CalendarCheck />,
           },
         ]}
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <SectionCard title="Empresas usando agora">
+        <SectionCard
+          title="Empresas com acesso (24 h)"
+          footer="Só a atividade de acesso. Vendas, clientes e pessoas de cada empresa são dela e não aparecem aqui."
+        >
           {l.active_orgs.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">Ninguém usando na última hora</p>
+            <p className="py-4 text-center text-sm text-muted-foreground">Nenhum acesso nas últimas 24 horas</p>
           ) : (
-            <DataTable head={["Empresa", "Online", "Vendas hoje", "Último acesso"]}>
+            <DataTable head={["Empresa", "Online agora", "Último acesso"]}>
               {l.active_orgs.map((org) => (
                 <tr key={org.id} className={rowClass}>
                   <td className={cellClass}>
                     <div className="font-medium">{org.name}</div>
                   </td>
                   <td className={cellClass}>{org.users_online}</td>
-                  <td className={cellClass}>
-                    {org.sales_today} · {formatCurrency(org.sales_today_total)}
-                  </td>
                   <td className={`${cellClass} text-xs text-muted-foreground`}>{relativeTime(org.last_seen_at)}</td>
                 </tr>
               ))}

@@ -29,7 +29,9 @@ export function FinanceTab() {
             detail: `${f.active_count} empresa(s) pagante(s)`,
             icon: <TrendingUp />,
           },
-          { title: "Recebido em 12 meses", value: centsToBRL(f.revenue_year_cents), detail: "Pagamentos aprovados", icon: <Wallet /> },
+          f.revenue_12m_cents != null
+            ? { title: "Recebido em 12 meses", value: centsToBRL(f.revenue_12m_cents), detail: "Pagamentos aprovados nos últimos 12 meses", icon: <Wallet /> }
+            : { title: "Recebido no ano", value: centsToBRL(f.revenue_year_cents), detail: "Pagamentos aprovados desde 1º de janeiro", icon: <Wallet /> },
           { title: "Recebido desde o início", value: centsToBRL(f.revenue_total_cents), detail: "Todos os pagamentos aprovados", icon: <Landmark /> },
           {
             title: "Em atraso",

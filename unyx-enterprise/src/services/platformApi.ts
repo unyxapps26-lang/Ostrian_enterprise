@@ -71,15 +71,13 @@ export interface PlatformLive {
   users_60m: number
   users_24h: number
   orgs_60m: number
-  sales_today_count: number
-  sales_today_total: number
+  /** Ausente até aplicar supabase/platform_admin_privacy_fixes.sql. */
+  orgs_24h?: number
   active_orgs: Array<{
     id: string
     name: string
     users_online: number
     last_seen_at: string
-    sales_today: number
-    sales_today_total: number
   }>
   events: Array<{ at: string; kind: LiveEventKind; organization: string | null; amount_cents: number | null }>
 }
@@ -108,10 +106,15 @@ export interface OrganizationDetail {
     last_seen_at: string | null
     paid_ever: boolean
   } | null
+  /** Data em que a rotina diária exclui a empresa; nula quando ela não será excluída. */
+  delete_at?: string | null
   billing_profile: { contact_name: string | null; phone: string | null; email: string | null } | null
+  /** Só os responsáveis pela conta (dono e administradores). */
   users: Array<{ name: string; email: string; role: string; active: boolean; staff: boolean; last_sign_in_at: string | null }>
+  /** Demais usuários ativos da empresa, só a contagem. */
+  other_users?: number
   branches: Array<{ name: string; active: boolean }>
-  usage: { customers: number; products: number; sales_30d: number; sales_30d_total: number; schedules_30d: number }
+  usage: { customers: number; products: number }
   payments: Array<{
     id: string
     plan: string
@@ -135,6 +138,8 @@ export interface PlatformFinance {
   mrr_cents: number
   active_count: number
   revenue_year_cents: number
+  /** Últimos 12 meses corridos. Ausente até aplicar supabase/platform_admin_privacy_fixes.sql. */
+  revenue_12m_cents?: number
   revenue_total_cents: number
   months: Array<MonthPoint & { revenue_cents: number; payments: number; new_paying: number }>
   upcoming: Array<{ id: string; name: string; plan: string; price_cents: number | null; due_at: string }>

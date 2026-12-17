@@ -124,6 +124,8 @@ export interface AdminOrganization {
   price_cents?: number | null
   last_seen_at?: string | null
   paid_ever?: boolean
+  /** Data em que a rotina diária exclui a empresa; nula quando ela não será excluída (platform_admin_privacy_fixes.sql). */
+  delete_at?: string | null
 }
 
 function raise(error: { message: string } | null) {

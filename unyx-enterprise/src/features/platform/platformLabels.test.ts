@@ -4,6 +4,8 @@ import type { Announcement } from "@/services/platformApi"
 
 import {
   announcementState,
+  canExtendTrial,
+  purgeDate,
   auditActionLabel,
   auditDetailText,
   deltaText,
@@ -101,5 +103,28 @@ describe("platformLabels", () => {
     expect(fromLocalInput("")).toBeNull()
     const iso = "2026-12-12T15:30:00.000Z"
     expect(fromLocalInput(toLocalInput(iso))).toBe(iso)
+  })
+})
+
+describe("purgeDate", () => {
+  it("usa a data do banco, inclusive null (empresa que não será excluída)", () => {
+    expect(purgeDate({ delete_at: "2026-12-31T00:00:00.000Z", status: "trial", trial_ends_at: "2026-12-01T00:00:00.000Z" })).toBe(
+      "2026-12-31T00:00:00.000Z"
+    )
+    expect(purgeDate({ delete_at: null, status: "trial", trial_ends_at: "2026-12-01T00:00:00.000Z" })).toBeNull()
+  })
+
+  it("sem o campo do banco, estima fim do teste + 14 dias, só para empresa em teste", () => {
+    expect(purgeDate({ status: "trial", trial_ends_at: "2026-12-01T00:00:00.000Z" })).toBe("2026-12-15T00:00:00.000Z")
+    expect(purgeDate({ status: "active", trial_ends_at: "2026-12-01T00:00:00.000Z" })).toBeNull()
+  })
+})
+
+describe("canExtendTrial", () => {
+  it("só empresa em teste grátis, nunca pagante nem interna", () => {
+    expect(canExtendTrial({ status: "trial" })).toBe(true)
+    expect(canExtendTrial({ status: "active" })).toBe(false)
+    expect(canExtendTrial({ status: "suspended" })).toBe(false)
+    expect(canExtendTrial({ status: "trial", internal: true })).toBe(false)
   })
 })

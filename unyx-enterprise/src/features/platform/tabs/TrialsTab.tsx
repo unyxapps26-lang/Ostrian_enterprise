@@ -9,12 +9,10 @@ import { useAdminExtendTrial, useAdminOrganizations } from "@/hooks/useBilling"
 import { formatDateBR } from "@/lib/format"
 import type { AdminOrganization } from "@/services/billingApi"
 
-import { relativeTime, segmentLabel } from "../platformLabels"
+import { PURGE_AFTER_DAYS, canExtendTrial, purgeDate, relativeTime, segmentLabel } from "../platformLabels"
 import { OrganizationDetailDialog } from "./OrganizationDetailDialog"
 
 const DAY = 86_400_000
-/** Teste não convertido é excluído 14 dias depois do fim (rotina diária). */
-const PURGE_AFTER_DAYS = 14
 
 type View = "trial" | "trial_expired"
 
@@ -32,6 +30,7 @@ export function TrialsTab() {
   const all = useMemo(() => organizations.data ?? [], [organizations.data])
   const trials = useMemo(() => all.filter((org) => org.phase === "trial"), [all])
   const expired = useMemo(() => all.filter((org) => org.phase === "trial_expired"), [all])
+  const toPurge = expired.filter((org) => purgeDate(org)).length
   const endingSoon = trials.filter((org) => (daysUntil(org.trial_ends_at) ?? 99) <= 7).length
   const neverUsed = trials.filter((org) => !org.last_seen_at).length
   const list = view === "trial" ? trials : expired
@@ -71,11 +70,11 @@ export function TrialsTab() {
             icon: <UserCheck />,
           },
           {
-            title: "Vencidos (serão excluídos)",
+            title: "Testes vencidos",
             value: expired.length,
-            detail: `Excluídos ${PURGE_AFTER_DAYS} dias após o fim do teste`,
+            detail: `${toPurge} será(ão) excluído(s) ${PURGE_AFTER_DAYS} dias após o fim do teste`,
             icon: <Trash2 />,
-            tone: expired.length > 0 ? "danger" : "",
+            tone: toPurge > 0 ? "danger" : "",
           },
         ]}
       />
@@ -105,9 +104,7 @@ export function TrialsTab() {
               .sort((a, b) => (a.trial_ends_at ?? "").localeCompare(b.trial_ends_at ?? ""))
               .map((org) => {
                 const left = daysUntil(org.trial_ends_at)
-                const purgeAt = org.trial_ends_at
-                  ? new Date(new Date(org.trial_ends_at).getTime() + PURGE_AFTER_DAYS * DAY).toISOString()
-                  : null
+                const purgeAt = purgeDate(org)
                 const purgeLeft = daysUntil(purgeAt)
                 return (
                   <tr key={org.id} className={rowClass}>
@@ -135,7 +132,9 @@ export function TrialsTab() {
                           {formatDateBR(purgeAt)}
                         </span>
                       ) : (
-                        "—"
+                        <span className="text-muted-foreground" title="Já pagou, tem comprovante em conferência ou está em transição">
+                          Não será excluída
+                        </span>
                       )}
                     </td>
                     <td className={`${cellClass} text-xs text-muted-foreground`}>
@@ -143,9 +142,11 @@ export function TrialsTab() {
                       <div>Último acesso: {relativeTime(org.last_seen_at)}</div>
                     </td>
                     <td className={cellClass}>
-                      <Button type="button" size="sm" variant="outline" disabled={extendTrial.isPending} onClick={() => askExtend(org)}>
-                        Estender teste
-                      </Button>
+                      {canExtendTrial(org) ? (
+                        <Button type="button" size="sm" variant="outline" disabled={extendTrial.isPending} onClick={() => askExtend(org)}>
+                          Estender teste
+                        </Button>
+                      ) : null}
                     </td>
                   </tr>
                 )

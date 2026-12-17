@@ -62,7 +62,7 @@ import {
   paymentStatusVariant,
   subscriptionStatusLabel,
 } from "../billing/billingLabels"
-import { phaseLabel, phaseTone, relativeTime } from "./platformLabels"
+import { PURGE_AFTER_DAYS, canExtendTrial, phaseLabel, phaseTone, purgeDate, relativeTime } from "./platformLabels"
 import { AnnouncementsTab } from "./tabs/AnnouncementsTab"
 import { AuditTab } from "./tabs/AuditTab"
 import { FinanceTab } from "./tabs/FinanceTab"
@@ -398,16 +398,14 @@ function OrganizationsTab() {
                       ) : null}
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      {org.status === "trial" && org.due_at
-                        ? (() => {
-                            const at = new Date(new Date(org.due_at).getTime() + 14 * 86400000)
-                            return (
-                              <span className={at.getTime() - Date.now() < 3 * 86400000 ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}>
-                                {formatDateBR(at.toISOString())}
-                              </span>
-                            )
-                          })()
-                        : <span className="text-muted-foreground">—</span>}
+                      {(() => {
+                        const at = purgeDate(org)
+                        if (!at) return <span className="text-muted-foreground">—</span>
+                        const soon = new Date(at).getTime() - Date.now() < 3 * 86400000
+                        return (
+                          <span className={soon ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}>{formatDateBR(at)}</span>
+                        )
+                      })()}
                     </td>
                     <td className="px-4 py-3 text-xs">
                       <div>{org.users} usuário(s)</div>
@@ -418,9 +416,11 @@ function OrganizationsTab() {
                         <Button type="button" size="sm" variant="outline" onClick={() => setDetailId(org.id)}>
                           Ficha
                         </Button>
-                        <Button type="button" size="sm" variant="outline" disabled={extendTrial.isPending} onClick={() => askExtend(org)}>
-                          Estender teste
-                        </Button>
+                        {canExtendTrial(org) ? (
+                          <Button type="button" size="sm" variant="outline" disabled={extendTrial.isPending} onClick={() => askExtend(org)}>
+                            Estender teste
+                          </Button>
+                        ) : null}
                         <Button type="button" size="sm" variant="outline" onClick={() => setGrantsFor(org)}>
                           Módulos
                         </Button>
@@ -435,7 +435,7 @@ function OrganizationsTab() {
         <ModuleGrantsDialog org={grantsFor} onClose={() => setGrantsFor(null)} />
         <OrganizationDetailDialog orgId={detailId} onClose={() => setDetailId(null)} />
         <p className="pt-3 text-xs text-muted-foreground">
-          Teste não convertido é excluído 14 dias após o fim do teste (rotina diária às 03:00). “Estender teste” adia a exclusão.
+          Teste não convertido é excluído {PURGE_AFTER_DAYS} dias após o fim do teste (rotina diária às 03:00). “Estender teste” adia a exclusão.
         </p>
       </CardContent>
     </Card>

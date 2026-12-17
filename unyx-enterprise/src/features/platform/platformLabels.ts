@@ -235,3 +235,22 @@ export function fromLocalInput(value: string) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
+
+/** Teste não convertido é excluído 14 dias depois do fim (rotina diária). */
+export const PURGE_AFTER_DAYS = 14
+
+/**
+ * Data em que a rotina diária exclui a empresa, ou null quando ela não será excluída
+ * (já pagou, comprovante em conferência, plano de transição, cobrança desligada).
+ * O banco calcula (delete_at); sem platform_admin_privacy_fixes.sql aplicado, estima pelo fim do teste.
+ */
+export function purgeDate(org: { delete_at?: string | null; status?: string | null; trial_ends_at?: string | null }) {
+  if (org.delete_at !== undefined) return org.delete_at
+  if (org.status !== "trial" || !org.trial_ends_at) return null
+  return new Date(new Date(org.trial_ends_at).getTime() + PURGE_AFTER_DAYS * 86_400_000).toISOString()
+}
+
+/** "Estender teste" só vale para empresa em teste grátis (vigente ou vencido). */
+export function canExtendTrial(org: { status?: string | null; internal?: boolean }) {
+  return org.status === "trial" && !org.internal
+}

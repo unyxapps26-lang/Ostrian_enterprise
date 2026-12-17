@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Pill } from "@/features/reports/reportKit"
 import { useAdminSetSegment, useOrganizationDetail } from "@/hooks/usePlatform"
 import { SEGMENT_LABELS } from "@/lib/segmentConfig"
-import { formatCurrency, formatDateBR, formatDateTimeBR } from "@/lib/format"
+import { formatDateBR, formatDateTimeBR } from "@/lib/format"
 
 import { centsToBRL, paymentStatusLabel } from "../../billing/billingLabels"
 import { auditActionLabel, auditDetailText, phaseLabel, phaseTone, relativeTime, segmentLabel } from "../platformLabels"
@@ -105,29 +105,35 @@ export function OrganizationDetailDialog({ orgId, onClose }: { orgId: string | n
               <Info label="Telefone" value={data.billing_profile?.phone ?? "—"} />
               <Info label="E-mail de cobrança" value={data.billing_profile?.email ?? "—"} />
               <Info label="Transição até" value={formatDateBR(org.legacy_until)} />
+              {data.delete_at ? (
+                <Info
+                  label="Exclusão prevista"
+                  value={<span className="text-red-700 dark:text-red-300">{formatDateBR(data.delete_at)}</span>}
+                />
+              ) : null}
             </div>
 
             <div>
               <div className="mb-2 font-semibold">Uso</div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <Info label="Usuários" value={org.users} />
                 <Info label="Filiais" value={org.branches} />
                 <Info label="Funcionários" value={org.employees} />
-                <Info label="Clientes" value={data.usage.customers} />
+                <Info label="Clientes cadastrados" value={data.usage.customers} />
                 <Info label="Produtos" value={data.usage.products} />
-                <Info label="Vendas (30 dias)" value={`${data.usage.sales_30d} · ${formatCurrency(data.usage.sales_30d_total)}`} />
               </div>
             </div>
 
             <div>
-              <div className="mb-2 font-semibold">Usuários ({data.users.length})</div>
+              <div className="mb-2 font-semibold">Responsáveis pela conta</div>
               <div className="divide-y rounded-lg border">
-                {data.users.map((user) => (
+                {data.users
+                  .filter((user) => user.role === "owner" || user.role === "admin")
+                  .map((user) => (
                   <div key={`${user.email}-${user.name}`} className="flex flex-wrap items-center gap-2 px-3 py-2">
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{user.name}</div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        {user.staff ? "Acesso por código" : user.email}
-                      </div>
+                      <div className="truncate text-xs text-muted-foreground">{user.email}</div>
                     </div>
                     <span className="text-xs text-muted-foreground">{roleLabel[user.role as keyof typeof roleLabel] ?? user.role}</span>
                     {!user.active ? <Pill tone="neutral">Inativo</Pill> : null}
@@ -135,6 +141,12 @@ export function OrganizationDetailDialog({ orgId, onClose }: { orgId: string | n
                   </div>
                 ))}
               </div>
+              <p className="pt-1 text-xs text-muted-foreground">
+                {data.other_users != null
+                  ? `Mais ${data.other_users} usuário(s) da equipe da empresa. `
+                  : ""}
+                Vendas, clientes e pessoas da empresa são dados dela e não aparecem para a equipe Ostrian.
+              </p>
             </div>
 
             <div>

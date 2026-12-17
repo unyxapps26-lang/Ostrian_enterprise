@@ -55,6 +55,9 @@ describe("cardápio do restaurante", () => {
     expect(byId.get("burger")?.marginPct).toBeCloseTo(75)
     expect(byId.get("burger")?.stock.label).toBe("Pela ficha técnica")
     expect(byId.get("fritas")).toMatchObject({ needsRecipe: true, marginPct: null })
+    // Sem ficha, mas com custo informado no cadastro: escolha do dono, não é alerta.
+    const manual = buildMenuRows([product("suco", { price: 10, cost_price: 4 })], categories, [], "2026-12-16")[0]
+    expect(manual).toMatchObject({ needsRecipe: false, costSource: "product", marginPct: 60 })
     expect(byId.get("pao")).toMatchObject({ kind: "ingredient", needsRecipe: false })
   })
 

@@ -40,7 +40,15 @@ export function RestaurantItemWizard({
   step,
   onStep,
   dishId,
+  withRecipe,
+  onWithRecipe,
+  hadRecipe,
 }: {
+  /** Item com ficha técnica (false = custo informado à mão, sem baixa de ingredientes). */
+  withRecipe: boolean
+  onWithRecipe: (value: boolean) => void
+  /** O item já tinha ficha (escolher "Sem" exclui ao salvar). */
+  hadRecipe: boolean
   form: RestaurantProductForm
   patch: (values: Partial<RestaurantProductForm>) => void
   categories: Array<{ id: string; name: string }>
@@ -62,7 +70,7 @@ export function RestaurantItemWizard({
 
   if (type !== "dish" && type !== "pizza") return <RestaurantProductFields {...fields} />
 
-  const cost = hasRecipe(draft) ? draftCost(draft, productById).portion : null
+  const cost = withRecipe && hasRecipe(draft) ? draftCost(draft, productById).portion : null
   const index = WIZARD_STEPS.indexOf(step)
   const baseSize = pizza.data?.sizes.find((s) => s.recipe_factor === 1) ?? pizza.data?.sizes[0]
   const byWeight = form.unit === "kg"
@@ -103,11 +111,42 @@ export function RestaurantItemWizard({
       {step === "item" ? <RestaurantProductFields {...fields} section="item" /> : null}
 
       {step === "recipe" ? (
-        <div className="space-y-2">
+        <div className="space-y-3">
+          <div role="radiogroup" aria-label="Ficha técnica" className="grid gap-2 sm:grid-cols-2">
+            {(
+              [
+                [true, "Com ficha técnica", "Custo calculado pelos ingredientes e baixa no estoque a cada venda."],
+                [false, "Sem ficha técnica", "Você informa o custo na próxima etapa. Os ingredientes não saem do estoque."],
+              ] as const
+            ).map(([value, title, hint]) => (
+              <button
+                key={title}
+                type="button"
+                role="radio"
+                aria-checked={withRecipe === value}
+                onClick={() => onWithRecipe(value)}
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                  withRecipe === value ? "border-primary bg-primary/10 ring-1 ring-primary" : "hover:bg-muted"
+                )}
+              >
+                <span className="block font-medium">{title}</span>
+                <span className="block text-xs text-muted-foreground">{hint}</span>
+              </button>
+            ))}
+          </div>
+          {!withRecipe ? (
+            <p className="rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
+              {hadRecipe
+                ? "A ficha técnica atual deste item será excluída ao salvar."
+                : "Tudo certo: siga para Preço e preparo. Dá para montar a ficha depois, em Fichas técnicas ou editando o item."}
+            </p>
+          ) : (
+          <>
           <p className="text-xs text-muted-foreground">
             {type === "pizza"
               ? `Ingredientes da pizza inteira no tamanho ${baseSize?.name ?? "de fator 1"}. Os outros tamanhos usam o fator (ex.: 0,7 = 70%). No meio a meio cada sabor gasta a sua fração.`
-              : "Opcional, mas é o que dá o custo do prato e baixa os ingredientes do estoque a cada venda. Pode deixar para depois."}
+              : "Linhas vazias são ignoradas: sem nenhum ingrediente o item salva sem ficha."}
           </p>
           <RecipeLinesEditor
             draft={draft}
@@ -118,6 +157,8 @@ export function RestaurantItemWizard({
             yieldLabel={type === "pizza" ? "Rende (pizzas)" : "Rende (porções)"}
             yieldHint={type === "pizza" ? "Normalmente 1: a ficha é de uma pizza inteira." : "Ex.: a panela de arroz rende 10 porções."}
           />
+          </>
+          )}
         </div>
       ) : null}
 

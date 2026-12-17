@@ -197,6 +197,28 @@ test("new dish in steps: recipe with a quick new ingredient, price by CMV, saved
   products.splice(products.findIndex((p) => p.id.startsWith("p-new")))
 })
 
+test("dish can be registered without a recipe: cost typed by hand, nothing sent to the recipe", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { products_post: [], save_recipe: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/products")
+  await page.getByRole("button", { name: "Novo item" }).first().click({ timeout: 20_000 })
+  const dialog = page.getByRole("dialog", { name: "Cadastrar produto" })
+  await dialog.getByPlaceholder("Ex.: X-Burguer, Caipirinha").fill("Suco natural")
+  await dialog.getByRole("button", { name: "Próximo: Ficha técnica" }).click()
+  await dialog.getByRole("radio", { name: /Sem ficha técnica/ }).click()
+  await expect(dialog.getByText("Ingredientes da receita inteira")).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Próximo: Preço e preparo" }).click()
+  await dialog.getByText("Preço de venda *").locator("..").getByRole("spinbutton").fill("12")
+  await dialog.getByText("Custo", { exact: true }).locator("..").getByRole("spinbutton").fill("3,5".replace(",", "."))
+  await expect(dialog.getByLabel("CMV", { exact: true })).toHaveText("29,2%")
+  await dialog.getByRole("button", { name: "Criar produto" }).click()
+  await expect.poll(() => calls.products_post.length).toBe(1)
+  expect(calls.products_post[0]).toMatchObject({ name: "Suco natural", price: 12, cost_price: 3.5 })
+  expect(calls.save_recipe).toHaveLength(0)
+  products.splice(products.findIndex((p) => p.id.startsWith("p-new")))
+})
+
 test("waiter adds an order and asks for the bill; the cashier receives it in the PDV", async ({ page }) => {
   const calls: Record<string, unknown[]> = { add_table_order_items: [], close_table_order: [], set_table_item_status: [], update_table_order: [] }
   await mockRestaurant(page, calls)

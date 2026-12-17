@@ -110,7 +110,8 @@ export function buildMenuRows(
     const marginPct = kind !== "ingredient" && cost != null && price > 0 ? dishMargin(price, cost).marginPct : null
     // Revenda (refrigerante em lata, água) não precisa de ficha: o custo é o da compra.
     const madeHere = product.product_kind === "food" || product.product_kind === "service"
-    const needsRecipe = kind !== "ingredient" && madeHere && !recipe && !usedAsIngredient.has(product.id)
+    // Prato sem ficha mas com custo informado é escolha do dono (cadastrado "sem ficha técnica"): não é alerta.
+    const needsRecipe = kind !== "ingredient" && madeHere && !recipe && costSource !== "product" && !usedAsIngredient.has(product.id)
     return {
       product,
       kind,

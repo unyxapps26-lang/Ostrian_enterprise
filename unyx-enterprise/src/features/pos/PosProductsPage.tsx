@@ -60,7 +60,7 @@ import { RestaurantItemWizard } from "@/features/restaurant/RestaurantItemWizard
 import { parsePizzaPrices, restaurantItemType, restaurantTypeDefaults } from "@/features/restaurant/restaurantProduct"
 import type { WizardStep } from "@/features/restaurant/restaurantWizard"
 import { draftCost, draftToItems, emptyRecipeDraft, hasRecipe, recipeDraftFrom, type RecipeDraft } from "@/features/recipes/recipeDraft"
-import { useRecipes, useSaveRecipe } from "@/hooks/useRecipes"
+import { useDeleteRecipe, useRecipes, useSaveRecipe } from "@/hooks/useRecipes"
 import { isPizzaFlavor } from "@/features/restaurant/pizzaMath"
 import { usePizzaConfig } from "@/hooks/usePizza"
 import { fromGroupDrafts, productGroups, toGroupDrafts, type OptionGroupDraft } from "@/features/restaurant/menuOptions"
@@ -919,6 +919,8 @@ export function PosProductsPage() {
   const [wizardStep, setWizardStep] = useState<WizardStep>("item")
   const [recipeDraft, setRecipeDraft] = useState<RecipeDraft>(emptyRecipeDraft)
   const [recipeTouched, setRecipeTouched] = useState(false)
+  const [withRecipe, setWithRecipe] = useState(true)
+  const deleteRecipe = useDeleteRecipe()
 
   const [activeView, setActiveView] = useState<"products" | "categories">("products")
   const [productDialogOpen, setProductDialogOpen] = useState(false)
@@ -1079,6 +1081,7 @@ export function PosProductsPage() {
   function resetRecipeDraft(productId: string | null) {
     setWizardStep("item")
     setRecipeTouched(false)
+    setWithRecipe(true)
     setRecipeDraft(recipeDraftFrom(productId ? (recipes.data ?? []).find((r) => r.product_id === productId) : null))
   }
 
@@ -1175,7 +1178,8 @@ export function PosProductsPage() {
     // Prato / sabor de pizza: confere cada etapa antes de gravar e leva para a etapa com problema.
     const itemType = isRestaurant ? restaurantItemType(productForm) : null
     const withSteps = itemType === "dish" || itemType === "pizza"
-    const recipeToSave = withSteps && recipeTouched && hasRecipe(recipeDraft)
+    const recipeToSave = withSteps && withRecipe && recipeTouched && hasRecipe(recipeDraft)
+    const hadRecipe = Boolean(editingProduct && (recipes.data ?? []).some((r) => r.product_id === editingProduct.id))
     const byId = new Map(allProducts.map((p) => [p.id, p]))
     const checkedRecipe = recipeToSave ? draftToItems(recipeDraft, byId) : null
     // Ficha sem nenhuma linha usável: é opcional, o item salva sem ela.
@@ -1207,7 +1211,7 @@ export function PosProductsPage() {
         throw error
       }
       // Com ficha, o custo do prato é o da ficha (o banco mantém atualizado depois).
-      if (withSteps && hasRecipe(recipeDraft)) {
+      if (withSteps && withRecipe && hasRecipe(recipeDraft)) {
         const portion = draftCost(recipeDraft, byId).portion
         if (portion > 0) input = { ...input, cost_price: Math.round(portion * 100) / 100 }
       }
@@ -1223,6 +1227,7 @@ export function PosProductsPage() {
         // Se a ficha falhar, tentar de novo atualiza o item em vez de cadastrar outro.
         setEditingProduct(created)
       }
+      if (withSteps && !withRecipe && hadRecipe && productId) await deleteRecipe.mutateAsync(productId)
       if (parsedRecipe?.items && productId) {
         await saveRecipe.mutateAsync({
           productId,
@@ -1829,6 +1834,9 @@ export function PosProductsPage() {
                 step={wizardStep}
                 onStep={setWizardStep}
                 dishId={editingProduct?.id ?? null}
+                withRecipe={withRecipe}
+                onWithRecipe={setWithRecipe}
+                hadRecipe={Boolean(editingProduct && (recipes.data ?? []).some((r) => r.product_id === editingProduct.id))}
               />
             ) : (
             <>

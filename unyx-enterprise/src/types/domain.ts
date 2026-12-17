@@ -743,6 +743,9 @@ export interface ProductOption {
   id: string
   name: string
   price: number
+  /** Insumo que o adicional gasta (baixa no estoque ao fechar a conta) e quanto, na unidade do insumo. */
+  ingredient_id?: string | null
+  amount?: number | null
 }
 
 /** Restaurante: grupo de opções do produto (ponto da carne, tamanho, adicionais). */

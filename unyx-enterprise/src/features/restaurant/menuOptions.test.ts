@@ -111,4 +111,20 @@ describe("cadastro dos grupos", () => {
       error: 'Preço inválido em "Barbecue".',
     })
   })
+
+  it("keeps the ingredient an extra uses and how much", () => {
+    const group = { id: "g", name: "Adicionais", required: false, max: "2", options: [
+      { id: "b", name: "Bacon", price: "4", ingredientId: "p-bacon", amount: "0,03" },
+      { id: "o", name: "Ovo", price: "2", ingredientId: "", amount: "" },
+    ] }
+    const result = fromGroupDrafts([group])
+    expect(result).toEqual({ groups: [{ id: "g", name: "Adicionais", min: 0, max: 2, options: [
+      { id: "b", name: "Bacon", price: 4, ingredient_id: "p-bacon", amount: 0.03 },
+      { id: "o", name: "Ovo", price: 2 },
+    ] }] })
+    expect(toGroupDrafts("groups" in result ? result.groups : [])[0].options[0]).toMatchObject({ ingredientId: "p-bacon", amount: "0,03" })
+    expect(fromGroupDrafts([{ ...group, options: [{ id: "b", name: "Bacon", price: "4", ingredientId: "p-bacon", amount: "" }] }])).toEqual({
+      error: 'Informe quanto "Bacon" gasta do insumo.',
+    })
+  })
 })

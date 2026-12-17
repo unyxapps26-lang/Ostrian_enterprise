@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { usePizzaConfig } from "@/hooks/usePizza"
 import { cn } from "@/lib/utils"
+import type { Product } from "@/types/domain"
 
 import { OptionGroupsEditor } from "./OptionGroupsEditor"
 import { restaurantItemType, restaurantTypeDefaults, type RestaurantItemType, type RestaurantProductForm } from "./restaurantProduct"
@@ -54,7 +55,10 @@ export function RestaurantProductFields({
   editing,
   section = "all",
   recipeCost = null,
+  ingredients = [],
 }: {
+  /** Insumos para o "Gasta" dos adicionais. */
+  ingredients?: Product[]
   /** "item": tipo, nome, seção e descrição; "sale": preço, preparo e opções; "all": tudo (insumo e revenda). */
   section?: "all" | "item" | "sale"
   /** Custo pela ficha técnica montada (prato: por porção; pizza: pizza inteira no tamanho de fator 1). */
@@ -359,7 +363,7 @@ export function RestaurantProductFields({
       ) : null}
 
       {showSale && type !== "ingredient" && type !== "pizza" ? (
-        <OptionGroupsEditor value={form.option_groups} onChange={(next) => patch({ option_groups: next })} />
+        <OptionGroupsEditor value={form.option_groups} onChange={(next) => patch({ option_groups: next })} ingredients={ingredients} />
       ) : null}
     </div>
   )

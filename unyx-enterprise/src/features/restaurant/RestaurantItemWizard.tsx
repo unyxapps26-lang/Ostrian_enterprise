@@ -66,7 +66,8 @@ export function RestaurantItemWizard({
   const type = restaurantItemType(form)
   const pizza = usePizzaConfig()
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
-  const fields = { form, patch, categories, branches, onBranchChange, editing }
+  const ingredients = useMemo(() => products.filter((p) => p.menu_item === false && p.active !== false), [products])
+  const fields = { form, patch, categories, branches, onBranchChange, editing, ingredients }
 
   if (type !== "dish" && type !== "pizza") return <RestaurantProductFields {...fields} />
 

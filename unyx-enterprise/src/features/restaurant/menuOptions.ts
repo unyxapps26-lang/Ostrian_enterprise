@@ -18,6 +18,9 @@ export interface OptionDraft {
   id: string
   name: string
   price: string
+  /** Insumo que o adicional gasta (opcional) e quanto, na unidade do insumo. */
+  ingredientId?: string
+  amount?: string
 }
 
 export interface OptionGroupDraft {
@@ -46,6 +49,8 @@ export function toGroupDrafts(groups: ProductOptionGroup[] | null | undefined): 
       id: option.id,
       name: option.name,
       price: option.price ? String(option.price).replace(".", ",") : "",
+      ingredientId: option.ingredient_id ?? "",
+      amount: option.amount ? String(option.amount).replace(".", ",") : "",
     })),
   }))
 }
@@ -77,7 +82,14 @@ export function fromGroupDrafts(drafts: OptionGroupDraft[]): { groups: ProductOp
       if (!Number.isFinite(price) || price < 0 || price > 9999) {
         return { error: `Preço inválido em "${optionName}".` }
       }
-      options.push({ id: option.id, name: optionName, price })
+      if (option.ingredientId) {
+        const text = (option.amount ?? "").trim()
+        const amount = text ? Math.round(Number(text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text) * 10000) / 10000 : 0
+        if (!(amount > 0 && amount <= 100)) return { error: `Informe quanto "${optionName}" gasta do insumo.` }
+        options.push({ id: option.id, name: optionName, price, ingredient_id: option.ingredientId, amount })
+      } else {
+        options.push({ id: option.id, name: optionName, price })
+      }
     }
     const max = Math.trunc(Number(draft.max))
     if (!Number.isFinite(max) || max < 1) return { error: `Em "${name}", informe até quantas opções o cliente escolhe.` }

@@ -241,6 +241,29 @@ test("supplier invoice XML enters as ingredients with the package converted to t
   products.splice(products.findIndex((p) => p.id.startsWith("p-new")))
 })
 
+test("an extra can use an ingredient: Bacon spends 0,03 kg from stock", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { products_patch: [] }
+  products.push(product("p-bacon", "Bacon em cubos", { unit: "kg", cost_price: 50, menu_item: false, track_inventory: true }))
+  try {
+    await mockRestaurant(page, calls)
+    await page.setViewportSize({ width: 1400, height: 1000 })
+    await page.goto("/app/pos/products")
+    await page.getByRole("button", { name: "Editar X-Burguer" }).first().click({ timeout: 20_000 })
+    const dialog = page.getByRole("dialog", { name: "Editar produto" })
+    await dialog.getByRole("button", { name: /3 Preço e preparo/ }).click()
+    const bacon = dialog.locator("div.flex-wrap", { has: page.locator('input[value="Bacon"]') }).first()
+    await bacon.getByPlaceholder("nada do estoque").fill("Bacon em")
+    await page.getByRole("button", { name: "Bacon em cubos · kg" }).click()
+    await dialog.getByLabel("Quanto Bacon gasta").fill("0,03")
+    await dialog.getByRole("button", { name: "Salvar produto" }).click()
+    await expect.poll(() => calls.products_patch.length).toBeGreaterThan(0)
+    const patch = calls.products_patch.at(-1) as { option_groups: Array<{ options: Array<Record<string, unknown>> }> }
+    expect(patch.option_groups[1].options[0]).toEqual({ id: "o-bacon", name: "Bacon", price: 4, ingredient_id: "p-bacon", amount: 0.03 })
+  } finally {
+    products.splice(products.findIndex((p) => p.id === "p-bacon"), 1)
+  }
+})
+
 test("waiter adds an order and asks for the bill; the cashier receives it in the PDV", async ({ page }) => {
   const calls: Record<string, unknown[]> = { add_table_order_items: [], close_table_order: [], set_table_item_status: [], update_table_order: [] }
   await mockRestaurant(page, calls)

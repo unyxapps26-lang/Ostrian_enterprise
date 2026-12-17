@@ -131,6 +131,11 @@ function PackField({ product, item, onChange }: { product: Product | undefined; 
 }
 
 /** Seletor de fornecedor com cadastro rápido ("Novo") sem sair da tela. */
+/** Bloqueado, inativo, em análise ou sem permissão de compras não aparece para novos pedidos. */
+function canBuyFrom(s: Supplier) {
+  return s.active && (s.status ?? "active") === "active" && s.allow_purchases !== false
+}
+
 function SupplierPicker({
   suppliers,
   value,
@@ -209,7 +214,7 @@ function SupplierPicker({
         value={value}
         onValueChange={onChange}
         placeholder="Escolha"
-        options={suppliers.filter((s) => s.active).map((s) => ({ value: s.id, label: s.name }))}
+        options={suppliers.filter(canBuyFrom).map((s) => ({ value: s.id, label: s.name }))}
       />
       <Button type="button" variant="outline" onClick={() => setCreating(true)}>
         <Plus className="size-4" />

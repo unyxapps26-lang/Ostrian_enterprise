@@ -1,29 +1,30 @@
 // Cadastro de fornecedores (Cadastros > Fornecedores). Compras e cotações escolhem daqui;
 // a lista mostra quanto já se comprou de cada um para ajudar na negociação.
 
-import { useMemo, useState, type FormEvent } from "react"
-import { Ban, CalendarClock, Pencil, Plus, RefreshCw, Search, ShoppingBag, Tags, Trash2, Truck, Wallet } from "lucide-react"
-import { Link } from "react-router-dom"
+import { useMemo, useState } from "react"
+import { CalendarClock, ChevronRight, Plus, RefreshCw, Search, ShoppingBag, Star, Tags, Trash2, Truck, Wallet } from "lucide-react"
+import { Link, useNavigate } from "react-router-dom"
 
 import { useConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { StateBlock } from "@/components/shared/StateBlock"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { useDeleteSupplier, usePurchaseOrders, useSaveSupplier, useSupplierQuotes, useSuppliers } from "@/hooks/useErp"
+import { useDeleteSupplier, usePurchaseOrders, useSupplierQuotes, useSuppliers } from "@/hooks/useErp"
+import { useSupplierEvaluations } from "@/hooks/useSuppliers"
+import type { SupplierEvaluation } from "@/services/suppliersApi"
 import { formatDateBR } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { Supplier } from "@/services/erpApi"
 
 import { formatBRL, useRefresh } from "../erp/helpers"
-import { cellClass, DataTable, Field, FormError, MetricGrid, rowClass, SectionCard, textareaClass } from "../erp/ui"
+import { cellClass, DataTable, MetricGrid, rowClass, SectionCard } from "../erp/ui"
+import { STATUS_LABEL, STATUS_TONE, summarizeEvaluations } from "./supplierModel"
 
-const emptySupplier = { name: "", document: "", contact_name: "", phone: "", email: "", notes: "", active: true }
+type StatusFilter = "active" | "inactive" | "blocked" | "review" | "all"
 
-type StatusFilter = "active" | "inactive" | "all"
+const statusOf = (s: Supplier) => s.status ?? (s.active ? "active" : "inactive")
 
 interface SupplierStats {
   orders: number
@@ -39,15 +40,12 @@ export function SuppliersPage() {
   const suppliers = useSuppliers()
   const orders = usePurchaseOrders()
   const quotes = useSupplierQuotes()
-  const save = useSaveSupplier()
+  const evaluations = useSupplierEvaluations(null)
+  const navigate = useNavigate()
   const remove = useDeleteSupplier()
   const refresh = useRefresh(["suppliers", "purchase-orders", "supplier-quotes"])
   const { confirm, confirmDialog } = useConfirmDialog()
 
-  const [open, setOpen] = useState(false)
-  const [editing, setEditing] = useState<Supplier | null>(null)
-  const [form, setForm] = useState(emptySupplier)
-  const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState<StatusFilter>("active")
   const [notice, setNotice] = useState<string | null>(null)
@@ -76,58 +74,32 @@ export function SuppliersPage() {
   }, [orders.data, quotes.data])
 
   const filtered = list
-    .filter((s) => (status === "all" ? true : status === "active" ? s.active : !s.active))
+    .filter((s) => status === "all" || statusOf(s) === status)
     .filter((s) => {
       const q = search.trim().toLowerCase()
-      return !q || [s.name, s.document, s.contact_name, s.phone, s.email].filter(Boolean).join(" ").toLowerCase().includes(q)
+      const digits = q.replace(/\D/g, "")
+      const text = [s.name, s.document, s.contact_name, s.phone, s.email, s.category, s.city, s.code].filter(Boolean).join(" ").toLowerCase()
+      return !q || text.includes(q) || (digits.length >= 3 && (s.document ?? "").replace(/\D/g, "").includes(digits))
     })
 
-  const activeCount = list.filter((s) => s.active).length
+  // Nota de cada fornecedor (avaliações de entrega).
+  const ratings = useMemo(() => {
+    const byId = new Map<string, SupplierEvaluation[]>()
+    for (const e of evaluations.data ?? []) byId.set(e.supplier_id, [...(byId.get(e.supplier_id) ?? []), e])
+    return new Map([...byId].map(([key, list]) => [key, summarizeEvaluations(list).overall]))
+  }, [evaluations.data])
+
+  const activeCount = list.filter((s) => statusOf(s) === "active").length
   const totalBought = [...stats.values()].reduce((sum, row) => sum + row.total, 0)
   const openOrders = [...stats.values()].reduce((sum, row) => sum + row.openOrders, 0)
   const topSupplier = list
     .map((s) => ({ s, total: stats.get(s.id)?.total ?? 0 }))
     .sort((a, b) => b.total - a.total)[0]
 
-  function openForm(s: Supplier | null) {
-    setEditing(s)
-    setForm(
-      s
-        ? { name: s.name, document: s.document ?? "", contact_name: s.contact_name ?? "", phone: s.phone ?? "", email: s.email ?? "", notes: s.notes ?? "", active: s.active }
-        : emptySupplier
-    )
-    setError(null)
-    setOpen(true)
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!form.name.trim()) return setError("Informe o nome.")
-    const duplicate = list.find(
-      (s) => s.id !== editing?.id && s.name.trim().toLowerCase() === form.name.trim().toLowerCase()
-    )
-    if (duplicate) return setError(`Já existe um fornecedor chamado ${duplicate.name}.`)
-    try {
-      await save.mutateAsync({
-        id: editing?.id,
-        name: form.name.trim(),
-        document: form.document.trim() || null,
-        contact_name: form.contact_name.trim() || null,
-        phone: form.phone.trim() || null,
-        email: form.email.trim() || null,
-        notes: form.notes.trim() || null,
-        active: form.active,
-      })
-      setOpen(false)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível salvar.")
-    }
-  }
-
   async function handleDelete(s: Supplier) {
     const used = stats.get(s.id)
     if (used && (used.orders > 0 || used.quotes > 0)) {
-      setNotice(`${s.name} tem pedidos ou cotações registrados. Para não perder o histórico, edite e desmarque "Ativo".`)
+      setNotice(`${s.name} tem pedidos ou cotações registrados. Para não perder o histórico, abra a ficha e use "Inativar".`)
       return
     }
     const ok = await confirm({ title: `Excluir ${s.name}?`, description: "O cadastro será apagado.", confirmLabel: "Excluir", destructive: true })
@@ -150,7 +122,7 @@ export function SuppliersPage() {
             <Button variant="outline" size="icon" type="button" aria-label="Atualizar" onClick={refresh}>
               <RefreshCw className="size-4" />
             </Button>
-            <Button type="button" onClick={() => openForm(null)}>
+            <Button type="button" onClick={() => navigate("/app/suppliers/novo")}>
               <Plus className="size-4" />
               Novo fornecedor
             </Button>
@@ -160,7 +132,7 @@ export function SuppliersPage() {
       <div className="space-y-4 p-6">
         <MetricGrid
           metrics={[
-            { title: "Fornecedores ativos", value: activeCount, detail: `${list.length - activeCount} inativo(s)`, icon: <Truck /> },
+            { title: "Fornecedores ativos", value: activeCount, detail: `${list.length - activeCount} inativo(s), bloqueado(s) ou em análise`, icon: <Truck /> },
             { title: "Total comprado", value: formatBRL(totalBought), detail: "Soma dos pedidos de compra (sem os cancelados)", icon: <Wallet /> },
             { title: "Pedidos em andamento", value: openOrders, detail: "Rascunho, enviados ou recebidos em parte", icon: <ShoppingBag /> },
             {
@@ -197,6 +169,8 @@ export function SuppliersPage() {
                 onValueChange={(value) => setStatus(value as StatusFilter)}
                 options={[
                   { value: "active", label: "Ativos" },
+                  { value: "review", label: "Em análise" },
+                  { value: "blocked", label: "Bloqueados" },
                   { value: "inactive", label: "Inativos" },
                   { value: "all", label: "Todos" },
                 ]}
@@ -220,8 +194,12 @@ export function SuppliersPage() {
                 return (
                   <tr key={s.id} className={rowClass}>
                     <td className={cellClass}>
-                      <div className="font-medium">{s.name}</div>
-                      <div className="text-xs text-muted-foreground">{s.document ?? "Sem documento"}</div>
+                      <Link to={`/app/suppliers/${s.id}`} className="font-medium hover:text-[color:var(--primary)] hover:underline">
+                        {s.name}
+                      </Link>
+                      <div className="text-xs text-muted-foreground">
+                        {[s.code ? `#${s.code}` : null, s.document ?? "Sem documento", s.category].filter(Boolean).join(" · ")}
+                      </div>
                     </td>
                     <td className={cn(cellClass, "text-xs")}>
                       <div>{s.contact_name ?? "-"}</div>
@@ -250,20 +228,19 @@ export function SuppliersPage() {
                         <span className="text-muted-foreground">-</span>
                       )}
                     </td>
-                    <td className={cellClass}>
-                      <Badge variant={s.active ? "outline" : "secondary"}>
-                        {s.active ? "Ativo" : (
-                          <span className="inline-flex items-center gap-1">
-                            <Ban className="size-3" />
-                            Inativo
-                          </span>
-                        )}
-                      </Badge>
+                    <td className={cn(cellClass, "text-xs")}>
+                      <span className={cn("rounded-full px-2 py-0.5 font-medium", STATUS_TONE[statusOf(s)])}>{STATUS_LABEL[statusOf(s)]}</span>
+                      {ratings.get(s.id) != null ? (
+                        <span className="mt-1 flex items-center gap-1 text-muted-foreground">
+                          <Star className="size-3 fill-amber-400 text-amber-400" />
+                          {ratings.get(s.id)?.toFixed(1).replace(".", ",")}
+                        </span>
+                      ) : null}
                     </td>
                     <td className={cellClass}>
                       <div className="flex justify-end gap-1">
-                        <Button type="button" size="icon-sm" variant="outline" aria-label={`Editar ${s.name}`} title="Editar" onClick={() => openForm(s)}>
-                          <Pencil className="size-3.5" />
+                        <Button type="button" size="icon-sm" variant="outline" aria-label={`Abrir ficha de ${s.name}`} title="Abrir ficha" onClick={() => navigate(`/app/suppliers/${s.id}`)}>
+                          <ChevronRight className="size-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -294,55 +271,6 @@ export function SuppliersPage() {
         </p>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Editar fornecedor" : "Novo fornecedor"}</DialogTitle>
-          </DialogHeader>
-          <form className="space-y-4" onSubmit={(e) => void submit(e)}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Nome *">
-                <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-              </Field>
-              <Field label="CNPJ / CPF">
-                <Input value={form.document} onChange={(e) => setForm((f) => ({ ...f, document: e.target.value }))} />
-              </Field>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Contato">
-                <Input value={form.contact_name} onChange={(e) => setForm((f) => ({ ...f, contact_name: e.target.value }))} />
-              </Field>
-              <Field label="Telefone">
-                <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
-              </Field>
-              <Field label="E-mail">
-                <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
-              </Field>
-            </div>
-            <Field label="Observações">
-              <textarea
-                className={textareaClass}
-                placeholder="Dias de entrega, pedido mínimo, condições de pagamento..."
-                value={form.notes}
-                onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-              />
-            </Field>
-            <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-              <input type="checkbox" checked={form.active} onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} />
-              Ativo (aparece para escolher em pedidos e cotações)
-            </label>
-            <FormError message={error} />
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={save.isPending}>
-                Salvar
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
       {confirmDialog}
     </>
   )

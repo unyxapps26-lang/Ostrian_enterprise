@@ -404,6 +404,13 @@ export interface Supplier {
   notes: string | null
   active: boolean
   created_at: string
+  /** Do cadastro completo (supabase/suppliers_full.sql); ausentes antes dele. */
+  code?: number | null
+  status?: "active" | "inactive" | "blocked" | "review"
+  allow_purchases?: boolean
+  category?: string | null
+  city?: string | null
+  state?: string | null
 }
 
 export interface PurchaseOrderItem {

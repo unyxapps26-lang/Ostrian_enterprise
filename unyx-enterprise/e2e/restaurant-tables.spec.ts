@@ -122,6 +122,12 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
       const request = route.request()
       const id = new URL(request.url()).searchParams.get("id")?.replace("eq.", "")
       const one = products.find((p) => p.id === id) ?? products[0]
+      if (request.method() === "POST") {
+        calls.products_post?.push(request.postDataJSON())
+        const created = product(`p-new-${calls.products_post?.length ?? 0}`, "Novo", request.postDataJSON())
+        products.push(created)
+        return route.fulfill({ json: created })
+      }
       if (request.method() === "PATCH") {
         calls.products_patch?.push({ id, ...request.postDataJSON() })
         return route.fulfill({ json: { ...one, ...request.postDataJSON() } })
@@ -155,6 +161,41 @@ async function mockRestaurant(page: Page, calls: Record<string, unknown[]>, orde
     return route.fulfill({ json: [] })
   })
 }
+
+test("new dish in steps: recipe with a quick new ingredient, price by CMV, saved after the product", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { products_post: [], save_recipe: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/products")
+  await page.getByRole("button", { name: "Novo item" }).first().click({ timeout: 20_000 })
+  const dialog = page.getByRole("dialog", { name: "Cadastrar produto" })
+  await dialog.getByPlaceholder("Ex.: X-Burguer, Caipirinha").fill("Omelete")
+  await dialog.getByRole("button", { name: "Próximo: Ficha técnica" }).click()
+
+  // Insumo que não existe: cadastrado ali mesmo.
+  await dialog.getByRole("button", { name: "Cadastrar insumo novo na linha 1" }).click()
+  const quick = dialog.getByRole("group", { name: "Insumo novo" })
+  await quick.getByLabel("Nome do insumo").fill("Ovo")
+  await quick.getByLabel("Unidade do insumo").click()
+  await page.getByRole("option", { name: "un" }).click()
+  await quick.getByLabel("Custo por unidade").fill("0,80")
+  await quick.getByRole("button", { name: "Cadastrar" }).click()
+  await expect.poll(() => calls.products_post.length).toBe(1)
+  expect(calls.products_post[0]).toMatchObject({ name: "Ovo", unit: "un", cost_price: 0.8, menu_item: false, price: 0 })
+  await dialog.getByLabel("Quantidade do ingrediente 1").fill("3")
+  await expect(dialog.getByLabel("Custo por porção")).toHaveText("R$ 2,40")
+
+  await dialog.getByRole("button", { name: "Próximo: Preço e preparo" }).click()
+  // R$ 2,40 / 30% = R$ 8,00
+  await dialog.getByRole("button", { name: "Usar" }).click()
+  await expect(dialog.getByLabel("CMV", { exact: true })).toHaveText("30,0%")
+  await dialog.getByRole("button", { name: "Criar produto" }).click()
+
+  await expect.poll(() => calls.save_recipe.length).toBe(1)
+  expect(calls.products_post[1]).toMatchObject({ name: "Omelete", price: 8, cost_price: 2.4, menu_item: true })
+  expect(calls.save_recipe[0]).toMatchObject({ p_product: "p-new-2", p_yield: 1, p_items: [{ ingredient_id: "p-new-1", quantity: 3, waste_pct: 0 }] })
+  products.splice(products.findIndex((p) => p.id.startsWith("p-new")))
+})
 
 test("waiter adds an order and asks for the bill; the cashier receives it in the PDV", async ({ page }) => {
   const calls: Record<string, unknown[]> = { add_table_order_items: [], close_table_order: [], set_table_item_status: [], update_table_order: [] }
@@ -382,9 +423,14 @@ test("restaurant product form shows only restaurant fields per item type", async
   for (const hidden of ["Dosagem", "SKU", "Marca / laboratorio", "Exige receita", "Controlado"]) {
     await expect(dialog.getByText(hidden, { exact: true })).toHaveCount(0)
   }
+  // Prato vai em etapas: item → ficha técnica → preço e preparo.
+  await dialog.getByRole("button", { name: "Próximo: Ficha técnica" }).click()
+  await expect(dialog.getByText("Ingredientes da receita inteira")).toBeVisible()
+  await dialog.getByRole("button", { name: "Próximo: Preço e preparo" }).click()
   await expect(dialog.getByText("Porção", { exact: true })).toBeVisible()
   await expect(dialog.getByText("Opções e adicionais")).toBeVisible()
   await page.screenshot({ path: "test-results/restaurant-product-dish.png" })
+  await dialog.getByRole("button", { name: /^1 Item$/ }).click()
 
   await types.getByRole("radio", { name: "Insumo" }).click()
   await expect(dialog.getByText("Unidade de medida")).toBeVisible()

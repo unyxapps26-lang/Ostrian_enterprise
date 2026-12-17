@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest"
+
+import { draftCost, draftToItems, emptyRecipeDraft, hasRecipe, newRecipeLine, suggestedPrice } from "./recipeDraft"
+
+const products = new Map([
+  ["egg", { name: "Ovo", cost_price: 0.8 }],
+  ["cheese", { name: "Queijo", cost_price: 40 }],
+])
+
+describe("recipeDraft", () => {
+  it("ignores empty lines and computes the portion cost with waste", () => {
+    const draft = { ...emptyRecipeDraft(), yieldText: "2", lines: [newRecipeLine("egg", "3"), newRecipeLine("cheese", "0,1", "10"), newRecipeLine()] }
+    expect(hasRecipe(draft)).toBe(true)
+    // (3 x 0,80 + 0,1 x 1,1 x 40) / 2 = (2,40 + 4,40) / 2
+    expect(draftCost(draft, products).portion).toBeCloseTo(3.4)
+    expect(draftToItems(draft, products)).toEqual({
+      yieldPortions: 2,
+      items: [
+        { ingredient_id: "egg", quantity: 3, waste_pct: 0 },
+        { ingredient_id: "cheese", quantity: 0.1, waste_pct: 10 },
+      ],
+    })
+  })
+
+  it("explains what is missing", () => {
+    expect(hasRecipe(emptyRecipeDraft())).toBe(false)
+    expect(draftToItems(emptyRecipeDraft(), products)).toEqual({ error: "Inclua ao menos um ingrediente." })
+    expect(draftToItems({ ...emptyRecipeDraft(), lines: [newRecipeLine("egg", "")] }, products)).toEqual({ error: "Informe a quantidade de Ovo." })
+    expect(draftToItems({ ...emptyRecipeDraft(), lines: [newRecipeLine("egg", "1"), newRecipeLine("egg", "2")] }, products)).toEqual({
+      error: "Ovo está repetido na ficha.",
+    })
+    expect(draftToItems({ ...emptyRecipeDraft(), yieldText: "0", lines: [newRecipeLine("egg", "1")] }, products)).toEqual({
+      error: "Informe quantas porções a receita rende.",
+    })
+  })
+
+  it("suggests the price for the target CMV rounded up to 50 cents", () => {
+    expect(suggestedPrice(2.4, 30)).toBe(8)
+    expect(suggestedPrice(12, 30)).toBe(40)
+    expect(suggestedPrice(9.1, 30)).toBe(30.5)
+    expect(suggestedPrice(0, 30)).toBeNull()
+  })
+})

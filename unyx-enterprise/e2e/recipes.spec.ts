@@ -41,8 +41,12 @@ test.beforeEach(async ({ page }) => {
   }, { userId })
 })
 
-test("restaurant builds a recipe with live cost and sends it to the database", async ({ page }) => {
-  let saved: Record<string, unknown> | null = null
+let saved: Record<string, unknown> | null = null
+let posted: Record<string, unknown> | null = null
+
+async function mockRecipes(page: import("@playwright/test").Page) {
+  saved = null
+  posted = null
   await page.route("https://test.supabase.co/**", async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -55,7 +59,13 @@ test("restaurant builds a recipe with live cost and sends it to the database", a
     if (path.endsWith("/rest/v1/organizations")) {
       return route.fulfill({ json: { id: organizationId, name: "Restaurante Teste", trade_name: null, document: null, segment: "restaurant", status: "active", plan: "starter", created_at: now, updated_at: now } })
     }
-    if (path.endsWith("/rest/v1/products")) return route.fulfill({ json: products })
+    if (path.endsWith("/rest/v1/products")) {
+      if (route.request().method() === "POST") {
+        posted = route.request().postDataJSON()
+        return route.fulfill({ json: product("p-new", "Novo", posted ?? {}) })
+      }
+      return route.fulfill({ json: products })
+    }
     if (path.endsWith("/rest/v1/recipes")) return route.fulfill({ json: recipes })
     if (path.endsWith("/rest/v1/rpc/save_recipe")) {
       saved = route.request().postDataJSON()
@@ -63,7 +73,10 @@ test("restaurant builds a recipe with live cost and sends it to the database", a
     }
     return route.fulfill({ json: [] })
   })
+}
 
+test("restaurant builds a recipe with live cost and sends it to the database", async ({ page }) => {
+  await mockRecipes(page)
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto("/app/recipes")
   await expect(page.getByRole("heading", { name: "Fichas técnicas" }).first()).toBeVisible({ timeout: 20_000 })
@@ -84,7 +97,8 @@ test("restaurant builds a recipe with live cost and sends it to the database", a
   await dialog.getByLabel("Quantidade do ingrediente 1").fill("0,25")
   await dialog.getByLabel("Perda do ingrediente 1").fill("20")
   // 0,25 kg x 1,2 x R$ 12 = R$ 3,60 por porção; CMV 20% sobre R$ 18.
-  await expect(dialog.getByText("20,0% · R$ 14,40")).toBeVisible()
+  await expect(dialog.getByLabel("CMV", { exact: true })).toHaveText("20,0%")
+  await expect(dialog.getByLabel("Custo por porção")).toHaveText("R$ 3,60")
   await dialog.getByRole("button", { name: "Salvar ficha" }).click()
 
   await expect.poll(() => saved).not.toBeNull()
@@ -93,4 +107,27 @@ test("restaurant builds a recipe with live cost and sends it to the database", a
     p_yield: 1,
     p_items: [{ ingredient_id: "p-potato", quantity: 0.25, waste_pct: 20 }],
   })
+})
+
+test("recipe comes before the dish: the new dish is registered with the recipe cost and the chosen price", async ({ page }) => {
+  await mockRecipes(page)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/recipes")
+  await page.getByRole("button", { name: "Nova ficha" }).click({ timeout: 20_000 })
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("radio", { name: "Prato novo" }).click()
+  await dialog.getByPlaceholder("Ex.: Parmegiana da casa").fill("Burger duplo")
+  await dialog.getByPlaceholder("Ingrediente 1").fill("Carne")
+  await page.getByRole("button", { name: "Carne moída · kg" }).click()
+  await dialog.getByLabel("Quantidade do ingrediente 1").fill("0,3")
+  // 0,3 kg x R$ 40 = R$ 12 por porção; CMV alvo 30% → R$ 40,00.
+  await expect(dialog.getByText("Preço sugerido: R$ 40,00")).toBeVisible()
+  await dialog.getByRole("button", { name: "Usar" }).click()
+  await expect(dialog.getByLabel("Preço de venda")).toHaveValue("40")
+  await expect(dialog.getByLabel("CMV", { exact: true })).toHaveText("30,0%")
+  await dialog.getByRole("button", { name: "Salvar prato e ficha" }).click()
+
+  await expect.poll(() => saved).not.toBeNull()
+  expect(posted).toMatchObject({ name: "Burger duplo", price: 40, cost_price: 12, product_kind: "food", menu_item: true })
+  expect(saved).toMatchObject({ p_product: "p-new", p_yield: 1, p_items: [{ ingredient_id: "p-meat", quantity: 0.3, waste_pct: 0 }] })
 })

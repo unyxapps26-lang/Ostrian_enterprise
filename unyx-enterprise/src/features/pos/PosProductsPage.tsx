@@ -56,8 +56,11 @@ import {
 import { ProductExtrasPanel } from "@/features/pos/ProductExtrasPanel"
 import { ProductXmlImportDialog } from "@/features/pos/ProductXmlImportDialog"
 import { RestaurantMenuView } from "@/features/restaurant/RestaurantMenuView"
-import { RestaurantProductFields } from "@/features/restaurant/RestaurantProductFields"
-import { parsePizzaPrices, restaurantTypeDefaults } from "@/features/restaurant/restaurantProduct"
+import { RestaurantItemWizard } from "@/features/restaurant/RestaurantItemWizard"
+import { parsePizzaPrices, restaurantItemType, restaurantTypeDefaults } from "@/features/restaurant/restaurantProduct"
+import type { WizardStep } from "@/features/restaurant/restaurantWizard"
+import { draftCost, draftToItems, emptyRecipeDraft, hasRecipe, recipeDraftFrom, type RecipeDraft } from "@/features/recipes/recipeDraft"
+import { useRecipes, useSaveRecipe } from "@/hooks/useRecipes"
 import { isPizzaFlavor } from "@/features/restaurant/pizzaMath"
 import { usePizzaConfig } from "@/hooks/usePizza"
 import { fromGroupDrafts, productGroups, toGroupDrafts, type OptionGroupDraft } from "@/features/restaurant/menuOptions"
@@ -910,6 +913,12 @@ export function PosProductsPage() {
   const createVariant = useCreateProductVariant()
   const updateVariant = useUpdateProductVariant()
   const deleteVariant = useDeleteProductVariant()
+  const recipes = useRecipes()
+  const saveRecipe = useSaveRecipe()
+  // Cadastro do prato em etapas: ficha técnica montada junto (salva depois do produto).
+  const [wizardStep, setWizardStep] = useState<WizardStep>("item")
+  const [recipeDraft, setRecipeDraft] = useState<RecipeDraft>(emptyRecipeDraft)
+  const [recipeTouched, setRecipeTouched] = useState(false)
 
   const [activeView, setActiveView] = useState<"products" | "categories">("products")
   const [productDialogOpen, setProductDialogOpen] = useState(false)
@@ -1052,6 +1061,7 @@ export function PosProductsPage() {
     const empty = emptyProductForm(selectedBranchId)
     // Restaurante começa em "Prato ou drink".
     setProductForm(isRestaurant ? { ...empty, ...restaurantTypeDefaults("dish") } : empty)
+    resetRecipeDraft(null)
     setProductDialogOpen(true)
   }
 
@@ -1062,10 +1072,18 @@ export function PosProductsPage() {
       ...emptyProductForm(selectedBranchId),
       ...restaurantTypeDefaults(kind === "menu" ? "dish" : kind),
     })
+    resetRecipeDraft(null)
     setProductDialogOpen(true)
   }
 
+  function resetRecipeDraft(productId: string | null) {
+    setWizardStep("item")
+    setRecipeTouched(false)
+    setRecipeDraft(recipeDraftFrom(productId ? (recipes.data ?? []).find((r) => r.product_id === productId) : null))
+  }
+
   function openEditProduct(product: Product) {
+    resetRecipeDraft(product.id)
     setEditingProduct(product)
     setFormError(null)
     setProductForm({
@@ -1154,19 +1172,63 @@ export function PosProductsPage() {
   async function handleProductSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError(null)
+    // Prato / sabor de pizza: confere cada etapa antes de gravar e leva para a etapa com problema.
+    const itemType = isRestaurant ? restaurantItemType(productForm) : null
+    const withSteps = itemType === "dish" || itemType === "pizza"
+    const recipeToSave = withSteps && recipeTouched && hasRecipe(recipeDraft)
+    const byId = new Map(allProducts.map((p) => [p.id, p]))
+    const parsedRecipe = recipeToSave ? draftToItems(recipeDraft, byId) : null
+    if (withSteps) {
+      if (!productForm.name.trim()) {
+        setWizardStep("item")
+        return setFormError("Dê um nome ao item.")
+      }
+      if (parsedRecipe && "error" in parsedRecipe) {
+        setWizardStep("recipe")
+        return setFormError(parsedRecipe.error ?? null)
+      }
+      if (itemType === "dish" && !(Number(productForm.price) > 0)) {
+        setWizardStep("sale")
+        return setFormError("Informe o preço de venda.")
+      }
+    }
     try {
-      const input = productFormToInput(
-        productForm,
-        allCategories,
-        Object.fromEntries((pizzaConfig.data?.sizes ?? []).map((s) => [s.id, s.name]))
-      )
+      let input: ProductInput
+      try {
+        input = productFormToInput(
+          productForm,
+          allCategories,
+          Object.fromEntries((pizzaConfig.data?.sizes ?? []).map((s) => [s.id, s.name]))
+        )
+      } catch (error) {
+        if (withSteps) setWizardStep("sale")
+        throw error
+      }
+      // Com ficha, o custo do prato é o da ficha (o banco mantém atualizado depois).
+      if (withSteps && hasRecipe(recipeDraft)) {
+        const portion = draftCost(recipeDraft, byId).portion
+        if (portion > 0) input = { ...input, cost_price: Math.round(portion * 100) / 100 }
+      }
+      let productId = editingProduct?.id ?? null
       if (editingProduct) {
         await updateProduct.mutateAsync({
           productId: editingProduct.id,
           values: { ...input, active: productForm.active },
         })
       } else {
-        await createProduct.mutateAsync(input)
+        const created = await createProduct.mutateAsync(input)
+        productId = created.id
+        // Se a ficha falhar, tentar de novo atualiza o item em vez de cadastrar outro.
+        setEditingProduct(created)
+      }
+      if (parsedRecipe && !("error" in parsedRecipe) && productId) {
+        await saveRecipe.mutateAsync({
+          productId,
+          yieldPortions: parsedRecipe.yieldPortions!,
+          instructions: recipeDraft.instructions,
+          note: recipeDraft.note,
+          items: parsedRecipe.items!,
+        })
       }
       setProductDialogOpen(false)
     } catch (error) {
@@ -1748,13 +1810,23 @@ export function PosProductsPage() {
           </DialogHeader>
           <form className="space-y-4" onSubmit={(e) => void handleProductSubmit(e)}>
             {isRestaurant ? (
-              <RestaurantProductFields
+              <RestaurantItemWizard
                 form={productForm}
                 patch={(values) => setProductForm((prev) => ({ ...prev, ...values }))}
                 categories={compatibleCategories}
                 branches={allBranches}
                 onBranchChange={handleProductBranchChange}
                 editing={Boolean(editingProduct)}
+                products={allProducts}
+                recipes={recipes.data ?? []}
+                draft={recipeDraft}
+                onDraftChange={(next) => {
+                  setRecipeDraft(next)
+                  setRecipeTouched(true)
+                }}
+                step={wizardStep}
+                onStep={setWizardStep}
+                dishId={editingProduct?.id ?? null}
               />
             ) : (
             <>
@@ -2008,7 +2080,7 @@ export function PosProductsPage() {
             <DialogFooter>
               <Button
                 type="submit"
-                disabled={createProduct.isPending || updateProduct.isPending}
+                disabled={createProduct.isPending || updateProduct.isPending || saveRecipe.isPending}
               >
                 {editingProduct ? "Salvar produto" : "Criar produto"}
               </Button>

@@ -52,7 +52,13 @@ export function RestaurantProductFields({
   branches,
   onBranchChange,
   editing,
+  section = "all",
+  recipeCost = null,
 }: {
+  /** "item": tipo, nome, seção e descrição; "sale": preço, preparo e opções; "all": tudo (insumo e revenda). */
+  section?: "all" | "item" | "sale"
+  /** Custo pela ficha técnica montada (prato: por porção; pizza: pizza inteira no tamanho de fator 1). */
+  recipeCost?: number | null
   form: RestaurantProductForm
   patch: (values: Partial<RestaurantProductForm>) => void
   categories: Array<{ id: string; name: string }>
@@ -91,8 +97,14 @@ export function RestaurantProductFields({
     </label>
   )
 
+  const showItem = section !== "sale"
+  const showSale = section !== "item"
+  const costFromRecipe = recipeCost != null && recipeCost > 0
+
   return (
     <div className="space-y-4">
+      {showItem ? (
+      <>
       <div className="space-y-1.5">
         <div role="radiogroup" aria-label="Tipo de item" className={cn("grid gap-2", types.length > 3 ? "grid-cols-2 sm:grid-cols-4" : "sm:grid-cols-3")}>
           {types.map((t) => {
@@ -175,15 +187,24 @@ export function RestaurantProductFields({
           </label>
         ) : null}
       </div>
+      </>
+      ) : null}
 
-      {type === "dish" ? (
+      {showSale && type === "dish" ? (
         <>
           <div className="grid gap-3 sm:grid-cols-4">
             {priceField}
-            <label className={label}>
-              <span className={caption}>Custo</span>
-              <Input type="number" min="0" step="0.01" placeholder="Pela ficha técnica" value={form.cost_price} onChange={(e) => patch({ cost_price: e.target.value })} />
-            </label>
+            {costFromRecipe ? (
+              <label className={label}>
+                <span className={caption}>Custo (pela ficha)</span>
+                <Input readOnly value={recipeCost.toFixed(2).replace(".", ",")} title="Calculado pela ficha técnica" />
+              </label>
+            ) : (
+              <label className={label}>
+                <span className={caption}>Custo</span>
+                <Input type="number" min="0" step="0.01" placeholder="Pela ficha técnica" value={form.cost_price} onChange={(e) => patch({ cost_price: e.target.value })} />
+              </label>
+            )}
             <label className={label}>
               <span className={caption}>Porção</span>
               <Input placeholder="300 g, serve 2..." value={form.size_label} onChange={(e) => patch({ size_label: e.target.value })} />
@@ -212,7 +233,7 @@ export function RestaurantProductFields({
         </>
       ) : null}
 
-      {type === "pizza" ? (
+      {showSale && type === "pizza" ? (
         <div className="space-y-3">
           <div className="space-y-1.5">
             <span className="text-sm font-medium">Preço por tamanho *</span>
@@ -232,6 +253,7 @@ export function RestaurantProductFields({
                     value={form.pizza_prices[size.id] ?? ""}
                     onChange={(e) => patch({ pizza_prices: { ...form.pizza_prices, [size.id]: e.target.value } })}
                   />
+                  {costFromRecipe ? <PizzaSizeCost cost={recipeCost * size.recipe_factor} price={form.pizza_prices[size.id]} /> : null}
                 </label>
               ))}
             </div>
@@ -254,7 +276,7 @@ export function RestaurantProductFields({
         </div>
       ) : null}
 
-      {type === "resale" ? (
+      {showSale && type === "resale" ? (
         <div className="grid gap-3 sm:grid-cols-4">
           {priceField}
           <label className={label}>
@@ -281,7 +303,7 @@ export function RestaurantProductFields({
         </div>
       ) : null}
 
-      {type === "ingredient" ? (
+      {showSale && type === "ingredient" ? (
         <div className="grid gap-3 sm:grid-cols-4">
           <label className={label}>
             <span className={caption}>Unidade de medida</span>
@@ -318,7 +340,7 @@ export function RestaurantProductFields({
         </div>
       ) : null}
 
-      {editing ? (
+      {showItem && editing ? (
         <label className={cn(checkbox, "w-fit")}>
           <input type="checkbox" checked={form.active} onChange={(e) => patch({ active: e.target.checked })} />
           <Power className="size-4 text-muted-foreground" />
@@ -326,9 +348,25 @@ export function RestaurantProductFields({
         </label>
       ) : null}
 
-      {type !== "ingredient" && type !== "pizza" ? (
+      {showSale && type !== "ingredient" && type !== "pizza" ? (
         <OptionGroupsEditor value={form.option_groups} onChange={(next) => patch({ option_groups: next })} />
       ) : null}
     </div>
+  )
+}
+
+/** Custo e CMV do tamanho (custo da ficha x fator do tamanho). */
+function PizzaSizeCost({ cost, price }: { cost: number; price: string | undefined }) {
+  const value = price?.trim() ? Number(price.replace(",", ".")) : NaN
+  const cmv = value > 0 ? (cost / value) * 100 : null
+  return (
+    <span className="block text-[11px] text-muted-foreground">
+      custo R$ {cost.toFixed(2).replace(".", ",")}
+      {cmv != null ? (
+        <span className={cn("font-medium", cmv <= 30 ? "text-emerald-700 dark:text-emerald-300" : cmv <= 40 ? "text-amber-700 dark:text-amber-300" : "text-red-700 dark:text-red-300")}>
+          {` · CMV ${cmv.toFixed(0)}%`}
+        </span>
+      ) : null}
+    </span>
   )
 }

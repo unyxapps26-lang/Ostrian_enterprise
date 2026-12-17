@@ -657,7 +657,7 @@ export type CashSessionStatus = "open" | "closed" | "cancelled"
 export type SaleStatus = "draft" | "completed" | "cancelled" | "refunded"
 export type PaymentMethod = "cash" | "pix" | "debit_card" | "credit_card" | "voucher" | "other"
 export type PaymentStatus = "pending" | "confirmed" | "cancelled"
-export type FiscalDocumentType = "internal_coupon" | "nfce_draft"
+export type FiscalDocumentType = "internal_coupon" | "nfce_draft" | "nfce" | "nfse"
 export type FiscalDocumentStatus = "draft" | "ready_to_print" | "cancelled"
 export type FiscalDocumentOperationMode =
   | "offline"
@@ -732,6 +732,14 @@ export interface Product {
   image_url?: string | null
   /** Restaurante: falso = não aparece no cardápio digital (QR Code), só no salão. */
   show_online?: boolean
+  /** Dados fiscais (supabase/fiscal_emission_setup.sql). */
+  ncm?: string | null
+  cest?: string | null
+  cfop?: string | null
+  tax_origin?: number | null
+  icms_code?: string | null
+  icms_rate?: number | null
+  pis_cofins_cst?: string | null
   active: boolean
   created_at: string
   updated_at: string
@@ -850,6 +858,42 @@ export interface SalePayment {
   created_at: string
 }
 
+export type FiscalEnvironment = "homologacao" | "producao"
+export type FiscalProvider = "none" | "enotas" | "focusnfe" | "plugnotas" | "nuvemfiscal"
+export type FiscalTaxRegime = "simples" | "simples_excesso" | "normal" | "mei"
+
+/** Emitente fiscal de uma filial (só proprietário/administrador lê: tem o CSC). */
+export interface FiscalSettings {
+  id: string
+  organization_id: string
+  branch_id: string
+  cnpj: string | null
+  state_registration: string | null
+  municipal_registration: string | null
+  legal_name: string | null
+  trade_name: string | null
+  tax_regime: FiscalTaxRegime
+  postal_code: string | null
+  street: string | null
+  street_number: string | null
+  district: string | null
+  city: string | null
+  state: string | null
+  ibge_city_code: string | null
+  phone: string | null
+  environment: FiscalEnvironment
+  nfce_series: number
+  nfce_next_number: number
+  csc_id: string | null
+  csc_token: string | null
+  default_cfop: string
+  provider: FiscalProvider
+  provider_company_id: string | null
+  certificate_expires_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface FiscalDocument {
   id: string
   organization_id: string
@@ -865,6 +909,14 @@ export interface FiscalDocument {
   sefaz_protocol: string | null
   sefaz_authorized_at: string | null
   sefaz_rejection_reason: string | null
+  /** Notas de verdade (supabase/fiscal_emission_setup.sql). */
+  environment?: FiscalEnvironment | null
+  access_key?: string | null
+  provider?: FiscalProvider | null
+  gateway_id?: string | null
+  gateway_status?: string | null
+  danfe_url?: string | null
+  xml_url?: string | null
   issuer_snapshot: Record<string, unknown>
   customer_snapshot: Record<string, unknown>
   totals_snapshot: Record<string, unknown>

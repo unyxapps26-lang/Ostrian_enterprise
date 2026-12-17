@@ -45,6 +45,8 @@ import { printCurrentPage } from "@/lib/desktop"
 const documentTypeLabel: Record<FiscalDocumentType, string> = {
   internal_coupon: "Cupom interno",
   nfce_draft: "Rascunho NFC-e",
+  nfce: "NFC-e",
+  nfse: "NFS-e",
 }
 
 const documentStatusLabel: Record<FiscalDocumentStatus, string> = {

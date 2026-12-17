@@ -38,7 +38,9 @@ export const floorMovementLabel: Record<string, string> = {
 
 export const fiscalTypeLabel: Record<string, string> = {
   internal_coupon: "Cupom interno",
-  nfce_draft: "NFC-e",
+  nfce_draft: "Rascunho NFC-e",
+  nfce: "NFC-e",
+  nfse: "NFS-e",
 }
 
 export const fiscalStatusLabel: Record<string, string> = {

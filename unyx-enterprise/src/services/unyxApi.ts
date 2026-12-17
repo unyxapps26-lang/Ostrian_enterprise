@@ -4625,6 +4625,14 @@ export interface ProductInput {
   image_url?: string | null
   /** Restaurante: falso = fora do cardápio digital. */
   show_online?: boolean
+  /** Dados fiscais (NFC-e). Só vão no envio quando o formulário os traz. */
+  ncm?: string | null
+  cest?: string | null
+  cfop?: string | null
+  tax_origin?: number | null
+  icms_code?: string | null
+  icms_rate?: number | null
+  pis_cofins_cst?: string | null
 }
 
 export interface ProductCategoryInput {
@@ -4674,6 +4682,8 @@ export interface ProductCatalogImportInput {
   prescription_required: boolean
   controlled_substance: boolean
   preparation_time_minutes: number | null
+  /** NCM vindo do XML da nota de compra. */
+  ncm?: string | null
   active: boolean
   variant_name: string | null
   variant_barcode: string | null
@@ -5125,7 +5135,23 @@ function normalizeProductInput(input: ProductInput) {
       input.preparation_time_minutes == null
         ? null
         : Math.max(0, Number(input.preparation_time_minutes) || 0),
+    ...normalizeFiscalFields(input),
   }
+}
+
+/** Códigos fiscais só com dígitos; o banco confere o tamanho (fiscal_emission_setup.sql). */
+function normalizeFiscalFields(input: Partial<ProductInput>) {
+  const out: Partial<ProductInput> = {}
+  const digits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "") || null
+  if (input.ncm !== undefined) out.ncm = digits(input.ncm)
+  if (input.cest !== undefined) out.cest = digits(input.cest)
+  if (input.cfop !== undefined) out.cfop = digits(input.cfop)
+  if (input.icms_code !== undefined) out.icms_code = digits(input.icms_code)
+  if (input.pis_cofins_cst !== undefined) out.pis_cofins_cst = digits(input.pis_cofins_cst)
+  if (out.ncm && out.ncm.length !== 8) throw new Error("O NCM tem 8 dígitos.")
+  if (out.cest && out.cest.length !== 7) throw new Error("O CEST tem 7 dígitos.")
+  if (out.cfop && out.cfop.length !== 4) throw new Error("O CFOP tem 4 dígitos.")
+  return out
 }
 
 function normalizeCategoryInput(input: ProductCategoryInput) {
@@ -5452,6 +5478,7 @@ export async function importProductCatalog(
         prescription_required: row.prescription_required,
         controlled_substance: row.controlled_substance,
         preparation_time_minutes: row.preparation_time_minutes,
+        ...(row.ncm ? { ncm: row.ncm } : {}),
         ...(row.menu_item !== undefined ? { menu_item: row.menu_item, prep_station: row.menu_item ? null : ("none" as const) } : {}),
       })
 
@@ -5785,6 +5812,7 @@ export async function updateProduct(
     brand: input.brand === undefined ? undefined : input.brand?.trim() || null,
     size_label: input.size_label === undefined ? undefined : input.size_label?.trim() || null,
     dosage: input.dosage === undefined ? undefined : input.dosage?.trim() || null,
+    ...normalizeFiscalFields(input),
     updated_at: new Date().toISOString(),
   }
 

@@ -59,6 +59,8 @@ import { RestaurantMenuView } from "@/features/restaurant/RestaurantMenuView"
 import { RestaurantItemWizard } from "@/features/restaurant/RestaurantItemWizard"
 import { parsePizzaPrices, restaurantItemType, restaurantTypeDefaults } from "@/features/restaurant/restaurantProduct"
 import type { WizardStep } from "@/features/restaurant/restaurantWizard"
+import { ProductFiscalFields } from "./ProductFiscalFields"
+import { emptyFiscalForm, fiscalFormFrom, fiscalFormToInput, type ProductFiscalForm } from "./productFiscal"
 import { draftCost, draftToItems, emptyRecipeDraft, hasRecipe, recipeDraftFrom, type RecipeDraft } from "@/features/recipes/recipeDraft"
 import { useDeleteRecipe, useRecipes, useSaveRecipe } from "@/hooks/useRecipes"
 import { isPizzaFlavor } from "@/features/restaurant/pizzaMath"
@@ -163,6 +165,8 @@ type ProductForm = {
   pizza_prices: Record<string, string>
   /** Era sabor de pizza ao abrir (para limpar os preços se virar prato comum). */
   had_pizza: boolean
+  /** NCM, CFOP, CSOSN... (NFC-e). */
+  fiscal: ProductFiscalForm
   active: boolean
 }
 
@@ -216,6 +220,7 @@ function emptyProductForm(branchId?: string | null): ProductForm {
     is_pizza: false,
     pizza_prices: {},
     had_pizza: false,
+    fiscal: emptyFiscalForm(),
     active: true,
   }
 }
@@ -1124,6 +1129,7 @@ export function PosProductsPage() {
       pizza_prices: Object.fromEntries(
         Object.entries(product.pizza_prices ?? {}).map(([sizeId, price]) => [sizeId, String(price).replace(".", ",")])
       ),
+      fiscal: fiscalFormFrom(product),
       active: product.active,
     })
     setProductDialogOpen(true)
@@ -1206,6 +1212,7 @@ export function PosProductsPage() {
           allCategories,
           Object.fromEntries((pizzaConfig.data?.sizes ?? []).map((s) => [s.id, s.name]))
         )
+        input = { ...input, ...fiscalFormToInput(productForm.fiscal, editingProduct) }
       } catch (error) {
         if (withSteps) setWizardStep("sale")
         throw error
@@ -2080,6 +2087,13 @@ export function PosProductsPage() {
 
             </>
             )}
+
+            {!isRestaurant || (productForm.menu_item && wizardStep === "item") ? (
+              <ProductFiscalFields
+                form={productForm.fiscal}
+                onChange={(patch) => setProductForm((prev) => ({ ...prev, fiscal: { ...prev.fiscal, ...patch } }))}
+              />
+            ) : null}
 
             {formError ? (
               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300">

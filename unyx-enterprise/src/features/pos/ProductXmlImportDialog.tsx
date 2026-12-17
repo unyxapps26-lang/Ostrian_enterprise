@@ -17,6 +17,8 @@ type Row = {
   selected: boolean
   name: string
   barcode: string | null
+  /** NCM da nota (vira o NCM do produto cadastrado). */
+  ncm: string | null
   unit: string
   cost: number
   price: string
@@ -95,6 +97,7 @@ export function ProductXmlImportDialog({
             selected: !existing,
             name: item.name,
             barcode: item.barcode,
+            ncm: item.ncm && /^\d{8}$/.test(item.ncm) ? item.ncm : null,
             unit: normalizeUnit(item.unit),
             cost: item.unitPrice,
             price: money(item.unitPrice),
@@ -167,6 +170,7 @@ export function ProductXmlImportDialog({
       prescription_required: false,
       controlled_substance: false,
       preparation_time_minutes: null,
+      ncm: row.ncm,
       active: true,
       variant_name: null,
       variant_barcode: null,

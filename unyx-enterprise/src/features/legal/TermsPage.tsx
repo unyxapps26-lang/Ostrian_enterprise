@@ -73,7 +73,7 @@ const sections: LegalSection[] = [
       <>
         <p>
           O Ostrian Enterprise é um sistema de gestão operacional e empresarial oferecido como serviço (SaaS),
-          acessado pelo navegador, sem instalação. No cadastro, o Cliente escolhe o tipo de negócio
+          acessado pelo navegador ou pelo aplicativo opcional para Windows (veja o item 4). No cadastro, o Cliente escolhe o tipo de negócio
           (supermercado, atacado e varejo, restaurante, farmácia ou outro) e o Serviço sugere setores, postos e
           regras adequados. Conforme o plano, o Serviço reúne:
         </p>
@@ -90,17 +90,23 @@ const sections: LegalSection[] = [
           <li>
             <strong>Vendas (PDV):</strong> frente de caixa; abertura, sangria, suprimento e fechamento de caixa;
             produtos com variantes e embalagens; descontos; troca de moedas; encomendas; ordens de produção;
-            editor de cartazes de preço com geração de PDF; histórico de vendas; controle local de cupons e
-            rascunhos de NFC-e (veja o item 14); e entregas.
+            editor de cartazes de preço com geração de PDF; histórico de vendas; entregas; e controle local de
+            cupons e rascunhos de NFC-e, com a configuração fiscal de cada filial (veja o item 14).
+          </li>
+          <li>
+            <strong>Restaurante:</strong> mesas e comandas (dividir, transferir e juntar), fila da cozinha e do
+            bar, cardápio digital público com QR Code, pedidos feitos pelo cliente final no cardápio digital,
+            delivery, balcão e retirada, reservas, couvert e taxa de serviço, e fichas técnicas com custo e CMV.
           </li>
           <li>
             <strong>Gestão:</strong> financeiro (contas a pagar e a receber, contas bancárias), estoque
-            (depósitos, lotes, movimentações), compras (solicitações, cotações, pedidos) e comercial
-            (orçamentos, tabelas de preço, metas e comissões).
+            (depósitos, lotes, movimentações), compras (fornecedores com ficha completa, solicitações,
+            cotações, pedidos) e comercial (orçamentos, tabelas de preço, metas e comissões).
           </li>
           <li>
             <strong>Relatórios e auditoria:</strong> relatórios de faltas, atrasos, recorrência e vendas,
-            exportação de algumas listas em planilha (CSV) e histórico de ações com autor e horário.
+            exportação de algumas listas em planilha (CSV), histórico de ações com autor e horário e avaliação da
+            maturidade operacional da loja.
           </li>
           <li>
             <strong>Recursos adicionais:</strong> comunicados internos, gamificação da equipe, treinamentos e
@@ -159,19 +165,25 @@ const sections: LegalSection[] = [
             até a conexão voltar. O Cliente deve ter um procedimento alternativo para essas situações.
           </li>
           <li>
-            <strong>NFC-e sem validade fiscal.</strong> O módulo de cupons e NFC-e opera apenas em modo local:
-            não transmite documentos à SEFAZ, não obtém autorização e os documentos gerados nele não têm
-            validade fiscal.
+            <strong>NFC-e sem validade fiscal.</strong> O Cliente já pode registrar a configuração fiscal de
+            cada filial, mas o envio pelo provedor fiscal ainda não foi ligado: o módulo de cupons e NFC-e opera
+            apenas em modo local, não transmite documentos à SEFAZ, não obtém autorização e os documentos gerados
+            nele não têm validade fiscal.
           </li>
           <li>
-            <strong>Sem integração com equipamentos.</strong> Nesta versão o Serviço não se conecta a máquinas
-            de cartão (TEF), balanças, gavetas ou impressoras fiscais. Os pagamentos recebidos são registrados
-            manualmente, e a impressão de cupons, formulários e cartazes usa a impressão do próprio navegador.
+            <strong>Integração limitada com equipamentos.</strong> O Serviço não se conecta a máquinas de cartão
+            (TEF), balanças, gavetas ou impressoras fiscais. Os pagamentos recebidos são registrados manualmente.
+            No navegador, a impressão usa a janela de impressão do próprio navegador. No aplicativo para Windows,
+            cupom, pedido da cozinha e conta saem direto na impressora térmica configurada no computador; os
+            demais documentos continuam abrindo a janela de impressão.
           </li>
           <li>
-            <strong>Sem aplicativo instalável.</strong> O acesso é pelo navegador, em computador, tablet ou
-            celular. Recomendamos navegadores atualizados (Chrome, Edge, Firefox ou Safari). Algumas telas foram
-            pensadas para telas maiores e podem ficar menos práticas no celular.
+            <strong>Aplicativo para Windows.</strong> É opcional e abre o mesmo Serviço on-line numa janela
+            própria: também depende de internet e recebe as atualizações sem reinstalar. O instalador ainda não
+            tem assinatura digital, por isso o Windows mostra o aviso “Editor desconhecido”. Baixe-o somente pelo
+            site oficial do Ostrian Enterprise. Sem o aplicativo, o acesso é pelo navegador, em computador,
+            tablet ou celular; recomendamos navegadores atualizados (Chrome, Edge, Firefox ou Safari). Algumas
+            telas foram pensadas para telas maiores e podem ficar menos práticas no celular.
           </li>
           <li>
             <strong>Recuperação de senha.</strong> Contas com e-mail podem criar uma nova senha pela opção
@@ -387,13 +399,19 @@ const sections: LegalSection[] = [
         <ul>
           <li>
             <strong>Infraestrutura:</strong> Supabase (banco de dados, autenticação, arquivos e funções do
-            servidor) e GitHub Pages (hospedagem das páginas).
+            servidor), GitHub Pages (hospedagem das páginas) e GitHub Releases (download do instalador para
+            Windows).
+          </li>
+          <li>
+            <strong>E-mail:</strong> Resend, que envia os e-mails do sistema, como a confirmação de cadastro e a
+            recuperação de senha.
           </li>
           <li>
             <strong>Inteligência artificial:</strong> OpenAI, usada apenas pelo assistente de IA.
           </li>
           <li>
-            <strong>Consulta de CEP:</strong> ViaCEP, para preencher endereços.
+            <strong>Consultas públicas:</strong> ViaCEP, para preencher endereços pelo CEP, e BrasilAPI, para
+            preencher os dados de um fornecedor pelo CNPJ.
           </li>
           <li>
             <strong>Integrações opcionais:</strong> o aplicativo Atlas, quando o próprio Usuário gera e usa um
@@ -443,7 +461,9 @@ const sections: LegalSection[] = [
         <ul>
           <li>
             O módulo de cupons e NFC-e funciona apenas em modo local e não transmite documentos à SEFAZ. Os
-            documentos gerados nele não têm validade fiscal e não substituem o emissor fiscal do Cliente.
+            documentos gerados nele não têm validade fiscal e não substituem o emissor fiscal do Cliente. Os
+            dados fiscais da filial (inscrição estadual, regime, CSC, série, CFOP e validade do certificado) são
+            informados pelo Cliente, que responde pela sua exatidão e pela guarda do certificado digital.
           </li>
           <li>
             Escalas, intervalos, atrasos e presenças registrados no Serviço servem à organização da operação. O
@@ -453,6 +473,12 @@ const sections: LegalSection[] = [
           <li>
             Preços, cartazes, descontos e informações ao consumidor devem ser conferidos pelo Cliente, que
             responde perante o consumidor e os órgãos de fiscalização.
+          </li>
+          <li>
+            O cardápio digital é uma página pública, aberta a qualquer pessoa com o link ou o QR Code. Os
+            produtos, preços, fotos, descrições e informações sobre ingredientes e alérgenos mostrados nele são
+            cadastrados pelo Cliente, que responde por eles perante o consumidor, assim como pelo atendimento dos
+            pedidos, entregas e reservas recebidos pelo Serviço.
           </li>
           <li>
             As regras próprias de cada segmento, como as sanitárias e as de venda de medicamentos, continuam sob

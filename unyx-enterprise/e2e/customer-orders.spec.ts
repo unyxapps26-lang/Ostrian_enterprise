@@ -7,15 +7,15 @@ test.describe("authenticated customer orders", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(({ userId }) => {
       const now = Math.floor(Date.now() / 1000)
-      const token = `${btoa("{\"alg\":\"HS256\",\"typ\":\"JWT\"}")}.${btoa(JSON.stringify({ sub: userId, aud: "authenticated", role: "authenticated", exp: now + 3600, iat: now, email: "poster@example.test", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: { terms_version: "2026-12-11", privacy_version: "2026-12-11" }, session_id: "test-session" }))}.signature`
-      localStorage.setItem("sb-test-auth-token", JSON.stringify({ access_token: token, refresh_token: "test-refresh", token_type: "bearer", expires_in: 3600, expires_at: now + 3600, user: { id: userId, aud: "authenticated", role: "authenticated", email: "poster@example.test", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: { terms_version: "2026-12-11", privacy_version: "2026-12-11" } } }))
+      const token = `${btoa("{\"alg\":\"HS256\",\"typ\":\"JWT\"}")}.${btoa(JSON.stringify({ sub: userId, aud: "authenticated", role: "authenticated", exp: now + 3600, iat: now, email: "poster@example.test", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: { terms_version: "2026-12-17", privacy_version: "2026-12-17" }, session_id: "test-session" }))}.signature`
+      localStorage.setItem("sb-test-auth-token", JSON.stringify({ access_token: token, refresh_token: "test-refresh", token_type: "bearer", expires_in: 3600, expires_at: now + 3600, user: { id: userId, aud: "authenticated", role: "authenticated", email: "poster@example.test", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: { terms_version: "2026-12-17", privacy_version: "2026-12-17" } } }))
       sessionStorage.setItem("unyx-access-mode", "system")
     }, { userId })
 
     await page.route("https://test.supabase.co/**", async (route) => {
       const url = new URL(route.request().url())
       if (url.pathname.endsWith("/auth/v1/user")) {
-        await route.fulfill({ json: { id: userId, aud: "authenticated", role: "authenticated", email: "poster@example.test", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: { terms_version: "2026-12-11", privacy_version: "2026-12-11" } } })
+        await route.fulfill({ json: { id: userId, aud: "authenticated", role: "authenticated", email: "poster@example.test", app_metadata: { provider: "email", providers: ["email"] }, user_metadata: { terms_version: "2026-12-17", privacy_version: "2026-12-17" } } })
         return
       }
       if (url.pathname.endsWith("/rest/v1/user_profiles")) {

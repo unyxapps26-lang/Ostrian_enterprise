@@ -4,8 +4,8 @@ import type { User } from "@supabase/supabase-js"
  * Versão vigente dos Termos de Uso e da Política de Privacidade. Ao mudar o texto de forma
  * relevante, troque a data: todo usuário verá a tela de aceite de novo no próximo acesso.
  */
-export const LEGAL_VERSION = "2026-12-11"
-export const LEGAL_VERSION_LABEL = "11 de dezembro de 2026"
+export const LEGAL_VERSION = "2026-12-17"
+export const LEGAL_VERSION_LABEL = "17 de dezembro de 2026"
 
 export const LEGAL_OWNER = "Marco Aurelio C. Prudente"
 export const LEGAL_CONTACT_EMAIL = "unyx.atlas@gmail.com"

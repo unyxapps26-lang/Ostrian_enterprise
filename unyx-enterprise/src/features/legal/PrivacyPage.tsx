@@ -75,6 +75,12 @@ const sections: LegalSection[] = [
             tipo de negócio, plano e situação da assinatura.
           </li>
           <li>
+            <strong>Configuração fiscal da filial:</strong> CNPJ, inscrições estadual e municipal, regime
+            tributário, endereço fiscal, série e numeração da NFC-e, CSC (identificador e código), CFOP padrão,
+            provedor fiscal escolhido e a data de validade do certificado digital. O arquivo do certificado não é
+            guardado pelo Ostrian.
+          </li>
+          <li>
             <strong>Cobrança:</strong> pedidos de pagamento, valores, situação e os comprovantes de PIX enviados
             (imagem ou PDF), que podem conter nome, banco e parte do documento de quem pagou.
           </li>
@@ -103,7 +109,14 @@ const sections: LegalSection[] = [
           </li>
           <li>
             clientes finais: nome, CPF ou CNPJ, telefone, e-mail, data de nascimento, endereço e preferência de
-            receber ofertas, além de encomendas, compras e entregas;
+            receber ofertas, além de encomendas, compras e entregas (com endereço de entrega, forma de pagamento
+            e troco);
+          </li>
+          <li>
+            restaurantes: reservas (nome e telefone de quem reserva, número de pessoas, data e hora), comandas e
+            pedidos de mesa, inclusive os feitos pelo próprio cliente final no cardápio digital pelo QR Code. Esse
+            pedido leva só a mesa e os itens escolhidos: o cardápio digital não pede nome, telefone nem outro dado
+            pessoal de quem pede;
           </li>
           <li>
             demais registros da operação: vendas, pagamentos, caixa, produtos, estoque, compras, finanças,
@@ -163,6 +176,11 @@ const sections: LegalSection[] = [
           Não acessamos os dados de uma empresa cliente sem necessidade. Acessos da nossa equipe ocorrem apenas
           para suporte pedido pela empresa, correção de falhas, segurança ou cumprimento da lei.
         </li>
+        <li>
+          O painel de administração da plataforma mostra apenas dados de cadastro, plano e cobrança das empresas
+          clientes. Vendas, caixa, colaboradores e clientes finais não aparecem nele: o próprio banco de dados
+          bloqueia essa consulta para a nossa equipe.
+        </li>
       </ul>
     ),
   },
@@ -177,8 +195,14 @@ const sections: LegalSection[] = [
             imagens), atualização ao vivo das telas e funções do servidor. Guarda todos os dados do sistema.
           </li>
           <li>
-            <strong>GitHub (GitHub Pages):</strong> hospedagem das páginas do aplicativo; recebe dados técnicos de
-            acesso, como endereço IP e navegador.
+            <strong>GitHub (GitHub Pages e GitHub Releases):</strong> hospedagem das páginas do aplicativo e do
+            instalador para Windows. Recebe dados técnicos de acesso, como endereço IP e navegador, de quem abre o
+            site ou o aplicativo e de quem baixa o instalador. A página inicial também consulta o GitHub para
+            mostrar a versão mais recente do instalador.
+          </li>
+          <li>
+            <strong>Resend:</strong> envio dos e-mails do sistema, como a confirmação de cadastro e a recuperação
+            de senha. Recebe o e-mail de destino e o conteúdo da mensagem.
           </li>
           <li>
             <strong>OpenAI:</strong> somente quando o assistente de IA é usado; recebe a pergunta e o contexto
@@ -187,6 +211,10 @@ const sections: LegalSection[] = [
           </li>
           <li>
             <strong>ViaCEP:</strong> recebe apenas o CEP digitado, para preencher o endereço.
+          </li>
+          <li>
+            <strong>BrasilAPI:</strong> recebe apenas o CNPJ digitado no cadastro de um fornecedor, para preencher
+            os dados públicos da empresa.
           </li>
           <li>
             <strong>Atlas (opcional):</strong> quando o usuário ativa a ligação, as perguntas trocadas entre os
@@ -209,7 +237,7 @@ const sections: LegalSection[] = [
     title: "Transferência internacional",
     body: (
       <p>
-        Supabase, GitHub e OpenAI guardam ou processam dados em servidores fora do Brasil, principalmente nos
+        Supabase, GitHub, Resend e OpenAI guardam ou processam dados em servidores fora do Brasil, principalmente nos
         Estados Unidos. Essas transferências são necessárias para executar o contrato (art. 33, IX, da LGPD) e
         ocorrem com fornecedores que adotam cláusulas contratuais de proteção de dados e medidas de segurança
         compatíveis com a LGPD.
@@ -231,6 +259,14 @@ const sections: LegalSection[] = [
           Essas informações ficam só no seu aparelho e são usadas apenas pelo próprio aplicativo. Ao sair da
           conta a sessão é encerrada. Em computadores compartilhados, como os do caixa, sempre clique em “Sair”
           ao terminar e não deixe o navegador salvar a senha.
+        </p>
+        <p>
+          O aplicativo para Windows guarda, no próprio computador, as suas configurações: a impressora térmica
+          escolhida, a tela que abre ao iniciar, se abre junto com o Windows e o modo de tela cheia. Elas não são
+          enviadas para nós.
+        </p>
+        <p>
+          O site de apresentação não usa cookies e não pede nenhum dado de quem o visita.
         </p>
       </>
     ),

@@ -7,7 +7,7 @@ const authUser = {
   role: "authenticated",
   email: "dono@example.test",
   app_metadata: { provider: "email", providers: ["email"] },
-  user_metadata: { terms_version: "2026-12-11", privacy_version: "2026-12-11" },
+  user_metadata: { terms_version: "2026-12-17", privacy_version: "2026-12-17" },
 }
 
 test("forgot password sends the reset link pointing to the new-password page", async ({ page }) => {

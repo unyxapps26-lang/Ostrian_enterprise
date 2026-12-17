@@ -20,7 +20,9 @@ import { Link, Navigate } from "react-router-dom"
 import { isWaiterOnly } from "@/features/staff/staffAccess"
 
 import { useAuth } from "@/app/providers/auth-context"
-import { navGroups, navItemDescriptions, roleLabel } from "@/app/layout/navConfig"
+import { navGroups, navItemDescription, roleLabel } from "@/app/layout/navConfig"
+import { RestaurantAlertList, RestaurantDayCards, RestaurantDayStrip } from "@/features/restaurant/RestaurantTodayPanel"
+import { useRestaurantDay } from "@/features/restaurant/useRestaurantDay"
 import { readRecentModules } from "@/features/home/recentModules"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { localDateKey } from "@/features/operational/utils/operationalCalculations"
@@ -38,7 +40,7 @@ import { canAccessUser, type PermissionKey } from "@/lib/permissions"
 import { sectorExamples } from "@/lib/segmentConfig"
 import { isPathInSegment } from "@/lib/segmentFeatures"
 import { cn } from "@/lib/utils"
-import type { OperationalStatus } from "@/types/domain"
+import type { BusinessSegment, OperationalStatus } from "@/types/domain"
 
 const WORKING_STATUSES = new Set<OperationalStatus>([
   "trabalhando",
@@ -58,6 +60,16 @@ const QUICK_ACTION_PATHS = [
   "/app/checklists",
   "/app/alerts",
   "/app/pos/posters",
+]
+
+/** No restaurante, o dia a dia é salão, cozinha e caixa. */
+const RESTAURANT_QUICK_ACTION_PATHS = [
+  "/app/pos/tables",
+  "/app/pos/kitchen",
+  "/app/pos/cash",
+  "/app/pos/sell",
+  "/app/deliveries",
+  "/app/recipes",
 ]
 
 type Tone = "neutral" | "good" | "warn" | "danger"
@@ -317,7 +329,50 @@ function SummaryPlaceholders() {
   )
 }
 
-function DaySummaries({ can }: { can: (perm: PermissionKey) => boolean }) {
+// Restaurante: o dia é medido pelo salão, pela cozinha e pelo caixa; a equipe vem depois.
+function RestaurantToday({ can }: { can: (perm: PermissionKey) => boolean }) {
+  const { day, loading } = useRestaurantDay()
+  const seesSalon = can("pos_tables") || can("production_orders")
+  return (
+    <>
+      <section aria-labelledby="home-today" className="space-y-3">
+        <h2
+          id="home-today"
+          className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]"
+        >
+          <Gauge className="size-4 text-[color:var(--primary)]" />
+          Hoje no restaurante
+        </h2>
+        <RestaurantDayCards day={day} loading={loading} can={can} />
+        {seesSalon && !loading ? <RestaurantDayStrip day={day} /> : null}
+      </section>
+      {seesSalon ? (
+        <section aria-labelledby="home-attention" className="space-y-3">
+          <h2
+            id="home-attention"
+            className="flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]"
+          >
+            <AlertTriangle className="size-4 text-[color:var(--primary)]" />
+            Precisa de atenção agora
+          </h2>
+          {loading ? (
+            <div className="h-14 animate-pulse rounded-2xl border border-[color:var(--border-soft)] bg-[color:var(--bg-surface)]" />
+          ) : (
+            <RestaurantAlertList alerts={day.alerts} limit={5} />
+          )}
+        </section>
+      ) : null}
+      <TeamSummaries can={can} title="Equipe de hoje" />
+    </>
+  )
+}
+
+function DaySummaries({ can, segment }: { can: (perm: PermissionKey) => boolean; segment: BusinessSegment | null }) {
+  if (segment === "restaurant") return <RestaurantToday can={can} />
+  return <TeamSummaries can={can} title="Hoje em resumo" />
+}
+
+function TeamSummaries({ can, title }: { can: (perm: PermissionKey) => boolean; title: string }) {
   const cards = [
     can("schedules") ? <SchedulesSummary key="schedules" /> : null,
     can("dashboard") ? <OperationSummary key="operation" /> : null,
@@ -326,13 +381,13 @@ function DaySummaries({ can }: { can: (perm: PermissionKey) => boolean }) {
   ].filter(Boolean)
   if (cards.length === 0) return null
   return (
-    <section aria-labelledby="home-today">
+    <section aria-labelledby="home-team">
       <h2
-        id="home-today"
+        id="home-team"
         className="mb-3 flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]"
       >
         <Gauge className="size-4 text-[color:var(--primary)]" />
-        Hoje em resumo
+        {title}
       </h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards}</div>
     </section>
@@ -355,7 +410,7 @@ function AdminToday({ can }: { can: (perm: PermissionKey) => boolean }) {
   const hasBranches = (branches.data?.length ?? 0) > 0
   const hasEmployees = (employees.data?.length ?? 0) > 0
 
-  if (hasBranches && hasEmployees) return <DaySummaries can={can} />
+  if (hasBranches && hasEmployees) return <DaySummaries can={can} segment={segment} />
 
   const steps: SetupStep[] = [
     can("branches")
@@ -412,11 +467,11 @@ function AdminToday({ can }: { can: (perm: PermissionKey) => boolean }) {
       : null,
   ].filter((step): step is SetupStep => step !== null)
 
-  return steps.length > 0 ? <FirstStepsGuide steps={steps} /> : <DaySummaries can={can} />
+  return steps.length > 0 ? <FirstStepsGuide steps={steps} /> : <DaySummaries can={can} segment={segment} />
 }
 
-function TodaySection({ can }: { can: (perm: PermissionKey) => boolean }) {
-  return can("branches") || can("employees") ? <AdminToday can={can} /> : <DaySummaries can={can} />
+function TodaySection({ can, segment }: { can: (perm: PermissionKey) => boolean; segment: BusinessSegment | null }) {
+  return can("branches") || can("employees") ? <AdminToday can={can} /> : <DaySummaries can={can} segment={segment} />
 }
 
 /** Tela de cada permissão usada no Início: o cartão só aparece se a tela é do segmento. */
@@ -428,6 +483,10 @@ const PERM_ROUTE: Partial<Record<PermissionKey, string>> = {
   checklists: "/app/checklists",
   branches: "/app/branches",
   employees: "/app/employees",
+  pos_tables: "/app/pos/tables",
+  production_orders: "/app/pos/kitchen",
+  pos_sales: "/app/pos/sales",
+  pos_cash: "/app/pos/cash",
 }
 
 export function HomePage() {
@@ -453,7 +512,8 @@ export function HomePage() {
     return item && item.perm && canAccessUser(profile, item.perm) && isPathInSegment(segment, item.to) ? item : null
   }
   // Seleção curta das ações do dia a dia; o menu superior continua tendo todos os módulos.
-  const quickActions = QUICK_ACTION_PATHS.map(allowedItem).filter((item) => item !== null).slice(0, 6)
+  const isRestaurant = segment === "restaurant"
+  const quickActions = (isRestaurant ? RESTAURANT_QUICK_ACTION_PATHS : QUICK_ACTION_PATHS).map(allowedItem).filter((item) => item !== null).slice(0, 6)
   const recentItems = readRecentModules(profile.id)
     .map(allowedItem)
     .filter((item) => item !== null)
@@ -461,7 +521,15 @@ export function HomePage() {
 
   return (
     <>
-      <PageHeader title="Início" description="Resumo do dia e atalhos para o que você mais usa." large />
+      <PageHeader
+        title="Início"
+        description={
+          isRestaurant
+            ? "Vendas, mesas, cozinha e reservas de hoje, e atalhos para o salão."
+            : "Resumo do dia e atalhos para o que você mais usa."
+        }
+        large
+      />
       <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6">
         <section className="overflow-hidden rounded-3xl border border-[color:var(--border-soft)] bg-gradient-to-br from-[color:var(--primary)]/10 via-[color:var(--bg-surface)] to-[color:var(--bg-surface)] p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -482,14 +550,14 @@ export function HomePage() {
                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-[color:var(--primary)] px-4 text-sm font-medium text-[color:var(--primary-foreground)] shadow-sm transition hover:opacity-90"
               >
                 <Radio className="size-4" />
-                Operação ao vivo
+                {isRestaurant ? "Salão ao vivo" : "Operação ao vivo"}
                 <ArrowRight className="size-4" />
               </Link>
             ) : null}
           </div>
         </section>
 
-        <TodaySection can={can} />
+        <TodaySection can={can} segment={segment} />
 
         {quickActions.length > 0 ? (
           <section aria-labelledby="home-quick">
@@ -514,7 +582,7 @@ export function HomePage() {
                         <ArrowRight className="size-3.5 shrink-0 text-[color:var(--text-muted)] opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" />
                       </span>
                       <span className="mt-0.5 block text-xs leading-4 text-[color:var(--text-muted)]">
-                        {navItemDescriptions[item.to]}
+                        {navItemDescription(item.to, segment)}
                       </span>
                     </span>
                   </Link>

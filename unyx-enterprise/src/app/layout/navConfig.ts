@@ -197,6 +197,22 @@ export const navItemDescriptions: Record<string, string> = {
   "/app/ai": "Agente operacional, relatórios e sugestões.",
 }
 
+/** No restaurante as telas de operação falam do dia do salão, não de postos e intervalos. */
+const restaurantDescriptions: Record<string, string> = {
+  "/app": "Vendas, mesas, cozinha e reservas de hoje.",
+  "/app/dashboard": "Salão ao vivo: mesas, fila da cozinha, avisos e equipe do turno.",
+  "/app/allocation": "Quem está em cada praça agora: salão, cozinha, bar e caixa.",
+  "/app/alerts": "Pratos atrasados, chamados das mesas, pedidos pelo celular e equipe.",
+  "/app/schedules": "Escala da equipe por turno, almoço e jantar.",
+  "/app/checklists": "Abertura da cozinha, fechamento do salão e verificações.",
+  "/app/pos/sell": "Venda rápida no balcão, carrinho e finalização.",
+  "/app/pos/products": "Cardápio: pratos, preços, adicionais e disponibilidade.",
+  "/app/stock": "Insumos por depósito, movimentações, validade e inventário.",
+}
+
+export function navItemDescription(to: string, segment?: BusinessSegment | null) {
+  return (segment === "restaurant" ? restaurantDescriptions[to] : undefined) ?? navItemDescriptions[to]
+}
 
 export const roleLabel: Record<UserRole, string> = {
   owner: "Proprietário",

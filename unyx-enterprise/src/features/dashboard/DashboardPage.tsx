@@ -27,6 +27,7 @@ import { Link } from "react-router-dom"
 import { useAuth } from "@/app/providers/auth-context"
 import { StatusBadge } from "@/components/bento/StatusBadge"
 import { PageHeader } from "@/components/shared/PageHeader"
+import { RestaurantLiveSection } from "@/features/dashboard/RestaurantLiveSection"
 import { StateBlock } from "@/components/shared/StateBlock"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -1482,6 +1483,8 @@ export function DashboardPage() {
             </Button>
           </div>
         )}
+
+        {isToday && organization.data?.segment === "restaurant" ? <RestaurantLiveSection /> : null}
 
         <MissingSchedulesPrompt
           date={date}

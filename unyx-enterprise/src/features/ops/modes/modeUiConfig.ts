@@ -63,8 +63,8 @@ export const modeUiConfig = {
     ],
   },
   restaurant: {
-    title: "Operação por Turno",
-    mainFocus: "Equipe mínima, horários de pico e funções críticas.",
+    title: "Salão e turno",
+    mainFocus: "Mesas, cozinha e vendas ao vivo, com a equipe do turno e os horários de pico.",
     liveTitle: "Turno em tempo real",
     highPriorityTitle: "Alertas do turno",
     secondaryTitle: "Pico e equipe mínima",

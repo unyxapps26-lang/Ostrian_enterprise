@@ -32,7 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { isNavItemVisible, navGroups, navItemDescriptions, roleLabel } from "@/app/layout/navConfig"
+import { isNavItemVisible, navGroups, navItemDescription, roleLabel } from "@/app/layout/navConfig"
 import { CommandPalette, type PaletteItem } from "@/app/layout/CommandPalette"
 import { useNavFavorites } from "@/app/layout/navFavorites"
 import { readRecentModules, recordRecentModule } from "@/features/home/recentModules"
@@ -199,7 +199,7 @@ export function AppLayout() {
     to: item.to,
     label: item.label,
     group: item.group,
-    description: navItemDescriptions[item.to],
+    description: navItemDescription(item.to, segment),
     icon: item.icon,
     locked: isLocked(item.to),
   }))
@@ -307,7 +307,7 @@ export function AppLayout() {
                                 ) : null}
                               </span>
                               <span className="mt-1 block text-xs leading-5 text-[color:var(--text-muted)]">
-                                {navItemDescriptions[item.to]}
+                                {navItemDescription(item.to, segment)}
                               </span>
                             </span>
                           </DropdownMenuItem>

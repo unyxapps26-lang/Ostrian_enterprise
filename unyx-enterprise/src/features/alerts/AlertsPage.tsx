@@ -12,6 +12,7 @@ import { toast } from "sonner"
 
 import { StatusBadge } from "@/components/bento/StatusBadge"
 import { PageHeader } from "@/components/shared/PageHeader"
+import { RestaurantAlertsSection } from "@/features/alerts/RestaurantAlertsSection"
 import { Select } from "@/components/ui/select"
 import { StateBlock } from "@/components/shared/StateBlock"
 import { Badge } from "@/components/ui/badge"
@@ -164,6 +165,7 @@ export function AlertsPage() {
     operationalSettings.data?.mode ?? organization.data?.segment
   )
   const modeConfig = modeUiConfig[mode]
+  const isRestaurant = organization.data?.segment === "restaurant"
 
   const alertItems = useMemo(() => {
     const today = localDateKey()
@@ -292,11 +294,16 @@ export function AlertsPage() {
       <PageHeader
         large
         title="Alertas Operacionais"
-        description={modeConfig.mainFocus}
+        description={
+          isRestaurant
+            ? "Pratos atrasados, chamados das mesas, pedidos pelo celular e alertas da equipe."
+            : modeConfig.mainFocus
+        }
         action={<Badge variant="outline">{operationalModeNames[mode]}</Badge>}
       />
 
       <div className="space-y-5 p-6">
+        {isRestaurant ? <RestaurantAlertsSection /> : null}
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
           {[
             { label: "Críticos", value: criticalItems.length, icon: <AlertTriangle className="size-3.5" />, tone: "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300" },

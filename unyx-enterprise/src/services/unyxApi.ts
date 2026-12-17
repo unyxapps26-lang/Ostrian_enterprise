@@ -6330,6 +6330,22 @@ export async function listSales(
   return (data ?? []) as Sale[]
 }
 
+/** Totais das vendas entre dois instantes (ISO), para o resumo do dia no horário local. */
+export async function listSaleTotalsBetween(branchId: string | null, fromIso: string, toIso: string, organizationId: string) {
+  let query = supabase
+    .from("sales")
+    .select("total_amount, status")
+    .eq("organization_id", organizationId)
+    .gte("sold_at", fromIso)
+    .lt("sold_at", toIso)
+    .limit(5000)
+  if (branchId) query = query.eq("branch_id", branchId)
+  const { data, error } = await query
+  if (isMissingPosFeature(error)) return []
+  raise(error)
+  return (data ?? []) as Array<Pick<Sale, "total_amount" | "status">>
+}
+
 export async function listSaleItems(saleId: string) {
   const { data, error } = await supabase
     .from("sale_items")

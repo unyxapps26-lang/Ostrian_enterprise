@@ -1499,7 +1499,7 @@ export function PosProductsPage() {
                 onDelete={(product) => void handleDeleteProduct(product)}
                 onToggleActive={(product) => void toggleProductActive(product)}
                 sectionsPanel={categoriesCard}
-                ingredientsActions={<ProductXmlImportDialog products={allProducts} branchId={selectedBranchId ?? null} />}
+                ingredientsActions={<ProductXmlImportDialog products={allProducts} branchId={selectedBranchId ?? null} asIngredients />}
               />
             ) : (
             <>

@@ -104,6 +104,17 @@ export async function saveRecipe(input: RecipeInput) {
   return data as unknown as string
 }
 
+/** Produziu um lote do preparo: baixa os ingredientes e soma o lote no estoque do preparo. */
+export async function producePreparation(input: { productId: string; quantity: number; note: string }) {
+  const { data, error } = await supabase.rpc("produce_preparation" as never, {
+    p_product: input.productId,
+    p_quantity: input.quantity,
+    p_note: input.note || null,
+  } as never)
+  raise(error)
+  return data as unknown as string
+}
+
 export async function deleteRecipe(productId: string) {
   const { error } = await supabase.rpc("delete_recipe" as never, { p_product: productId } as never)
   raise(error)

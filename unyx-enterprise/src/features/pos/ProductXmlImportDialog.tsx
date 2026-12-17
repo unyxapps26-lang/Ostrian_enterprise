@@ -22,6 +22,19 @@ type Row = {
   price: string
   existing: Product | null
   source: string
+  /** Insumo: quanto vem em 1 unidade da nota (1 cx = 12 un) e a unidade usada nas fichas. */
+  content: string
+  useUnit: string
+}
+
+const USE_UNITS = ["kg", "g", "L", "ml", "un"] as const
+const PACK_UNITS = new Set(["cx", "pct", "fd"])
+
+/** Unidade de uso sugerida para o insumo: caixa/pacote/fardo vira unidade; litro vira "L". */
+function defaultUseUnit(unit: string) {
+  if (PACK_UNITS.has(unit)) return "un"
+  if (unit === "l") return "L"
+  return (USE_UNITS as readonly string[]).includes(unit) ? unit : "un"
 }
 
 function money(value: number) {
@@ -38,7 +51,16 @@ const normalizeName = (name: string) =>
   name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim()
 
 /** Lê o XML de NF-e/NFC-e e cadastra os produtos da nota (sem estoque nem financeiro). */
-export function ProductXmlImportDialog({ products, branchId }: { products: Product[]; branchId: string | null }) {
+export function ProductXmlImportDialog({
+  products,
+  branchId,
+  asIngredients = false,
+}: {
+  products: Product[]
+  branchId: string | null
+  /** Restaurante: os itens da nota entram como insumos (fora do cardápio, sem preço de venda). */
+  asIngredients?: boolean
+}) {
   const importCatalog = useImportProductCatalog()
   const fileRef = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
@@ -78,6 +100,8 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
             price: money(item.unitPrice),
             existing,
             source: doc.number ? `Nota ${doc.number}` : file.name,
+            content: "1",
+            useUnit: defaultUseUnit(normalizeUnit(item.unit)),
           })
         }
       } catch (error) {
@@ -107,7 +131,14 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
   }
 
   const selected = rows.filter((row) => row.selected)
-  const invalid = selected.filter((row) => !(parseMoney(row.price) >= 0))
+  const invalid = selected.filter((row) =>
+    asIngredients ? !(parseMoney(row.content) > 0) : !(parseMoney(row.price) >= 0)
+  )
+  /** Custo por unidade de uso (custo da nota / conteúdo da embalagem). */
+  const costPerUseUnit = (row: Row) => {
+    const content = parseMoney(row.content)
+    return content > 0 ? Math.round((row.cost / content) * 100) / 100 : row.cost
+  }
   const allNewSelected = rows.filter((r) => !r.existing).every((r) => r.selected)
 
   async function submit() {
@@ -124,13 +155,14 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
       product_kind: "retail",
       size_label: null,
       dosage: null,
-      unit: row.unit,
-      price: Math.max(0, parseMoney(row.price)),
-      cost_price: row.cost,
+      unit: asIngredients ? row.useUnit : row.unit,
+      price: asIngredients ? 0 : Math.max(0, parseMoney(row.price)),
+      cost_price: asIngredients ? costPerUseUnit(row) : row.cost,
       stock_quantity: 0,
       min_stock_quantity: 0,
       track_inventory: true,
-      allow_fractional_quantity: isFractionalUnit(row.unit),
+      allow_fractional_quantity: isFractionalUnit(asIngredients ? row.useUnit : row.unit),
+      ...(asIngredients ? { menu_item: false } : {}),
       perishable: false,
       prescription_required: false,
       controlled_substance: false,
@@ -164,10 +196,11 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
       </Button>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Importar produtos do XML da nota</DialogTitle>
+          <DialogTitle>{asIngredients ? "Importar insumos do XML da nota" : "Importar produtos do XML da nota"}</DialogTitle>
           <DialogDescription>
-            Envie o XML de NF-e ou NFC-e. O app lista os produtos da nota para você cadastrar. Não mexe no estoque nem no
-            financeiro.
+            {asIngredients
+              ? "Envie o XML de NF-e do fornecedor. Os itens entram como insumos (fora do cardápio), com o custo convertido para a unidade usada nas fichas. Não mexe no estoque nem no financeiro."
+              : "Envie o XML de NF-e ou NFC-e. O app lista os produtos da nota para você cadastrar. Não mexe no estoque nem no financeiro."}
           </DialogDescription>
         </DialogHeader>
 
@@ -207,6 +240,12 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
 
         {rows.length ? (
           <>
+            {asIngredients ? (
+              <p className="rounded-lg border bg-slate-50 px-3 py-2 text-sm text-muted-foreground dark:bg-slate-800/60">
+                Veio em caixa, pacote ou fardo? Diga quanto vem em cada um (ex.: 1 cx = 12 un, 1 fd = 5 kg). O custo vira o
+                custo por unidade de uso, que é o que a ficha técnica usa.
+              </p>
+            ) : (
             <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60">
               <span className="text-muted-foreground">
                 A nota traz só o custo. O preço de venda começa igual ao custo:
@@ -219,6 +258,7 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
                 Aplicar a todos
               </Button>
             </div>
+            )}
 
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -238,7 +278,14 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
                     <th className="px-2 py-2 font-medium">Código de barras</th>
                     <th className="px-2 py-2 font-medium">Un.</th>
                     <th className="px-2 py-2 font-medium">Custo</th>
-                    <th className="px-2 py-2 font-medium">Preço de venda</th>
+                    {asIngredients ? (
+                      <>
+                        <th className="px-2 py-2 font-medium">Vem em cada um</th>
+                        <th className="px-2 py-2 font-medium">Custo por unidade</th>
+                      </>
+                    ) : (
+                      <th className="px-2 py-2 font-medium">Preço de venda</th>
+                    )}
                     <th className="px-2 py-2 font-medium">Situação</th>
                   </tr>
                 </thead>
@@ -261,9 +308,42 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
                       <td className="px-2 py-2 font-mono text-xs">{row.barcode ?? <span className="text-muted-foreground">sem código</span>}</td>
                       <td className="px-2 py-2">{row.unit}</td>
                       <td className="px-2 py-2 whitespace-nowrap">{formatCurrency(row.cost)}</td>
-                      <td className="px-2 py-2">
-                        <Input className="w-24" inputMode="decimal" value={row.price} disabled={Boolean(row.existing)} onChange={(e) => update(row.key, { price: e.target.value })} />
-                      </td>
+                      {asIngredients ? (
+                        <>
+                          <td className="px-2 py-2">
+                            <div className="flex items-center gap-1">
+                              <Input
+                                aria-label={`Quanto vem em 1 ${row.unit} de ${row.name}`}
+                                className="w-20"
+                                inputMode="decimal"
+                                value={row.content}
+                                disabled={Boolean(row.existing)}
+                                onChange={(e) => update(row.key, { content: e.target.value })}
+                              />
+                              <select
+                                aria-label={`Unidade de uso de ${row.name}`}
+                                className="h-8 rounded-lg border bg-transparent px-1 text-sm"
+                                value={row.useUnit}
+                                disabled={Boolean(row.existing)}
+                                onChange={(e) => update(row.key, { useUnit: e.target.value })}
+                              >
+                                {USE_UNITS.map((u) => (
+                                  <option key={u} value={u}>
+                                    {u}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </td>
+                          <td className="px-2 py-2 whitespace-nowrap tabular-nums">
+                            {formatCurrency(costPerUseUnit(row))} / {row.useUnit}
+                          </td>
+                        </>
+                      ) : (
+                        <td className="px-2 py-2">
+                          <Input className="w-24" inputMode="decimal" value={row.price} disabled={Boolean(row.existing)} onChange={(e) => update(row.key, { price: e.target.value })} />
+                        </td>
+                      )}
                       <td className="px-2 py-2">
                         {row.existing ? <Badge variant="secondary">Já cadastrado</Badge> : <Badge variant="outline">Novo</Badge>}
                       </td>
@@ -283,7 +363,7 @@ export function ProductXmlImportDialog({ products, branchId }: { products: Produ
             Cancelar
           </Button>
           <Button type="button" disabled={selected.length === 0 || invalid.length > 0 || importCatalog.isPending} onClick={() => void submit()}>
-            {importCatalog.isPending ? "Cadastrando..." : `Cadastrar ${selected.length} produto(s)`}
+            {importCatalog.isPending ? "Cadastrando..." : `Cadastrar ${selected.length} ${asIngredients ? "insumo(s)" : "produto(s)"}`}
           </Button>
         </DialogFooter>
       </DialogContent>

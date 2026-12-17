@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { draftCost, draftToItems, emptyRecipeDraft, hasRecipe, newRecipeLine, suggestedPrice } from "./recipeDraft"
+import { draftCost, draftToItems, emptyRecipeDraft, hasRecipe, newRecipeLine, suggestedPrice, toggleSmall } from "./recipeDraft"
 
 const products = new Map([
-  ["egg", { name: "Ovo", cost_price: 0.8 }],
-  ["cheese", { name: "Queijo", cost_price: 40 }],
+  ["egg", { name: "Ovo", cost_price: 0.8, unit: "un" }],
+  ["cheese", { name: "Queijo", cost_price: 40, unit: "kg" }],
 ])
 
 describe("recipeDraft", () => {
@@ -20,6 +20,17 @@ describe("recipeDraft", () => {
         { ingredient_id: "cheese", quantity: 0.1, waste_pct: 10 },
       ],
     })
+  })
+
+  it("accepts grams for an ingredient in kg", () => {
+    const grams = toggleSmall(newRecipeLine("cheese", "0,15"))
+    expect(grams).toMatchObject({ small: true, quantity: "150" })
+    expect(toggleSmall(grams)).toMatchObject({ small: false, quantity: "0,15" })
+    const draft = { ...emptyRecipeDraft(), lines: [grams] }
+    expect(draftCost(draft, products).portion).toBeCloseTo(6)
+    expect(draftToItems(draft, products).items).toEqual([{ ingredient_id: "cheese", quantity: 0.15, waste_pct: 0 }])
+    // "g" em insumo por unidade não converte.
+    expect(draftToItems({ ...emptyRecipeDraft(), lines: [{ ...newRecipeLine("egg", "2"), small: true }] }, products).items?.[0].quantity).toBe(2)
   })
 
   it("explains what is missing", () => {

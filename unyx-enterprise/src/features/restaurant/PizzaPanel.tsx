@@ -10,6 +10,7 @@ import type { PizzaConfig } from "@/services/pizzaApi"
 import type { Product } from "@/types/domain"
 
 import { formatBRL, parseDecimal } from "../erp/helpers"
+import { EntityPicker } from "../erp/ui"
 import { flavorPrice, isPizzaFlavor } from "./pizzaMath"
 
 interface SizeDraft {
@@ -27,6 +28,9 @@ interface CrustDraft {
   name: string
   /** Preço por chave de tamanho (key do SizeDraft); vazio = não serve. */
   prices: Record<string, string>
+  /** Recheio da borda (baixa no estoque ao fechar a conta) e quanto vai por tamanho. */
+  ingredientId: string
+  amounts: Record<string, string>
 }
 
 const STARTER: Array<Omit<SizeDraft, "key" | "id">> = [
@@ -53,6 +57,8 @@ function toDrafts(config: PizzaConfig): { sizes: SizeDraft[]; crusts: CrustDraft
     id: c.id,
     name: c.name,
     prices: Object.fromEntries(Object.entries(c.prices).map(([k, v]) => [k, decimalText(v)])),
+    ingredientId: c.ingredient_id ?? "",
+    amounts: Object.fromEntries(Object.entries(c.amounts ?? {}).map(([k, v]) => [k, decimalText(v)])),
   }))
   return { sizes, crusts }
 }
@@ -150,7 +156,16 @@ export function PizzaPanel({
         prices[ref.get(key) as string] = value
       }
       if (Object.keys(prices).length === 0) return setError(`${name}: informe o preço em pelo menos um tamanho.`)
-      crusts.push({ id: c.id, name, prices })
+      const amounts: Record<string, number> = {}
+      if (c.ingredientId) {
+        for (const [key, text] of Object.entries(c.amounts)) {
+          if (!text.trim() || !ref.has(key)) continue
+          const value = parseDecimal(text)
+          if (!(value > 0 && value <= 100)) return setError(`${name}: quantidade de recheio inválida.`)
+          amounts[ref.get(key) as string] = value
+        }
+      }
+      crusts.push({ id: c.id, name, prices, ingredient_id: c.ingredientId || null, amounts })
     }
     try {
       await save.mutateAsync({ sizes, crusts })
@@ -163,6 +178,8 @@ export function PizzaPanel({
 
   const sizes = editing ? draft.sizes : toDrafts(saved).sizes
   const crusts = editing ? draft.crusts : toDrafts(saved).crusts
+  // Recheio da borda: insumos e preparos (fora do cardápio).
+  const ingredients = flavors.filter((p) => p.menu_item === false && p.active !== false)
 
   return (
     <div className="space-y-4">
@@ -298,7 +315,7 @@ export function PizzaPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {crusts.map((c) => (
+                  {crusts.flatMap((c) => [
                     <tr key={c.key}>
                       <td className="px-2 py-1">
                         {editing ? (
@@ -338,8 +355,16 @@ export function PizzaPanel({
                           </Button>
                         </td>
                       ) : null}
-                    </tr>
-                  ))}
+                    </tr>,
+                    <CrustFillingRow
+                      key={`${c.key}-fill`}
+                      crust={c}
+                      sizes={sizes}
+                      editing={editing}
+                      ingredients={ingredients}
+                      onChange={(values) => patchCrust(c.key, values)}
+                    />,
+                  ])}
                 </tbody>
               </table>
             </div>
@@ -349,7 +374,7 @@ export function PizzaPanel({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setDraft((d) => d && { ...d, crusts: [...d.crusts, { key: newKey(), id: null, name: "", prices: {} }] })}
+              onClick={() => setDraft((d) => d && { ...d, crusts: [...d.crusts, { key: newKey(), id: null, name: "", prices: {}, ingredientId: "", amounts: {} }] })}
             >
               <Plus className="size-4" />
               Borda
@@ -421,5 +446,63 @@ export function PizzaPanel({
         )}
       </section>
     </div>
+  )
+}
+
+/** Linha do recheio da borda: insumo e quanto vai em cada tamanho (baixa no estoque ao fechar a conta). */
+function CrustFillingRow({
+  crust,
+  sizes,
+  editing,
+  ingredients,
+  onChange,
+}: {
+  crust: CrustDraft
+  sizes: SizeDraft[]
+  editing: boolean
+  ingredients: Product[]
+  onChange: (values: Partial<CrustDraft>) => void
+}) {
+  const ingredient = ingredients.find((p) => p.id === crust.ingredientId) ?? null
+  if (!editing && !ingredient) return null
+  return (
+    <tr className="bg-muted/20 text-xs">
+      <td className="px-2 py-1 text-muted-foreground">
+        {editing ? (
+          <EntityPicker
+            items={ingredients.map((p) => ({ id: p.id, label: p.name, hint: p.unit }))}
+            value={crust.ingredientId}
+            onChange={(id) => onChange({ ingredientId: id })}
+            placeholder="Recheio (insumo)"
+          />
+        ) : (
+          <>Recheio: {ingredient?.name}</>
+        )}
+      </td>
+      {sizes.map((s) => (
+        <td key={s.key} className="px-2 py-1 text-muted-foreground">
+          {editing ? (
+            ingredient ? (
+              <label className="flex items-center gap-1">
+                <Input
+                  aria-label={`Recheio ${crust.name} ${s.name}`}
+                  className="h-7 w-20 text-xs"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={crust.amounts[s.key] ?? ""}
+                  onChange={(e) => onChange({ amounts: { ...crust.amounts, [s.key]: e.target.value } })}
+                />
+                {ingredient.unit}
+              </label>
+            ) : null
+          ) : crust.amounts[s.key] ? (
+            `${crust.amounts[s.key]} ${ingredient?.unit ?? ""}`
+          ) : (
+            "—"
+          )}
+        </td>
+      ))}
+      {editing ? <td /> : null}
+    </tr>
   )
 }

@@ -10,7 +10,7 @@ import type { Product } from "@/types/domain"
 
 import { formatBRL, parseDecimal } from "../erp/helpers"
 import { EntityPicker, Field, Notice, textareaClass } from "../erp/ui"
-import { newRecipeLine, draftCost, type RecipeDraft, type RecipeLine } from "./recipeDraft"
+import { draftCost, lineQuantity, newRecipeLine, smallUnit, toggleSmall, type RecipeDraft, type RecipeLine } from "./recipeDraft"
 import { lineCost } from "./recipeMath"
 
 const UNITS = [
@@ -34,7 +34,10 @@ export function RecipeLinesEditor({
   yieldLabel = "Rende (porções)",
   yieldHint,
   showNote = false,
+  isPreparation = false,
 }: {
+  /** A ficha é de um preparo: preparo não usa outro preparo. */
+  isPreparation?: boolean
   draft: RecipeDraft
   onChange: (draft: RecipeDraft) => void
   products: Product[]
@@ -53,11 +56,13 @@ export function RecipeLinesEditor({
   }, [created, products])
   const productById = useMemo(() => new Map(all.map((p) => [p.id, p])), [all])
   const withRecipe = useMemo(() => new Set(recipes.map((r) => r.product_id)), [recipes])
-  // Insumos primeiro (fora do cardápio), depois o resto sem ficha própria.
+  // Insumos primeiro (fora do cardápio), depois o resto. Preparo (insumo com ficha) entra em prato;
+  // prato do cardápio com ficha nunca é ingrediente.
   const ingredientOptions = all
-    .filter((p) => p.id !== dishId && !withRecipe.has(p.id) && p.active !== false)
+    .filter((p) => p.id !== dishId && p.active !== false)
+    .filter((p) => !withRecipe.has(p.id) || (p.menu_item === false && !isPreparation))
     .sort((a, b) => Number(a.menu_item !== false) - Number(b.menu_item !== false) || a.name.localeCompare(b.name, "pt-BR"))
-    .map((p) => ({ id: p.id, label: p.name, hint: p.unit }))
+    .map((p) => ({ id: p.id, label: p.name, hint: withRecipe.has(p.id) ? `preparo · ${p.unit}` : p.unit }))
   const cost = draftCost(draft, productById)
   const hasIngredients = all.some((p) => p.menu_item === false && p.active !== false)
 
@@ -102,7 +107,7 @@ export function RecipeLinesEditor({
             <strong className="text-foreground">1.</strong> Em "Ingrediente", digite parte do nome e <strong>toque na sugestão</strong> da lista.
           </li>
           <li>
-            <strong className="text-foreground">2.</strong> Informe a quantidade usada na receita, na unidade do insumo (ex.: 0,150 kg).
+            <strong className="text-foreground">2.</strong> Informe a quantidade usada na receita. Insumo em kg/L: toque na unidade para digitar em g/ml.
           </li>
           <li>
             <strong className="text-foreground">3.</strong> Não está na lista? <strong>Insumo novo</strong> cadastra na hora (nome, unidade e custo).
@@ -123,7 +128,8 @@ export function RecipeLinesEditor({
         </div>
         {draft.lines.map((line, index) => {
           const ingredient = productById.get(line.ingredientId) ?? null
-          const quantity = parseDecimal(line.quantity)
+          const quantity = lineQuantity(line, ingredient ?? undefined)
+          const small = smallUnit(ingredient?.unit)
           const waste = line.waste.trim() ? parseDecimal(line.waste) : 0
           return (
             <div key={line.key} className="space-y-2">
@@ -144,9 +150,21 @@ export function RecipeLinesEditor({
                     className="pr-9"
                     onChange={(e) => update(line.key, { quantity: e.target.value })}
                   />
-                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
-                    {ingredient?.unit ?? ""}
-                  </span>
+                  {small ? (
+                    <button
+                      type="button"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded border px-1 text-[11px] font-medium text-primary hover:bg-primary/10"
+                      aria-label={`Trocar unidade do ingrediente ${index + 1}`}
+                      title={`Digitar em ${line.small ? ingredient?.unit : small}`}
+                      onClick={() => update(line.key, toggleSmall(line))}
+                    >
+                      {line.small ? small : ingredient?.unit}
+                    </button>
+                  ) : (
+                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
+                      {ingredient?.unit ?? ""}
+                    </span>
+                  )}
                 </label>
                 <Input
                   aria-label={`Perda do ingrediente ${index + 1}`}

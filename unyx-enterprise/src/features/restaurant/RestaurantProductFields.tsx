@@ -236,28 +236,38 @@ export function RestaurantProductFields({
       {showSale && type === "pizza" ? (
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <span className="text-sm font-medium">Preço por tamanho *</span>
+            <span className="text-sm font-medium">Preço de venda deste sabor em cada tamanho (R$) *</span>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {pizzaSizes.map((size) => (
                 <label key={size.id} className="space-y-1 rounded-lg border p-2 text-sm">
                   <span className="flex items-baseline justify-between gap-1">
                     <span className="font-medium">{size.name}</span>
                     <span className="text-[11px] text-muted-foreground">
-                      {size.slices} fatias{size.max_flavors > 1 ? ` · até ${size.max_flavors}` : ""}
+                      {size.slices} fatias{size.max_flavors > 1 ? ` · até ${size.max_flavors} sabores` : ""}
                     </span>
                   </span>
-                  <Input
-                    aria-label={`Preço ${size.name}`}
-                    inputMode="decimal"
-                    placeholder="não faz"
-                    value={form.pizza_prices[size.id] ?? ""}
-                    onChange={(e) => patch({ pizza_prices: { ...form.pizza_prices, [size.id]: e.target.value } })}
-                  />
+                  <span className="relative block">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">R$</span>
+                    <Input
+                      aria-label={`Preço ${size.name}`}
+                      className="pl-8"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={form.pizza_prices[size.id] ?? ""}
+                      onChange={(e) => patch({ pizza_prices: { ...form.pizza_prices, [size.id]: e.target.value } })}
+                    />
+                  </span>
+                  {!form.pizza_prices[size.id]?.trim() ? (
+                    <span className="block text-[11px] text-muted-foreground">vazio = não vende neste tamanho</span>
+                  ) : null}
                   {costFromRecipe ? <PizzaSizeCost cost={recipeCost * size.recipe_factor} price={form.pizza_prices[size.id]} /> : null}
                 </label>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">Deixe vazio o tamanho em que o sabor não é feito.</p>
+            <p className="text-xs text-muted-foreground">
+              Ex.: Calabresa Broto R$ 25,00, Média R$ 40,00, Grande R$ 55,00. No meio a meio a comanda cobra a média dos sabores no
+              tamanho escolhido. Deixe vazio o tamanho em que este sabor não é feito.
+            </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-4">
             <label className={label}>

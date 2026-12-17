@@ -8,6 +8,7 @@ import {
   getRecipeConsumption,
   listRecipes,
   listRecipeVersions,
+  producePreparation,
   saveRecipe,
 } from "@/services/recipesApi"
 
@@ -68,5 +69,19 @@ export function useDeleteRecipe() {
       toast.success("Ficha técnica excluída.")
     },
     onError: (error) => toast.error(error.message),
+  })
+}
+
+export function useProducePreparation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: producePreparation,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["pos-products"] }),
+        queryClient.invalidateQueries({ queryKey: [KEY] }),
+      ])
+      toast.success("Produção registrada: ingredientes baixados e lote somado ao estoque.")
+    },
   })
 }

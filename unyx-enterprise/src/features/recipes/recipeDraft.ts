@@ -11,6 +11,8 @@ export interface RecipeLine {
   ingredientId: string
   quantity: string
   waste: string
+  /** Quantidade digitada em g/ml para insumo em kg/L (convertida ao salvar). */
+  small?: boolean
 }
 
 export interface RecipeDraft {
@@ -49,6 +51,29 @@ export function recipeDraftFrom(recipe: Recipe | null | undefined): RecipeDraft 
 
 const parseNumber = parseDecimal
 
+type Ingredient = Pick<Product, "name" | "unit" | "cost_price">
+
+/** Insumo em kg ou L aceita a quantidade em g ou ml. */
+export function smallUnit(unit: string | null | undefined) {
+  const u = (unit ?? "").toLowerCase()
+  return u === "kg" ? "g" : u === "l" ? "ml" : null
+}
+
+/** Quantidade da linha na unidade do insumo (g → kg, ml → L). */
+export function lineQuantity(line: RecipeLine, ingredient: Pick<Product, "unit"> | undefined) {
+  const value = parseNumber(line.quantity)
+  return line.small && smallUnit(ingredient?.unit) ? value / 1000 : value
+}
+
+/** Troca kg ↔ g (ou L ↔ ml) mantendo a quantidade: 0,15 kg vira 150 g. */
+export function toggleSmall(line: RecipeLine): RecipeLine {
+  const value = parseNumber(line.quantity)
+  const small = !line.small
+  if (!Number.isFinite(value)) return { ...line, small }
+  const next = small ? value * 1000 : value / 1000
+  return { ...line, small, quantity: String(Math.round(next * 10000) / 10000).replace(".", ",") }
+}
+
 /** Linhas com algo digitado (as vazias são ignoradas). */
 export function filledLines(draft: RecipeDraft) {
   return draft.lines.filter((line) => line.ingredientId || line.quantity.trim())
@@ -60,10 +85,13 @@ export function hasRecipe(draft: RecipeDraft) {
 }
 
 /** Custo da ficha montada: total, porção e quantos ingredientes estão sem custo. */
-export function draftCost(draft: RecipeDraft, productById: Map<string, Pick<Product, "cost_price">>) {
+export function draftCost(draft: RecipeDraft, productById: Map<string, Pick<Product, "cost_price" | "unit">>) {
   const yieldPortions = parseNumber(draft.yieldText)
   const lines = filledLines(draft)
-    .map((line) => ({ line, ingredient: productById.get(line.ingredientId), quantity: parseNumber(line.quantity) }))
+    .map((line) => {
+      const ingredient = productById.get(line.ingredientId)
+      return { line, ingredient, quantity: lineQuantity(line, ingredient) }
+    })
     .filter((row) => row.ingredient && row.quantity > 0)
     .map((row) => ({
       quantity: row.quantity,
@@ -80,7 +108,7 @@ export function draftCost(draft: RecipeDraft, productById: Map<string, Pick<Prod
  */
 export function draftToItems(
   draft: RecipeDraft,
-  productById: Map<string, Pick<Product, "name">>
+  productById: Map<string, Pick<Ingredient, "name" | "unit">>
 ): { yieldPortions?: number; items?: Array<{ ingredient_id: string; quantity: number; waste_pct: number }>; error?: string; empty?: boolean } {
   const seen = new Set<string>()
   const items: Array<{ ingredient_id: string; quantity: number; waste_pct: number }> = []
@@ -93,7 +121,7 @@ export function draftToItems(
     }
     if (seen.has(line.ingredientId)) return { error: `${where}: ${ingredient.name} já está na ficha.` }
     seen.add(line.ingredientId)
-    const quantity = parseNumber(line.quantity)
+    const quantity = Math.round(lineQuantity(line, ingredient) * 10000) / 10000
     if (!(quantity > 0)) return { error: `${where}: informe a quantidade de ${ingredient.name}.` }
     const waste = line.waste.trim() ? parseNumber(line.waste) : 0
     if (Number.isNaN(waste) || waste < 0 || waste > 90) return { error: `${where}: a perda de ${ingredient.name} deve ficar entre 0 e 90%.` }

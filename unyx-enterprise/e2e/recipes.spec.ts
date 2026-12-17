@@ -20,6 +20,8 @@ const products = [
   product("p-meat", "Carne moída", { unit: "kg", cost_price: 40, stock_quantity: 10 }),
   product("p-bread", "Pão de hambúrguer", { cost_price: 1.5, stock_quantity: 100 }),
   product("p-potato", "Batata congelada", { unit: "kg", cost_price: 12, stock_quantity: 20 }),
+  product("p-tomato", "Tomate pelado", { unit: "kg", cost_price: 8, stock_quantity: 10, menu_item: false }),
+  product("p-sauce", "Molho da casa", { unit: "kg", cost_price: 4, stock_quantity: 2, menu_item: false, product_kind: "retail" }),
 ]
 
 const recipes = [
@@ -29,6 +31,10 @@ const recipes = [
       { id: "ri-1", recipe_id: "r-burger", ingredient_id: "p-meat", quantity: 0.3, waste_pct: 10, sort: 10 },
       { id: "ri-2", recipe_id: "r-burger", ingredient_id: "p-bread", quantity: 2, waste_pct: 0, sort: 20 },
     ],
+  },
+  {
+    id: "r-sauce", product_id: "p-sauce", yield_portions: 5, instructions: null, version: 1, active: true, updated_at: now,
+    recipe_items: [{ id: "ri-3", recipe_id: "r-sauce", ingredient_id: "p-tomato", quantity: 2.5, waste_pct: 0, sort: 10 }],
   },
 ]
 
@@ -43,10 +49,12 @@ test.beforeEach(async ({ page }) => {
 
 let saved: Record<string, unknown> | null = null
 let posted: Record<string, unknown> | null = null
+let produced: Record<string, unknown> | null = null
 
 async function mockRecipes(page: import("@playwright/test").Page) {
   saved = null
   posted = null
+  produced = null
   await page.route("https://test.supabase.co/**", async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname
@@ -67,6 +75,10 @@ async function mockRecipes(page: import("@playwright/test").Page) {
       return route.fulfill({ json: products })
     }
     if (path.endsWith("/rest/v1/recipes")) return route.fulfill({ json: recipes })
+    if (path.endsWith("/rest/v1/rpc/produce_preparation")) {
+      produced = route.request().postDataJSON()
+      return route.fulfill({ json: "batch-1" })
+    }
     if (path.endsWith("/rest/v1/rpc/save_recipe")) {
       saved = route.request().postDataJSON()
       return route.fulfill({ json: "r-fries" })
@@ -130,4 +142,54 @@ test("recipe comes before the dish: the new dish is registered with the recipe c
   await expect.poll(() => saved).not.toBeNull()
   expect(posted).toMatchObject({ name: "Burger duplo", price: 40, cost_price: 12, product_kind: "food", menu_item: true })
   expect(saved).toMatchObject({ p_product: "p-new", p_yield: 1, p_items: [{ ingredient_id: "p-meat", quantity: 0.3, waste_pct: 0 }] })
+})
+
+test("kitchen preparation: new sauce in grams, used in dishes, and a batch is produced", async ({ page }) => {
+  await mockRecipes(page)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/recipes")
+
+  // Preparo existente: marcado na lista, rende em kg e tem "Produzir".
+  const sauceRow = page.getByRole("row", { name: /Molho da casa/ })
+  await expect(sauceRow).toContainText("preparo")
+  await expect(sauceRow).toContainText("5 kg")
+  await sauceRow.getByRole("button", { name: "Produzir" }).click()
+  const produce = page.getByRole("dialog", { name: "Produzir Molho da casa" })
+  await produce.getByLabel("Quantidade produzida").fill("10")
+  // 10 kg = 2 receitas: 5 kg de tomate saem do estoque.
+  await expect(produce.getByText("Tomate pelado")).toBeVisible()
+  await expect(produce.locator("li", { hasText: "Tomate pelado" })).toContainText("5 kg")
+  await produce.getByRole("button", { name: "Registrar produção" }).click()
+  await expect.poll(() => produced).toEqual({ p_product: "p-sauce", p_quantity: 10, p_note: null })
+
+  // Preparo novo, com quantidade digitada em gramas.
+  await page.getByRole("button", { name: "Nova ficha" }).click()
+  const dialog = page.getByRole("dialog", { name: "Nova ficha técnica" })
+  await dialog.getByRole("radio", { name: "Preparo novo" }).click()
+  await dialog.getByPlaceholder("Ex.: Molho de tomate, Massa de pizza").fill("Massa de pizza")
+  await dialog.getByLabel("Rende (kg)").fill("2")
+  await dialog.getByPlaceholder("Ingrediente 1: digite e escolha").fill("Tomate")
+  await page.getByRole("button", { name: "Tomate pelado · kg" }).click()
+  await dialog.getByLabel("Trocar unidade do ingrediente 1").click()
+  await dialog.getByLabel("Quantidade do ingrediente 1").fill("500")
+  // 0,5 kg x R$ 8 = R$ 4 a receita; rende 2 kg → R$ 2 por kg.
+  await expect(dialog.getByText("Custo do preparo:")).toContainText("R$ 2,00")
+  await dialog.getByRole("button", { name: "Salvar preparo" }).click()
+  await expect.poll(() => saved).not.toBeNull()
+  expect(posted).toMatchObject({ name: "Massa de pizza", unit: "kg", menu_item: false, price: 0, track_inventory: true, cost_price: 2 })
+  expect(saved).toMatchObject({ p_product: "p-new", p_yield: 2, p_items: [{ ingredient_id: "p-tomato", quantity: 0.5, waste_pct: 0 }] })
+})
+
+test("a dish can use a preparation as ingredient", async ({ page }) => {
+  await mockRecipes(page)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/recipes")
+  await page.getByRole("button", { name: "Nova ficha" }).click({ timeout: 20_000 })
+  const dialog = page.getByRole("dialog")
+  await dialog.getByPlaceholder("Busque o prato do cardápio").fill("Batata fr")
+  await page.getByRole("button", { name: "Batata frita", exact: true }).click()
+  await dialog.getByPlaceholder("Ingrediente 1: digite e escolha").fill("Molho")
+  await page.getByRole("button", { name: "Molho da casa · preparo · kg" }).click()
+  await dialog.getByLabel("Quantidade do ingrediente 1").fill("0,1")
+  await expect(dialog.getByLabel("Custo por porção")).toHaveText("R$ 0,40")
 })

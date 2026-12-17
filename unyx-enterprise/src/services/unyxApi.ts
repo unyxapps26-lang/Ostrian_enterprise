@@ -4683,6 +4683,8 @@ export interface ProductCatalogImportInput {
   variant_stock_quantity: number | null
   variant_sort_order: number
   variant_active: boolean
+  /** Restaurante: falso = insumo (fora do cardápio). */
+  menu_item?: boolean
 }
 
 export interface ProductCatalogImportOptions {
@@ -5450,6 +5452,7 @@ export async function importProductCatalog(
         prescription_required: row.prescription_required,
         controlled_substance: row.controlled_substance,
         preparation_time_minutes: row.preparation_time_minutes,
+        ...(row.menu_item !== undefined ? { menu_item: row.menu_item, prep_station: row.menu_item ? null : ("none" as const) } : {}),
       })
 
       const existingProduct = findProduct(row, categoryName)

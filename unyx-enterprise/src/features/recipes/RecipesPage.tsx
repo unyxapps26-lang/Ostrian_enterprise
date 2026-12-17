@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookOpenText,
   ChefHat,
+  Factory,
   CircleDollarSign,
   History,
   Pencil,
@@ -31,6 +32,7 @@ import type { Product } from "@/types/domain"
 
 import { addDaysKey, formatBRL, formatQty, todayKey, useRefresh } from "../erp/helpers"
 import { cellClass, DataTable, MetricGrid, Notice, rowClass, SectionCard, ViewTabs } from "../erp/ui"
+import { ProduceDialog } from "./ProduceDialog"
 import { RecipeDialog } from "./RecipeDialog"
 import { cmvTone, consumptionGapPct, dishMargin, recipeCost } from "./recipeMath"
 
@@ -66,6 +68,7 @@ function RecipesTab({ products, recipes }: { products: Product[]; recipes: Recip
   const [editing, setEditing] = useState<{ recipe: Recipe | null } | null>(null)
   const [history, setHistory] = useState<Recipe | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [producing, setProducing] = useState<{ product: Product; recipe: Recipe } | null>(null)
 
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
   const rows = useMemo(
@@ -157,20 +160,29 @@ function RecipesTab({ products, recipes }: { products: Product[]; recipes: Recip
               <tr key={recipe.id} className={rowClass}>
                 <td className={cn(cellClass, "font-medium")}>
                   {product?.name ?? "Produto removido"}
+                  {product?.menu_item === false ? (
+                    <Badge variant="outline" className="ml-2 text-[10px]">
+                      preparo
+                    </Badge>
+                  ) : null}
                   {cost.missingCosts > 0 ? (
                     <Badge variant="secondary" className="ml-2 text-[10px]">
                       custo faltando
                     </Badge>
                   ) : null}
                 </td>
-                <td className={cellClass}>{formatQty(recipe.yield_portions)} porç.</td>
+                <td className={cellClass}>
+                  {formatQty(recipe.yield_portions)} {product?.menu_item === false ? product.unit : "porç."}
+                </td>
                 <td className={cellClass}>{recipe.recipe_items.length}</td>
                 <td className={cn(cellClass, "text-right tabular-nums")}>{formatBRL(cost.portion)}</td>
-                <td className={cn(cellClass, "text-right tabular-nums")}>{formatBRL(Number(product?.price ?? 0))}</td>
+                <td className={cn(cellClass, "text-right tabular-nums")}>
+                  {product?.menu_item === false ? "-" : formatBRL(Number(product?.price ?? 0))}
+                </td>
                 <td className={cn(cellClass, "text-right tabular-nums font-medium", toneText[cmvTone(margin.cmvPct)])}>
                   {pct(margin.cmvPct)}
                 </td>
-                <td className={cn(cellClass, "text-right tabular-nums")}>{formatBRL(margin.margin)}</td>
+                <td className={cn(cellClass, "text-right tabular-nums")}>{Number(product?.price ?? 0) > 0 ? formatBRL(margin.margin) : "-"}</td>
                 <td className={cellClass}>v{recipe.version}</td>
                 <td className={cn(cellClass, "text-right")}>
                   {confirmDelete === recipe.product_id ? (
@@ -189,6 +201,12 @@ function RecipesTab({ products, recipes }: { products: Product[]; recipes: Recip
                     </div>
                   ) : (
                     <div className="flex justify-end gap-1">
+                      {product?.menu_item === false ? (
+                        <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => setProducing({ product, recipe })}>
+                          <Factory className="size-3.5" />
+                          Produzir
+                        </Button>
+                      ) : null}
                       <Button type="button" size="icon-sm" variant="ghost" aria-label={`Editar ficha de ${product?.name ?? ""}`} onClick={() => setEditing({ recipe })}>
                         <Pencil className="size-4" />
                       </Button>
@@ -215,6 +233,14 @@ function RecipesTab({ products, recipes }: { products: Product[]; recipes: Recip
           recipe={editing.recipe}
           products={products}
           recipes={recipes}
+        />
+      ) : null}
+      {producing ? (
+        <ProduceDialog
+          product={producing.product}
+          recipe={producing.recipe}
+          products={products}
+          onClose={() => setProducing(null)}
         />
       ) : null}
       {history ? (

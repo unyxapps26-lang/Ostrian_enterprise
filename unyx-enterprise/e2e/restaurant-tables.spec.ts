@@ -219,6 +219,28 @@ test("dish can be registered without a recipe: cost typed by hand, nothing sent 
   products.splice(products.findIndex((p) => p.id.startsWith("p-new")))
 })
 
+test("supplier invoice XML enters as ingredients with the package converted to the use unit", async ({ page }) => {
+  const calls: Record<string, unknown[]> = { products_post: [] }
+  await mockRestaurant(page, calls)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto("/app/pos/products")
+  await page.getByRole("button", { name: /^Insumos \(/ }).click({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Importar XML" }).click()
+  const dialog = page.getByRole("dialog", { name: "Importar insumos do XML da nota" })
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe35251112345678000199550010000012341000012345">
+    <ide><mod>55</mod><nNF>77</nNF></ide><emit><CNPJ>12345678000199</CNPJ><xNome>FORNECEDOR</xNome></emit>
+    <det nItem="1"><prod><cProd>OV</cProd><cEAN>SEM GTIN</cEAN><xProd>OVOS BRANCOS</xProd><uCom>CX</uCom><qCom>2</qCom><vUnCom>30.00</vUnCom><vProd>60.00</vProd></prod></det>
+  </infNFe></NFe></nfeProc>`
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "nota.xml", mimeType: "text/xml", buffer: Buffer.from(xml) })
+  await expect(dialog.getByText("Preço de venda")).toHaveCount(0)
+  await dialog.getByLabel("Quanto vem em 1 cx de OVOS BRANCOS").fill("30")
+  await expect(dialog.getByText("R$ 1,00 / un")).toBeVisible()
+  await dialog.getByRole("button", { name: "Cadastrar 1 insumo(s)" }).click()
+  await expect.poll(() => calls.products_post.length).toBe(1)
+  expect(calls.products_post[0]).toMatchObject({ name: "OVOS BRANCOS", unit: "un", cost_price: 1, price: 0, menu_item: false, track_inventory: true })
+  products.splice(products.findIndex((p) => p.id.startsWith("p-new")))
+})
+
 test("waiter adds an order and asks for the bill; the cashier receives it in the PDV", async ({ page }) => {
   const calls: Record<string, unknown[]> = { add_table_order_items: [], close_table_order: [], set_table_item_status: [], update_table_order: [] }
   await mockRestaurant(page, calls)

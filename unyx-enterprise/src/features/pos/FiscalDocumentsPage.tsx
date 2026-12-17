@@ -1,6 +1,10 @@
 import { useMemo, useState } from "react"
+import { Link } from "react-router-dom"
 import {
+  AlertTriangle,
   Ban,
+  CheckCircle2,
+  Download,
   Eye,
   FilePlus2,
   FileText,
@@ -10,22 +14,23 @@ import {
   ShoppingBag,
 } from "lucide-react"
 
-import { BentoGrid } from "@/components/bento/BentoGrid"
-import { MetricCard } from "@/components/bento/MetricCard"
+import { useAuth } from "@/app/providers/auth-context"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { StateBlock } from "@/components/shared/StateBlock"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { useFiscalBranchStatus, useSaleFiscalGaps } from "@/hooks/useFiscal"
 import {
+  useBranches,
   useCancelFiscalDocument,
   useCreateFiscalDocument,
   useFiscalDocuments,
@@ -34,13 +39,13 @@ import {
   useSales,
 } from "@/hooks/useUnyxData"
 import { formatCurrency, formatDateTimeBR, todayISO } from "@/lib/format"
-import type {
-  FiscalDocument,
-  FiscalDocumentStatus,
-  FiscalDocumentType,
-  Sale,
-} from "@/types/domain"
+import type { FiscalDocument, FiscalDocumentStatus, FiscalDocumentType, Sale } from "@/types/domain"
 import { printCurrentPage } from "@/lib/desktop"
+import type { SaleProductGap } from "@/services/fiscalApi"
+import { useAppStore } from "@/store/useAppStore"
+
+import { DataTable, MetricGrid, Notice, SectionCard } from "../erp/ui"
+import { fiscalPreflight, isRealInvoice, nfceState, nfceStateLabel, type NfceState } from "./fiscalDocsModel"
 
 const documentTypeLabel: Record<FiscalDocumentType, string> = {
   internal_coupon: "Cupom interno",
@@ -265,13 +270,15 @@ function FiscalDocumentDialog({
                 "Empresa"}
             </div>
             <div className="text-xs text-muted-foreground">
-              Chave local: {document.fiscal_key}
+              {document.access_key ? `Chave de acesso: ${document.access_key}` : `Chave local: ${document.fiscal_key}`}
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Badge variant={statusVariant(document.status)}>
-                {documentStatusLabel[document.status]}
-              </Badge>
-              <Badge variant="outline">Sem envio SEFAZ</Badge>
+              {documentStateBadge(document)}
+              {isRealInvoice(document) ? (
+                <Badge variant="outline">{document.environment === "producao" ? "Produção" : "Homologação"}</Badge>
+              ) : (
+                <Badge variant="outline">Sem valor fiscal</Badge>
+              )}
             </div>
           </div>
 
@@ -346,62 +353,150 @@ function FiscalDocumentDialog({
   )
 }
 
-function SaleFiscalActions({
-  sale,
-  documents,
-  onCreate,
-  creating,
-}: {
-  sale: Sale
-  documents: FiscalDocument[]
-  onCreate: (sale: Sale, type: FiscalDocumentType) => void
-  creating: boolean
-}) {
-  const hasCoupon = documents.some(
-    (document) => document.doc_type === "internal_coupon" && document.status !== "cancelled"
-  )
-  const hasNfceDraft = documents.some(
-    (document) => document.doc_type === "nfce_draft" && document.status !== "cancelled"
-  )
+/** Filial cuja situação fiscal aparece no topo: a escolhida, a do usuário ou a única da empresa. */
+function useFiscalBranch() {
+  const { profile } = useAuth()
+  const selectedBranchId = useAppStore((state) => state.selectedBranchId)
+  const branches = useBranches()
+  const list = (branches.data ?? []).filter((branch) => branch.active)
+  const branchId = selectedBranchId ?? profile?.branch_id ?? (list.length === 1 ? list[0].id : null)
+  return { branchId, branchName: list.find((branch) => branch.id === branchId)?.name ?? null }
+}
 
+function BranchFiscalBanner({ branchId, branchName }: { branchId: string | null; branchName: string | null }) {
+  const status = useFiscalBranchStatus(branchId)
+  if (!branchId) {
+    return <Notice>Escolha a filial no topo da tela para ver se ela já pode emitir NFC-e.</Notice>
+  }
+  if (status.isLoading) return null
+  const where = branchName ? ` ${branchName}` : ""
+  if (!status.data) {
+    return (
+      <Notice tone="danger">
+        A emissão fiscal não está instalada no banco. Rode supabase/fiscal_emission_setup.sql no Supabase.
+      </Notice>
+    )
+  }
+  if (status.data.configured) {
+    return (
+      <Notice tone="success">
+        <span className="flex flex-wrap items-center gap-2">
+          <CheckCircle2 className="size-4" />
+          Filial{where} configurada para emitir em{" "}
+          {status.data.environment === "producao" ? "produção" : "homologação (teste, sem valor fiscal)"}. O envio
+          pelo provedor ainda não foi ligado no Ostrian.
+        </span>
+      </Notice>
+    )
+  }
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={creating || hasCoupon}
-        onClick={() => onCreate(sale, "internal_coupon")}
-      >
-        <FilePlus2 className="size-4" />
-        Cupom
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={creating || hasNfceDraft}
-        onClick={() => onCreate(sale, "nfce_draft")}
-      >
-        <FileText className="size-4" />
-        NFC-e
-      </Button>
-    </div>
+    <Notice>
+      <span className="flex flex-wrap items-center gap-2">
+        <AlertTriangle className="size-4" />
+        Para emitir NFC-e na filial{where} falta: {status.data.missing.join(", ")}.
+        <Link className="font-medium underline" to="/app/settings?aba=fiscal">
+          Configurar
+        </Link>
+      </span>
+    </Notice>
   )
+}
+
+/** Conferência antes de emitir: mostra o que impede e quais produtos corrigir. */
+function EmitNfceDialog({
+  sale,
+  gaps,
+  hasInvoice,
+  onClose,
+}: {
+  sale: Sale | null
+  gaps: SaleProductGap[]
+  hasInvoice: boolean
+  onClose: () => void
+}) {
+  const status = useFiscalBranchStatus(sale?.branch_id ?? null)
+  if (!sale) return null
+  const check = fiscalPreflight({
+    branchMissing: status.data?.missing ?? [],
+    branchInstalled: status.isLoading || Boolean(status.data),
+    products: gaps,
+    hasInvoice,
+    connectorReady: false,
+  })
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileText className="size-5" />
+            Emitir NFC-e · {formatCurrency(sale.total_amount)}
+          </DialogTitle>
+          <DialogDescription>
+            {formatDateTimeBR(sale.sold_at)} · {sale.customer_name ?? "Consumidor final"}
+          </DialogDescription>
+        </DialogHeader>
+        {status.isLoading ? (
+          <StateBlock type="loading" title="Conferindo a venda" className="min-h-24" />
+        ) : (
+          <div className="space-y-3 text-sm">
+            <ul className="space-y-1.5">
+              {check.blockers.map((blocker) => (
+                <li key={blocker} className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+                  {blocker}
+                </li>
+              ))}
+            </ul>
+            {check.products.length > 0 ? (
+              <div className="rounded-lg border p-3">
+                <div className="mb-1 font-medium">Produtos para corrigir no cadastro</div>
+                <ul className="space-y-1">
+                  {check.products.map((product) => (
+                    <li key={product.name} className="flex justify-between gap-3">
+                      <span>{product.name}</span>
+                      <span className="text-muted-foreground">falta {product.missing.join(", ")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        )}
+        <DialogFooter>
+          {check.products.length > 0 ? (
+            <Button asChild variant="outline">
+              <Link to="/app/pos/products">Abrir produtos</Link>
+            </Button>
+          ) : null}
+          <Button type="button" onClick={onClose}>
+            Entendi
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function documentStateBadge(document: FiscalDocument) {
+  if (!isRealInvoice(document)) {
+    return <Badge variant={statusVariant(document.status)}>{documentStatusLabel[document.status]}</Badge>
+  }
+  const state = nfceState(document)
+  const variant = state === "authorized" ? "default" : state === "pending" ? "secondary" : "destructive"
+  return <Badge variant={variant}>{nfceStateLabel[state]}</Badge>
 }
 
 export function FiscalDocumentsPage() {
   const [date, setDate] = useState(todayISO())
   const [selectedDocument, setSelectedDocument] = useState<FiscalDocument | null>(null)
+  const [emitSale, setEmitSale] = useState<Sale | null>(null)
+  const { branchId, branchName } = useFiscalBranch()
   const fiscalDocuments = useFiscalDocuments(undefined, date)
   const sales = useSales(undefined, date)
   const createDocument = useCreateFiscalDocument()
   const cancelDocument = useCancelFiscalDocument()
 
-  const documents = useMemo(
-    () => fiscalDocuments.data ?? [],
-    [fiscalDocuments.data]
-  )
+  const documents = useMemo(() => fiscalDocuments.data ?? [], [fiscalDocuments.data])
   const completedSales = useMemo(
     () => (sales.data ?? []).filter((sale) => sale.status === "completed"),
     [sales.data]
@@ -414,26 +509,38 @@ export function FiscalDocumentsPage() {
     return grouped
   }, [documents])
 
-  const printableCount = documents.filter((document) => document.status === "ready_to_print").length
-  const draftCount = documents.filter((document) => document.status === "draft").length
-  const cancelledCount = documents.filter((document) => document.status === "cancelled").length
+  function invoiceOf(saleId: string) {
+    return (documentsBySale.get(saleId) ?? []).find(
+      (document) => isRealInvoice(document) && nfceState(document) !== "cancelled"
+    )
+  }
+  function couponOf(saleId: string) {
+    return (documentsBySale.get(saleId) ?? []).find(
+      (document) => document.doc_type === "internal_coupon" && document.status !== "cancelled"
+    )
+  }
 
-  function handleCreateDocument(sale: Sale, docType: FiscalDocumentType) {
+  const salesWithoutInvoice = completedSales.filter((sale) => !invoiceOf(sale.id))
+  const gaps = useSaleFiscalGaps(salesWithoutInvoice.map((sale) => sale.id))
+  const gapsBySale = gaps.data ?? {}
+
+  const invoices = documents.filter(isRealInvoice)
+  const countState = (state: NfceState) => invoices.filter((document) => nfceState(document) === state).length
+  const pendingCount = countState("pending") + countState("rejected")
+
+  function handleCreateCoupon(sale: Sale) {
     void createDocument.mutateAsync({
       sale_id: sale.id,
-      doc_type: docType,
+      doc_type: "internal_coupon",
       series: "1",
-      notes: "Gerado em modo local sem transmissao SEFAZ.",
+      notes: "Cupom interno, sem valor fiscal.",
     })
   }
 
   function handleCancelDocument(document: FiscalDocument) {
-    const reason = window.prompt("Informe o motivo do cancelamento local:")
+    const reason = window.prompt("Informe o motivo do cancelamento do documento local:")
     if (reason === null) return
-    void cancelDocument.mutateAsync({
-      documentId: document.id,
-      reason: reason.trim() || null,
-    })
+    void cancelDocument.mutateAsync({ documentId: document.id, reason: reason.trim() || null })
   }
 
   const isLoading = fiscalDocuments.isLoading || sales.isLoading
@@ -444,38 +551,31 @@ export function FiscalDocumentsPage() {
       <PageHeader
         large
         title="Cupons / NFC-e"
-        description="Controle local de cupons e rascunhos NFC-e sem envio para SEFAZ."
+        description="Notas fiscais das vendas, situação de cada uma e cupons internos."
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => {
-                void fiscalDocuments.refetch()
-                void sales.refetch()
-              }}
-              aria-label="Atualizar documentos fiscais"
-            >
-              <RefreshCw className="size-4" />
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => {
+              void fiscalDocuments.refetch()
+              void sales.refetch()
+              void gaps.refetch()
+            }}
+            aria-label="Atualizar documentos fiscais"
+          >
+            <RefreshCw className="size-4" />
+          </Button>
         }
       />
 
-      <div className="space-y-6 p-6">
+      <div className="space-y-4 p-6">
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-[color:var(--bg-surface)] p-3 shadow-sm">
           <span className="text-sm font-medium">Dia</span>
-          <Input
-                className="w-40"
-                type="date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-              />
+          <Input className="w-40" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </div>
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300">
-          Este módulo ainda opera em modo local. NFC-e criada aqui fica como rascunho e não tem autorização SEFAZ.
-        </div>
+
+        <BranchFiscalBanner branchId={branchId} branchName={branchName} />
 
         {isLoading ? (
           <StateBlock type="loading" title="Carregando documentos fiscais" />
@@ -487,183 +587,160 @@ export function FiscalDocumentsPage() {
           />
         ) : (
           <>
-            <BentoGrid>
-              <MetricCard
-                title="Prontos"
-                value={printableCount}
-                detail="Cupons locais"
-                icon={<ReceiptText className="size-5" />}
-              />
-              <MetricCard
-                title="Rascunhos NFC-e"
-                value={draftCount}
-                detail="Sem envio SEFAZ"
-                icon={<FileText className="size-5" />}
-              />
-              <MetricCard
-                title="Cancelados"
-                value={cancelledCount}
-                detail="Cancelamento local"
-                icon={<Ban className="size-5" />}
-              />
-            </BentoGrid>
+            <MetricGrid
+              metrics={[
+                { title: "NFC-e autorizadas", value: countState("authorized"), detail: "Notas válidas do dia", icon: <CheckCircle2 />, tone: "" },
+                { title: "Processando / rejeitadas", value: pendingCount, detail: "Notas que precisam de atenção", icon: <AlertTriangle />, tone: pendingCount > 0 ? "warning" : "" },
+                { title: "Canceladas", value: countState("cancelled"), detail: "NFC-e canceladas no dia", icon: <Ban />, tone: "" },
+                { title: "Vendas sem NFC-e", value: salesWithoutInvoice.length, detail: "Vendas concluídas ainda sem nota", icon: <ShoppingBag />, tone: "" },
+              ]}
+            />
 
-            <Card className="border bg-white shadow-sm dark:bg-[color:var(--bg-surface)]">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <ReceiptText className="size-5" />
-                  Documentos gerados
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {documents.length === 0 ? (
-                  <StateBlock
-                    title="Nenhum documento gerado"
-                    description="Gere um cupom local ou rascunho NFC-e a partir de uma venda concluida."
-                  />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          <th className="px-4 py-3 font-medium">Número</th>
-                          <th className="px-4 py-3 font-medium">Tipo</th>
-                          <th className="px-4 py-3 font-medium">Cliente</th>
-                          <th className="px-4 py-3 font-medium">Total</th>
-                          <th className="px-4 py-3 font-medium">Status</th>
-                          <th className="px-4 py-3 font-medium">Emissão</th>
-                          <th className="px-4 py-3 font-medium" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {documents.map((document) => (
-                          <tr key={document.id} className="border-b last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800">
-                            <td className="px-4 py-3 font-medium">{documentNumber(document)}</td>
-                            <td className="px-4 py-3">{documentTypeLabel[document.doc_type]}</td>
-                            <td className="px-4 py-3">
-                              {getSnapshotValue(document.customer_snapshot, "name") ||
-                                document.sales?.customer_name ||
-                                "Consumidor final"}
-                            </td>
-                            <td className="px-4 py-3">
-                              {formatCurrency(document.sales?.total_amount ?? 0)}
-                            </td>
-                            <td className="px-4 py-3">
-                              <Badge variant={statusVariant(document.status)}>
-                                {documentStatusLabel[document.status]}
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-3">{formatDateTimeBR(document.issued_at)}</td>
-                            <td className="px-4 py-3">
-                              <div className="flex justify-end gap-2">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => setSelectedDocument(document)}
-                                >
-                                  <Eye className="size-4" />
-                                  Ver
-                                </Button>
-                                {document.status !== "cancelled" ? (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="destructive"
-                                    disabled={cancelDocument.isPending}
-                                    onClick={() => handleCancelDocument(document)}
-                                  >
-                                    <Ban className="size-4" />
-                                    Cancelar
-                                  </Button>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <SectionCard title="Vendas do dia">
+              {completedSales.length === 0 ? (
+                <StateBlock
+                  title="Nenhuma venda concluída"
+                  description="As vendas concluídas no PDV e as contas fechadas aparecem aqui."
+                />
+              ) : (
+                <DataTable head={["Data / hora", "Cliente", "Total", "Nota fiscal", { label: "", className: "text-right" }]}>
+                  {completedSales.map((sale) => {
+                    const invoice = invoiceOf(sale.id)
+                    const coupon = couponOf(sale.id)
+                    const saleGaps = gapsBySale[sale.id] ?? []
+                    return (
+                      <tr key={sale.id} className="border-b last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800">
+                        <td className="px-3 py-2">{formatDateTimeBR(sale.sold_at)}</td>
+                        <td className="px-3 py-2">{sale.customer_name ?? "Consumidor final"}</td>
+                        <td className="px-3 py-2 font-medium">{formatCurrency(sale.total_amount)}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {invoice ? (
+                              documentStateBadge(invoice)
+                            ) : (
+                              <span className="text-muted-foreground">Sem NFC-e</span>
+                            )}
+                            {coupon ? <Badge variant="outline">Cupom interno</Badge> : null}
+                            {!invoice && saleGaps.length > 0 ? (
+                              <span
+                                className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300"
+                                title={saleGaps.map((gap) => `${gap.name}: falta ${gap.missing.join(", ")}`).join("\n")}
+                              >
+                                <AlertTriangle className="size-3.5" />
+                                {saleGaps.length === 1 ? "1 produto sem dados fiscais" : `${saleGaps.length} produtos sem dados fiscais`}
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex justify-end gap-2">
+                            {invoice ? null : (
+                              <Button type="button" size="sm" onClick={() => setEmitSale(sale)}>
+                                <FileText className="size-4" />
+                                Emitir NFC-e
+                              </Button>
+                            )}
+                            {coupon ? null : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={createDocument.isPending}
+                                onClick={() => handleCreateCoupon(sale)}
+                              >
+                                <FilePlus2 className="size-4" />
+                                Cupom
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </DataTable>
+              )}
+            </SectionCard>
 
-            <Card className="border bg-white shadow-sm dark:bg-[color:var(--bg-surface)]">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <ShoppingBag className="size-5" />
-                  Vendas concluidas
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {completedSales.length === 0 ? (
-                  <StateBlock
-                    title="Nenhuma venda concluida"
-                    description="Quando uma venda for concluida no PDV, ela aparecera aqui para gerar o documento local."
-                  />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-muted-foreground">
-                          <th className="px-4 py-3 font-medium">Data / hora</th>
-                          <th className="px-4 py-3 font-medium">Cliente</th>
-                          <th className="px-4 py-3 font-medium">Total</th>
-                          <th className="px-4 py-3 font-medium">Documentos</th>
-                          <th className="px-4 py-3 font-medium" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {completedSales.map((sale) => {
-                          const saleDocuments = documentsBySale.get(sale.id) ?? []
-                          return (
-                            <tr key={sale.id} className="border-b last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800">
-                              <td className="px-4 py-3">{formatDateTimeBR(sale.sold_at)}</td>
-                              <td className="px-4 py-3">
-                                {sale.customer_name ?? "Consumidor final"}
-                              </td>
-                              <td className="px-4 py-3 font-medium">
-                                {formatCurrency(sale.total_amount)}
-                              </td>
-                              <td className="px-4 py-3">
-                                {saleDocuments.length === 0 ? (
-                                  <span className="text-muted-foreground">Nenhum</span>
-                                ) : (
-                                  <div className="flex flex-wrap gap-1">
-                                    {saleDocuments.map((document) => (
-                                      <Badge key={document.id} variant={statusVariant(document.status)}>
-                                        {documentTypeLabel[document.doc_type]}
-                                      </Badge>
-                                    ))}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-3">
-                                <div className="flex justify-end">
-                                  <SaleFiscalActions
-                                    sale={sale}
-                                    documents={saleDocuments}
-                                    creating={createDocument.isPending}
-                                    onCreate={handleCreateDocument}
-                                  />
-                                </div>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <SectionCard title="Documentos do dia">
+              {documents.length === 0 ? (
+                <StateBlock
+                  title="Nenhum documento no dia"
+                  description="As NFC-e emitidas e os cupons internos aparecem aqui."
+                />
+              ) : (
+                <DataTable head={["Número", "Tipo", "Cliente", "Total", "Situação", "Emissão", { label: "", className: "text-right" }]}>
+                  {documents.map((document) => {
+                    const state = isRealInvoice(document) ? nfceState(document) : null
+                    return (
+                      <tr key={document.id} className="border-b last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800">
+                        <td className="px-3 py-2 font-medium">{documentNumber(document)}</td>
+                        <td className="px-3 py-2">{documentTypeLabel[document.doc_type]}</td>
+                        <td className="px-3 py-2">
+                          {getSnapshotValue(document.customer_snapshot, "name") ||
+                            document.sales?.customer_name ||
+                            "Consumidor final"}
+                        </td>
+                        <td className="px-3 py-2">{formatCurrency(document.sales?.total_amount ?? 0)}</td>
+                        <td className="px-3 py-2">
+                          {documentStateBadge(document)}
+                          {state === "rejected" && document.sefaz_rejection_reason ? (
+                            <div className="mt-1 max-w-xs text-xs text-red-700 dark:text-red-300">{document.sefaz_rejection_reason}</div>
+                          ) : null}
+                        </td>
+                        <td className="px-3 py-2">{formatDateTimeBR(document.issued_at)}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex justify-end gap-2">
+                            {document.danfe_url ? (
+                              <Button asChild size="sm" variant="outline">
+                                <a href={document.danfe_url} target="_blank" rel="noreferrer">
+                                  <Printer className="size-4" />
+                                  DANFE
+                                </a>
+                              </Button>
+                            ) : null}
+                            {document.xml_url ? (
+                              <Button asChild size="sm" variant="outline">
+                                <a href={document.xml_url} target="_blank" rel="noreferrer">
+                                  <Download className="size-4" />
+                                  XML
+                                </a>
+                              </Button>
+                            ) : null}
+                            <Button type="button" size="sm" variant="outline" onClick={() => setSelectedDocument(document)}>
+                              <Eye className="size-4" />
+                              Ver
+                            </Button>
+                            {!isRealInvoice(document) && document.status !== "cancelled" ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                disabled={cancelDocument.isPending}
+                                onClick={() => handleCancelDocument(document)}
+                              >
+                                <Ban className="size-4" />
+                                Cancelar
+                              </Button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </DataTable>
+              )}
+            </SectionCard>
           </>
         )}
       </div>
 
-      <FiscalDocumentDialog
-        document={selectedDocument}
-        onClose={() => setSelectedDocument(null)}
+      <FiscalDocumentDialog document={selectedDocument} onClose={() => setSelectedDocument(null)} />
+      <EmitNfceDialog
+        key={emitSale?.id ?? "none"}
+        sale={emitSale}
+        gaps={emitSale ? gapsBySale[emitSale.id] ?? [] : []}
+        hasInvoice={Boolean(emitSale && invoiceOf(emitSale.id))}
+        onClose={() => setEmitSale(null)}
       />
     </>
   )

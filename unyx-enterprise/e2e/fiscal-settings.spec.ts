@@ -9,11 +9,27 @@ const now = "2026-12-17T12:00:00Z"
 let fiscalSaved: Record<string, unknown> | null = null
 let productPosted: Record<string, unknown> | null = null
 let fiscalRow: Record<string, unknown> | null = null
+let branchMissing: string[] | null = null
+
+function sale(id: string, total: number, time: string, customer: string | null = null) {
+  return {
+    id, organization_id: organizationId, branch_id: branchId, cash_session_id: null, post_id: null, user_profile_id: null,
+    employee_id: null, customer_id: null, customer_name: customer, sale_mode: "supermarket", subtotal: total,
+    discount_amount: 0, total_amount: total, status: "completed", sold_at: `${todayLocal()}T${time}:00`, cancelled_at: null,
+    manager_authorization: null, notes: null, created_at: now, updated_at: now,
+  }
+}
+
+function todayLocal() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
 
 test.beforeEach(async ({ page }) => {
   fiscalSaved = null
   productPosted = null
   fiscalRow = null
+  branchMissing = null
   await page.addInitScript(({ userId }) => {
     const t = Math.floor(Date.now() / 1000)
     const token = `${btoa("{\"alg\":\"HS256\",\"typ\":\"JWT\"}")}.${btoa(JSON.stringify({ sub: userId, aud: "authenticated", role: "authenticated", exp: t + 3600, iat: t, email: "dono@example.test", session_id: "test-session" }))}.signature`
@@ -50,8 +66,33 @@ test.beforeEach(async ({ page }) => {
       return route.fulfill({ json: fiscalRow ? [fiscalRow] : [] })
     }
     if (path.endsWith("/rest/v1/rpc/fiscal_branch_status")) {
-      const missing = fiscalRow ? ["provedor de emissão"] : ["configuração fiscal da filial"]
-      return route.fulfill({ json: [{ configured: false, environment: "homologacao", provider: "none", missing }] })
+      const missing = branchMissing ?? (fiscalRow ? ["provedor de emissão"] : ["configuração fiscal da filial"])
+      return route.fulfill({ json: [{ configured: missing.length === 0, environment: "homologacao", provider: "enotas", missing }] })
+    }
+    if (path.endsWith("/rest/v1/sales")) {
+      return route.fulfill({ json: [sale("s-1", 25.5, "09:10", "Maria"), sale("s-2", 12, "10:20"), sale("s-3", 8, "11:30")] })
+    }
+    if (path.endsWith("/rest/v1/fiscal_documents")) {
+      return route.fulfill({
+        json: [{
+          id: "fd-1", organization_id: organizationId, branch_id: branchId, sale_id: "s-1", created_by: null, doc_type: "nfce",
+          status: "ready_to_print", operation_mode: "sefaz_authorized", series: "1", number: 150,
+          fiscal_key: "LOCAL", access_key: "35261211222333000181650010000001501000001501", environment: "homologacao",
+          sefaz_protocol: "135260000000001", sefaz_authorized_at: now, sefaz_rejection_reason: null,
+          danfe_url: "https://example.test/danfe.pdf", xml_url: "https://example.test/nota.xml",
+          issuer_snapshot: {}, customer_snapshot: { name: "Maria" }, totals_snapshot: {}, notes: null, issued_at: now,
+          cancelled_at: null, created_at: now, updated_at: now, sales: { id: "s-1", customer_name: "Maria", total_amount: 25.5, sold_at: now },
+        }],
+      })
+    }
+    if (path.endsWith("/rest/v1/sale_items")) {
+      return route.fulfill({
+        json: [
+          { sale_id: "s-2", product_id: "p-cox", product_name: "Coxinha fictícia", products: { ncm: null, icms_code: "102", tax_origin: 0 } },
+          { sale_id: "s-2", product_id: "p-ref", product_name: "Refrigerante fictício 2L", products: { ncm: "22021000", icms_code: "102", tax_origin: 0 } },
+          { sale_id: "s-3", product_id: "p-ref", product_name: "Refrigerante fictício 2L", products: { ncm: "22021000", icms_code: "102", tax_origin: 0 } },
+        ],
+      })
     }
     if (path.endsWith("/rest/v1/products")) {
       if (request.method() === "POST") {
@@ -143,4 +184,46 @@ test("product gets NCM, origin and CSOSN in the fiscal block", async ({ page }) 
     cest: null,
     icms_rate: null,
   })
+})
+
+test("Cupons / NFC-e shows each sale's invoice, flags products without tax data and checks before emitting", async ({ page }) => {
+  branchMissing = ["CSC da NFC-e"]
+  await page.setViewportSize({ width: 1400, height: 1100 })
+  await page.goto("/app/pos/fiscal")
+
+  await expect(page.getByText("Para emitir NFC-e na filial Loja Centro falta: CSC da NFC-e.")).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole("link", { name: "Configurar" })).toHaveAttribute("href", /\/app\/settings\?aba=fiscal$/)
+  await expect(page.getByTitle("Notas válidas do dia")).toContainText("1")
+  await expect(page.getByTitle("Vendas concluídas ainda sem nota")).toContainText("2")
+
+  // Venda com nota autorizada: sem botão de emitir; nota com DANFE e XML.
+  const maria = page.getByRole("row", { name: /Maria.*R\$\s*25,50/ }).first()
+  await expect(maria).toContainText("Autorizada")
+  await expect(maria.getByRole("button", { name: "Emitir NFC-e" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "DANFE" })).toHaveAttribute("href", "https://example.test/danfe.pdf")
+
+  // Venda com produto sem NCM.
+  const withGap = page.getByRole("row", { name: /R\$\s*12,00/ })
+  await expect(withGap).toContainText("1 produto sem dados fiscais")
+  await withGap.getByRole("button", { name: "Emitir NFC-e" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Configuração da filial incompleta: falta CSC da NFC-e.")
+  await expect(dialog).toContainText("Coxinha fictícia")
+  await expect(dialog).toContainText("falta NCM")
+  await expect(dialog).not.toContainText("Refrigerante fictício 2L")
+  await page.screenshot({ path: "test-results/fiscal-documents-check.png" })
+  await dialog.getByRole("button", { name: "Entendi" }).click()
+
+  await page.screenshot({ path: "test-results/fiscal-documents.png", fullPage: true })
+})
+
+test("with branch and products complete, the check says only the provider connection is missing", async ({ page }) => {
+  branchMissing = []
+  await page.setViewportSize({ width: 1400, height: 1100 })
+  await page.goto("/app/pos/fiscal")
+  await expect(page.getByText("Filial Loja Centro configurada para emitir em homologação", { exact: false })).toBeVisible({ timeout: 20_000 })
+  const clean = page.getByRole("row", { name: /R\$\s*8,00/ })
+  await expect(clean).not.toContainText("sem dados fiscais")
+  await clean.getByRole("button", { name: "Emitir NFC-e" }).click()
+  await expect(page.getByRole("dialog")).toContainText("Tudo certo com a venda e a filial. O envio pelo provedor ainda não foi ligado no Ostrian.")
 })

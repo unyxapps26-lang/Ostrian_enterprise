@@ -5,6 +5,7 @@ import { useAuth } from "@/app/providers/auth-context"
 import {
   getFiscalBranchStatus,
   getFiscalSettings,
+  listSaleFiscalGaps,
   saveFiscalSettings,
   type FiscalSettingsInput,
 } from "@/services/fiscalApi"
@@ -36,5 +37,13 @@ export function useSaveFiscalSettings() {
       await queryClient.invalidateQueries({ queryKey: ["fiscal-branch-status"] })
       toast.success("Configuração fiscal salva.")
     },
+  })
+}
+
+export function useSaleFiscalGaps(saleIds: string[]) {
+  return useQuery({
+    queryKey: ["sale-fiscal-gaps", saleIds],
+    queryFn: () => listSaleFiscalGaps(saleIds),
+    enabled: saleIds.length > 0,
   })
 }

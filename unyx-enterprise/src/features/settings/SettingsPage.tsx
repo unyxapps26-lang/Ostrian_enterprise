@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { useState } from "react"
 import type { FormEvent, ReactNode } from "react"
 import { Bot, Building, CheckCircle2, Circle, Coffee, CreditCard, FileText, Lock, RotateCcw, Settings2, ShieldAlert, Undo2 } from "lucide-react"
@@ -500,7 +500,11 @@ export function SettingsPage() {
   const branches = useBranches()
   const employees = useAllEmployees()
   const orgSettings = useOperationalSettings(null)
-  const [tab, setTab] = useState<Tab>("company")
+  const [searchParams] = useSearchParams()
+  const initialTab = searchParams.get("aba")
+  const [tab, setTab] = useState<Tab>(
+    initialTab === "operation" || initialTab === "fiscal" || initialTab === "plan" || initialTab === "atlas" ? initialTab : "company"
+  )
   const disabled = !canManage(profile)
 
   const steps = [

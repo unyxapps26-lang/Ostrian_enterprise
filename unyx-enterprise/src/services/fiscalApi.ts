@@ -60,3 +60,42 @@ export async function getFiscalBranchStatus(branchId: string): Promise<FiscalBra
   const row = (Array.isArray(data) ? data[0] : data) as FiscalBranchStatus | undefined
   return row ?? null
 }
+
+export interface SaleProductGap {
+  name: string
+  missing: string[]
+}
+
+/**
+ * Itens das vendas que sairiam com erro na NFC-e (sem NCM, origem ou CSOSN/CST).
+ * Devolve só as vendas com problema: { id da venda: itens }.
+ */
+export async function listSaleFiscalGaps(saleIds: string[]): Promise<Record<string, SaleProductGap[]>> {
+  if (saleIds.length === 0) return {}
+  const { data, error } = await supabase
+    .from("sale_items")
+    .select("sale_id, product_id, product_name, products(ncm, icms_code, tax_origin)")
+    .in("sale_id", saleIds)
+  raise(error)
+  type Row = {
+    sale_id: string
+    product_id: string | null
+    product_name: string
+    products: { ncm: string | null; icms_code: string | null; tax_origin: number | null } | null
+  }
+  const result: Record<string, SaleProductGap[]> = {}
+  for (const row of (data ?? []) as unknown as Row[]) {
+    const missing: string[] = []
+    if (!row.product_id || !row.products) missing.push("cadastro do produto")
+    else {
+      if (!row.products.ncm) missing.push("NCM")
+      if (row.products.tax_origin == null) missing.push("origem")
+      if (!row.products.icms_code) missing.push("CSOSN/CST")
+    }
+    if (missing.length === 0) continue
+    const list = (result[row.sale_id] ??= [])
+    // O mesmo produto duas vezes na venda aparece uma vez só.
+    if (!list.some((item) => item.name === row.product_name)) list.push({ name: row.product_name, missing })
+  }
+  return result
+}

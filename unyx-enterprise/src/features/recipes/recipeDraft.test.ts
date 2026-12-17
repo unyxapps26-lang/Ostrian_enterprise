@@ -24,11 +24,14 @@ describe("recipeDraft", () => {
 
   it("explains what is missing", () => {
     expect(hasRecipe(emptyRecipeDraft())).toBe(false)
-    expect(draftToItems(emptyRecipeDraft(), products)).toEqual({ error: "Inclua ao menos um ingrediente." })
-    expect(draftToItems({ ...emptyRecipeDraft(), lines: [newRecipeLine("egg", "")] }, products)).toEqual({ error: "Informe a quantidade de Ovo." })
+    expect(draftToItems(emptyRecipeDraft(), products)).toEqual({ error: "Inclua ao menos um ingrediente.", empty: true })
+    expect(draftToItems({ ...emptyRecipeDraft(), lines: [newRecipeLine("egg", "")] }, products)).toEqual({ error: "Linha 1: informe a quantidade de Ovo." })
     expect(draftToItems({ ...emptyRecipeDraft(), lines: [newRecipeLine("egg", "1"), newRecipeLine("egg", "2")] }, products)).toEqual({
-      error: "Ovo está repetido na ficha.",
+      error: "Linha 2: Ovo já está na ficha.",
     })
+    expect(draftToItems({ ...emptyRecipeDraft(), lines: [newRecipeLine("", "2")] }, products).error).toMatch(/^Linha 1: escolha o ingrediente/)
+    // Ingrediente que não existe mais e sem quantidade: ignorado, não trava o cadastro.
+    expect(draftToItems({ ...emptyRecipeDraft(), lines: [newRecipeLine("gone", "")] }, products)).toEqual({ error: "Inclua ao menos um ingrediente.", empty: true })
     expect(draftToItems({ ...emptyRecipeDraft(), yieldText: "0", lines: [newRecipeLine("egg", "1")] }, products)).toEqual({
       error: "Informe quantas porções a receita rende.",
     })

@@ -59,6 +59,16 @@ export function RecipeLinesEditor({
     .sort((a, b) => Number(a.menu_item !== false) - Number(b.menu_item !== false) || a.name.localeCompare(b.name, "pt-BR"))
     .map((p) => ({ id: p.id, label: p.name, hint: p.unit }))
   const cost = draftCost(draft, productById)
+  const hasIngredients = all.some((p) => p.menu_item === false && p.active !== false)
+
+  /** "Insumo novo": usa a primeira linha vazia ou cria uma linha. */
+  function openQuick() {
+    const empty = draft.lines.find((line) => !line.ingredientId && !line.quantity.trim())
+    if (empty) return setQuickFor(empty.key)
+    const line = newRecipeLine()
+    set({ lines: [...draft.lines, line] })
+    setQuickFor(line.key)
+  }
 
   const set = (patch: Partial<RecipeDraft>) => onChange({ ...draft, ...patch })
   const update = (key: number, patch: Partial<RecipeLine>) =>
@@ -76,11 +86,34 @@ export function RecipeLinesEditor({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium">Ingredientes da receita inteira</span>
-          <Button type="button" size="sm" variant="outline" onClick={() => set({ lines: [...draft.lines, newRecipeLine()] })}>
-            <Plus className="size-3.5" />
-            Ingrediente
-          </Button>
+          <div className="flex gap-1.5">
+            <Button type="button" size="sm" variant="outline" onClick={openQuick}>
+              <PackagePlus className="size-3.5" />
+              Insumo novo
+            </Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => set({ lines: [...draft.lines, newRecipeLine()] })}>
+              <Plus className="size-3.5" />
+              Linha
+            </Button>
+          </div>
         </div>
+        <ol className="grid gap-1 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground sm:grid-cols-3">
+          <li>
+            <strong className="text-foreground">1.</strong> Em "Ingrediente", digite parte do nome e <strong>toque na sugestão</strong> da lista.
+          </li>
+          <li>
+            <strong className="text-foreground">2.</strong> Informe a quantidade usada na receita, na unidade do insumo (ex.: 0,150 kg).
+          </li>
+          <li>
+            <strong className="text-foreground">3.</strong> Não está na lista? <strong>Insumo novo</strong> cadastra na hora (nome, unidade e custo).
+          </li>
+        </ol>
+        {!hasIngredients ? (
+          <Notice>
+            Você ainda não tem insumos cadastrados (ingredientes como carne, queijo, farinha). Use <strong>Insumo novo</strong> aqui
+            ou cadastre em Cardápio → Insumos.
+          </Notice>
+        ) : null}
         <div className="hidden grid-cols-[1fr_7rem_5rem_6rem_4rem] gap-2 px-1 text-[11px] text-muted-foreground sm:grid">
           <span>Ingrediente</span>
           <span>Quantidade</span>
@@ -100,7 +133,7 @@ export function RecipeLinesEditor({
                     items={ingredientOptions}
                     value={line.ingredientId}
                     onChange={(id) => update(line.key, { ingredientId: id })}
-                    placeholder={`Ingrediente ${index + 1}`}
+                    placeholder={`Ingrediente ${index + 1}: digite e escolha`}
                   />
                 </div>
                 <label className="relative">
@@ -166,8 +199,8 @@ export function RecipeLinesEditor({
           )
         })}
         <p className="text-xs text-muted-foreground">
-          Quantidade da receita inteira, na unidade do insumo (ex.: 0,150 kg). A perda cobre limpeza, aparas e cocção, e
-          entra no custo e na baixa do estoque. Falta um insumo? Toque em <PackagePlus className="inline size-3.5" /> na linha.
+          Perda %: o que se perde na limpeza, aparas e cocção (ex.: 20% na batata descascada). Entra no custo e na baixa do estoque.
+          Linhas vazias são ignoradas.
         </p>
       </div>
 

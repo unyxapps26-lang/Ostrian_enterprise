@@ -75,7 +75,7 @@ export function RecipeDialog({
     if (mode === "new" && !newName.trim()) return setError("Dê um nome ao prato novo.")
     if (mode === "new" && !(price > 0)) return setError("Informe o preço de venda do prato novo.")
     const parsed = draftToItems(draft, productById)
-    if ("error" in parsed) return setError(parsed.error ?? null)
+    if (parsed.error) return setError(parsed.error)
     try {
       let target = mode === "existing" ? productId : createdId
       if (!target) {

@@ -73,25 +73,35 @@ export function draftCost(draft: RecipeDraft, productById: Map<string, Pick<Prod
   return recipeCost(lines, yieldPortions > 0 ? yieldPortions : 0)
 }
 
-/** Confere a ficha e devolve o que vai para o banco, ou a mensagem do que falta. */
-export function draftToItems(draft: RecipeDraft, productById: Map<string, Pick<Product, "name">>) {
-  const yieldPortions = parseNumber(draft.yieldText)
-  if (!(yieldPortions > 0)) return { error: "Informe quantas porções a receita rende." }
-  const lines = filledLines(draft)
-  if (lines.length === 0) return { error: "Inclua ao menos um ingrediente." }
+/**
+ * Confere a ficha e devolve o que vai para o banco, ou a mensagem do que falta.
+ * Linha sem ingrediente escolhido e sem quantidade é ignorada. empty = nenhuma linha usável
+ * (no cadastro do prato a ficha é opcional e fica para depois).
+ */
+export function draftToItems(
+  draft: RecipeDraft,
+  productById: Map<string, Pick<Product, "name">>
+): { yieldPortions?: number; items?: Array<{ ingredient_id: string; quantity: number; waste_pct: number }>; error?: string; empty?: boolean } {
   const seen = new Set<string>()
   const items: Array<{ ingredient_id: string; quantity: number; waste_pct: number }> = []
-  for (const line of lines) {
+  for (const [index, line] of draft.lines.entries()) {
     const ingredient = productById.get(line.ingredientId)
-    if (!ingredient) return { error: "Escolha o ingrediente de cada linha." }
-    if (seen.has(line.ingredientId)) return { error: `${ingredient.name} está repetido na ficha.` }
+    if (!ingredient && !line.quantity.trim()) continue
+    const where = `Linha ${index + 1}`
+    if (!ingredient) {
+      return { error: `${where}: escolha o ingrediente na lista (digite parte do nome e toque na sugestão) ou cadastre com "Insumo novo".` }
+    }
+    if (seen.has(line.ingredientId)) return { error: `${where}: ${ingredient.name} já está na ficha.` }
     seen.add(line.ingredientId)
     const quantity = parseNumber(line.quantity)
-    if (!(quantity > 0)) return { error: `Informe a quantidade de ${ingredient.name}.` }
+    if (!(quantity > 0)) return { error: `${where}: informe a quantidade de ${ingredient.name}.` }
     const waste = line.waste.trim() ? parseNumber(line.waste) : 0
-    if (Number.isNaN(waste) || waste < 0 || waste > 90) return { error: `A perda de ${ingredient.name} deve ficar entre 0 e 90%.` }
+    if (Number.isNaN(waste) || waste < 0 || waste > 90) return { error: `${where}: a perda de ${ingredient.name} deve ficar entre 0 e 90%.` }
     items.push({ ingredient_id: line.ingredientId, quantity, waste_pct: waste })
   }
+  if (items.length === 0) return { error: "Inclua ao menos um ingrediente.", empty: true }
+  const yieldPortions = parseNumber(draft.yieldText)
+  if (!(yieldPortions > 0)) return { error: "Informe quantas porções a receita rende." }
   return { yieldPortions, items }
 }
 

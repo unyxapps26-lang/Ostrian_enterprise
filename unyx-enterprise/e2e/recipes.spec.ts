@@ -92,7 +92,7 @@ test("restaurant builds a recipe with live cost and sends it to the database", a
   const dialog = page.getByRole("dialog")
   await dialog.getByPlaceholder("Busque o prato do cardápio").fill("Batata fr")
   await page.getByRole("button", { name: "Batata frita", exact: true }).click()
-  await dialog.getByPlaceholder("Ingrediente 1").fill("congel")
+  await dialog.getByPlaceholder("Ingrediente 1: digite e escolha").fill("congel")
   await page.getByRole("button", { name: "Batata congelada · kg" }).click()
   await dialog.getByLabel("Quantidade do ingrediente 1").fill("0,25")
   await dialog.getByLabel("Perda do ingrediente 1").fill("20")
@@ -117,7 +117,7 @@ test("recipe comes before the dish: the new dish is registered with the recipe c
   const dialog = page.getByRole("dialog")
   await dialog.getByRole("radio", { name: "Prato novo" }).click()
   await dialog.getByPlaceholder("Ex.: Parmegiana da casa").fill("Burger duplo")
-  await dialog.getByPlaceholder("Ingrediente 1").fill("Carne")
+  await dialog.getByPlaceholder("Ingrediente 1: digite e escolha").fill("Carne")
   await page.getByRole("button", { name: "Carne moída · kg" }).click()
   await dialog.getByLabel("Quantidade do ingrediente 1").fill("0,3")
   // 0,3 kg x R$ 40 = R$ 12 por porção; CMV alvo 30% → R$ 40,00.

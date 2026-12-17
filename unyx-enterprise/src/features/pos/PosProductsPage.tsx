@@ -1177,13 +1177,15 @@ export function PosProductsPage() {
     const withSteps = itemType === "dish" || itemType === "pizza"
     const recipeToSave = withSteps && recipeTouched && hasRecipe(recipeDraft)
     const byId = new Map(allProducts.map((p) => [p.id, p]))
-    const parsedRecipe = recipeToSave ? draftToItems(recipeDraft, byId) : null
+    const checkedRecipe = recipeToSave ? draftToItems(recipeDraft, byId) : null
+    // Ficha sem nenhuma linha usável: é opcional, o item salva sem ela.
+    const parsedRecipe = checkedRecipe?.empty ? null : checkedRecipe
     if (withSteps) {
       if (!productForm.name.trim()) {
         setWizardStep("item")
         return setFormError("Dê um nome ao item.")
       }
-      if (parsedRecipe && "error" in parsedRecipe) {
+      if (parsedRecipe?.error) {
         setWizardStep("recipe")
         return setFormError(parsedRecipe.error ?? null)
       }
@@ -1221,7 +1223,7 @@ export function PosProductsPage() {
         // Se a ficha falhar, tentar de novo atualiza o item em vez de cadastrar outro.
         setEditingProduct(created)
       }
-      if (parsedRecipe && !("error" in parsedRecipe) && productId) {
+      if (parsedRecipe?.items && productId) {
         await saveRecipe.mutateAsync({
           productId,
           yieldPortions: parsedRecipe.yieldPortions!,

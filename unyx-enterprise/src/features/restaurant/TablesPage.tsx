@@ -45,8 +45,10 @@ import { Field, FormError } from "../erp/ui"
 import { OnlineOrdersPanel } from "./OnlineOrdersPanel"
 import { OpenOrderDialog, type OpenInput } from "./OpenOrderDialog"
 import { ReservationsDialog } from "./ReservationsDialog"
+import { OccupancyBar, TILE_GRID, TableLegend, TableTile } from "./TableTiles"
+import { groupByArea, tileState, type TileState } from "./tableTileState"
 import { TableOrderDialog, type TableDialogMode } from "./TableOrderDialog"
-import { dayRange, holdStartsAt, isHoldingTable, localDateInput, seatReservation, timeOf, upcomingByTable } from "./reservations"
+import { dayRange, localDateInput, seatReservation, upcomingByTable } from "./reservations"
 import { draftCount } from "./tableDraft"
 import {
   elapsedLabel,
@@ -147,6 +149,12 @@ export function TablesPage() {
   const ready = allItems.filter((item) => item.status === "ready").length
   const bills = orderList.filter((order) => order.status === "bill_requested").length
   const occupied = tableList.filter((t) => byTable.has(t.id)).length
+  const areas = useMemo(() => groupByArea(tableList), [tableList])
+  const tileCounts: Record<TileState, number> = { free: 0, occupied: 0, ready: 0, bill: 0, held: 0 }
+  for (const t of tableList) {
+    const order = byTable.get(t.id)
+    tileCounts[tileState(order, order ? undefined : nextReservation.get(t.id), now)] += 1
+  }
   // Pratos prontos esperando o garçom buscar na cozinha (passe ou janela).
   const readyToPick = orderList
     .map((order) => ({ order, items: order.table_order_items.filter((item) => item.status === "ready") }))
@@ -320,7 +328,11 @@ export function TablesPage() {
 
             {show("table") ? (
               <section className="space-y-2">
-                <SectionTitle icon={<Users className="size-4" />} title="Salão" detail={`${occupied} de ${tableList.length} ocupadas`} />
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <SectionTitle icon={<Users className="size-4" />} title="Salão" detail="" />
+                  {tableList.length > 0 ? <OccupancyBar occupied={occupied} total={tableList.length} /> : null}
+                  {tableList.length > 0 ? <TableLegend counts={tileCounts} /> : null}
+                </div>
                 {tableList.length === 0 ? (
                   <div className="space-y-3 rounded-xl border border-dashed p-6 text-center">
                     <StateBlock
@@ -339,107 +351,49 @@ export function TablesPage() {
                     ) : null}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-                    {tableList.map((table) => {
-                      const order = byTable.get(table.id)
-                      const state = tableState(order)
-                      const readyCount = order?.table_order_items.filter((i) => i.status === "ready").length ?? 0
-                      const unsent = order ? draftCount(order.id) : 0
-                      const reservation = order ? undefined : nextReservation.get(table.id)
-                      const held = reservation ? isHoldingTable(reservation, now) : false
-                      return (
-                        <div
-                          key={table.id}
-                          className={cn("flex min-h-24 flex-col rounded-xl border-2 p-2.5 text-left transition hover:shadow-md", STATE_STYLE[state].card)}
-                        >
-                          <div className="flex items-baseline justify-between gap-1">
-                            <span className="text-lg font-semibold">{table.label}</span>
-                            <span className="text-[11px] text-muted-foreground">{STATE_STYLE[state].label}</span>
-                          </div>
-                          {order ? (
-                            <div className="mt-auto space-y-0.5 text-xs">
-                              <div className="flex justify-between">
-                                <span>
-                                  <Users className="mr-1 inline size-3" />
-                                  {order.guests}
-                                </span>
-                                <span>{elapsedLabel(minutesSince(order.opened_at, now))}</span>
-                              </div>
-                              <div className="flex justify-between font-medium">
-                                <span>{readyCount > 0 ? `${readyCount} pronto${readyCount > 1 ? "s" : ""}` : ""}</span>
-                                {showValues ? <span>{formatBRL(orderSubtotal(order))}</span> : null}
-                              </div>
-                              <UnsentBadge count={unsent} />
-                            </div>
-                          ) : reservation ? (
-                            <div
-                              className={cn(
-                                "mt-auto rounded px-1.5 py-0.5 text-xs font-medium",
-                                held
-                                  ? "bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950"
-                                  : "bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-200"
-                              )}
-                            >
-                              <CalendarClock className="mr-1 inline size-3" />
-                              Reservada {timeOf(reservation.reserved_for)} · {reservation.customer_name}
-                              <span className="block text-[11px] font-normal opacity-85">
-                                {held
-                                  ? "Mesa guardada: não aceita outros pedidos"
-                                  : `Livre para outros até ${timeOf(holdStartsAt(reservation).toISOString())}`}
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="mt-auto text-xs text-muted-foreground">
-                              {table.area ? `${table.area} · ` : ""}
-                              {table.seats} lugares
-                            </div>
-                          )}
-                          {order ? (
-                            <OrderCardActions
-                              label={`Mesa ${table.label}`}
-                              onOrder={() => setSelection({ id: order.id, mode: "order" })}
-                              onDetails={() => setSelection({ id: order.id, mode: "details" })}
-                            />
-                          ) : held && reservation ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="mt-2 h-8 w-full"
-                              aria-label={`Chegou ${reservation.customer_name} na mesa ${table.label}`}
-                              disabled={seatingId !== null}
-                              onClick={() => void seatHere(reservation, table.id)}
-                            >
-                              <CalendarClock className="size-4" />
-                              {seatingId === reservation.id ? "Abrindo..." : `Chegou ${reservation.customer_name.split(" ")[0]}`}
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="mt-2 h-8 w-full bg-white/70 dark:bg-slate-900/60"
-                              aria-label={`Abrir mesa ${table.label}`}
-                              onClick={() => setOpening({ type: "table", table })}
-                            >
-                              <Plus className="size-4" />
-                              Abrir mesa
-                            </Button>
-                          )}
+                  <div className="space-y-4">
+                    {areas.map(({ area, tables: list }) => (
+                      <div key={area || "sem-area"} className="space-y-2">
+                        {areas.length > 1 ? (
+                          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{area || "Sem área"}</h3>
+                        ) : null}
+                        <div className={TILE_GRID}>
+                          {list.map((table) => {
+                            const order = byTable.get(table.id)
+                            const reservation = order ? undefined : nextReservation.get(table.id)
+                            return (
+                              <TableTile
+                                key={table.id}
+                                table={table}
+                                order={order}
+                                reservation={reservation}
+                                now={now}
+                                showValues={showValues}
+                                seating={seatingId !== null && seatingId === reservation?.id}
+                                seatDisabled={seatingId !== null}
+                                onOpen={() => setOpening({ type: "table", table })}
+                                onOrder={() => order && setSelection({ id: order.id, mode: "order" })}
+                                onDetails={() => order && setSelection({ id: order.id, mode: "details" })}
+                                onSeat={() => reservation && void seatHere(reservation, table.id)}
+                              />
+                            )
+                          })}
                         </div>
-                      )
-                    })}
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
             ) : null}
 
+            <div className={cn("grid gap-6", show("counter") && show("pickup") && "lg:grid-cols-2")}>
             {show("counter") ? (
               <section className="space-y-2">
                 <SectionTitle icon={<Store className="size-4" />} title="Balcão" detail="Cliente pede, aguarda a senha e retira no balcão" />
                 {counter.length === 0 ? (
                   <EmptyLane text="Nenhum pedido de balcão." action="Novo balcão" onAction={() => setOpening({ type: "counter", table: null })} />
                 ) : (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+                  <div className={TILE_GRID}>
                     {counter.map((order) => {
                       const status = takeawayStatus(order)
                       const isReady = status === "Pronto"
@@ -483,7 +437,7 @@ export function TablesPage() {
                 {pickup.length === 0 ? (
                   <EmptyLane text="Nenhum pedido para retirada." action="Nova retirada" onAction={() => setOpening({ type: "pickup", table: null })} />
                 ) : (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2.5">
                     {pickup.map((order) => {
                       const status = takeawayStatus(order)
                       const left = order.pickup_at ? minutesUntil(order.pickup_at, now) : null
@@ -527,7 +481,7 @@ export function TablesPage() {
                 )}
               </section>
             ) : null}
-
+            </div>
           </>
         )}
       </div>
@@ -589,7 +543,7 @@ function SectionTitle({ icon, title, detail }: { icon: React.ReactNode; title: s
 
 function EmptyLane({ text, action, onAction }: { text: string; action: string; onAction: () => void }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+    <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed bg-[color:var(--bg-surface)]/60 px-4 py-3 text-sm text-muted-foreground">
       {text}
       <Button type="button" size="sm" variant="outline" onClick={onAction}>
         <Plus className="size-4" />

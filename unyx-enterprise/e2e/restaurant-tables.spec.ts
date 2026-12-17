@@ -512,9 +512,9 @@ test("reservation shows on the table and seats the guests when they arrive", asy
     await mockRestaurant(page, calls)
     await page.setViewportSize({ width: 1400, height: 1000 })
     await page.goto("/app/pos/tables")
-    await expect(page.getByText(/Reservada \d\d:\d\d · Família Souza/)).toBeVisible({ timeout: 20_000 })
-    // Reserva daqui a 1 h: a mesa já está guardada e não abre comanda para outra pessoa.
-    await expect(page.getByText("Mesa guardada: não aceita outros pedidos")).toBeVisible()
+    // Reserva daqui a 1 h: a mesa já está guardada (Reservada) e não abre comanda para outra pessoa.
+    await expect(page.getByText("Família Souza").first()).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText("Reservada", { exact: true }).first()).toBeVisible()
     await expect(page.getByRole("button", { name: "Abrir mesa 2" })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Chegou Família Souza na mesa 2" })).toBeVisible()
 

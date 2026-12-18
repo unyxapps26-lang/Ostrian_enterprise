@@ -27,10 +27,12 @@ import {
   useOperationalSettings,
   useOrganization,
   useSaveOperationalSettings,
+  useSetRetailSalesMode,
   useUpdateOrganization,
 } from "@/hooks/useUnyxData"
 import { documentError, formatDocument, onlyDigits } from "@/lib/document"
 import { formatDateBR } from "@/lib/format"
+import { SALES_MODE_OPTIONS } from "@/lib/salesMode"
 import { cn } from "@/lib/utils"
 import type { Branch, BusinessSegment, OperationalSettings, Organization, UserProfile } from "@/types/domain"
 
@@ -41,7 +43,7 @@ import { FiscalSettingsTab } from "./FiscalSettingsTab"
 type Tab = "company" | "operation" | "fiscal" | "plan" | "atlas"
 
 const segmentLabel: Record<BusinessSegment, string> = {
-  retail_store: "Loja de varejo",
+  retail_store: "Atacado / Varejo",
   supermarket: "Supermercado",
   restaurant: "Restaurante",
   pharmacy: "Farmácia",
@@ -178,6 +180,7 @@ function CompanyTab({ organization, disabled }: { organization: Organization; di
   }
 
   return (
+    <div className="space-y-4">
     <SectionCard title="Dados da empresa">
       <form className="space-y-4" onSubmit={(e) => void submit(e)}>
         {disabled ? <ReadOnlyNotice /> : null}
@@ -216,6 +219,55 @@ function CompanyTab({ organization, disabled }: { organization: Organization; di
           {update.isPending ? "Salvando..." : "Salvar dados da empresa"}
         </Button>
       </form>
+    </SectionCard>
+    {organization.segment === "retail_store" ? <SalesModeCard organization={organization} disabled={disabled} /> : null}
+    </div>
+  )
+}
+
+/** Atacado/Varejo: como a loja vende. Muda o PDV (canal Atacado) e cria a tabela "Atacado" quando precisa. */
+function SalesModeCard({ organization, disabled }: { organization: Organization; disabled: boolean }) {
+  const save = useSetRetailSalesMode()
+  const current = organization.sales_mode ?? null
+  return (
+    <SectionCard title="Como a loja vende">
+      <div className="space-y-3">
+        {!current ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            Ainda não definido. Escolha uma opção para o PDV e as tabelas de preço ficarem do jeito da sua loja.
+          </p>
+        ) : null}
+        <div className="grid gap-2 sm:grid-cols-3">
+          {SALES_MODE_OPTIONS.map((option) => {
+            const active = current === option.value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                disabled={disabled || save.isPending}
+                aria-pressed={active}
+                onClick={() => {
+                  if (!active) save.mutate(option.value)
+                }}
+                className={cn(
+                  "rounded-lg border p-3 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-60",
+                  active
+                    ? "border-[color:var(--primary)] bg-[color:var(--primary)]/10 ring-1 ring-[color:var(--primary)]"
+                    : "border-[color:var(--border-soft)] hover:border-[color:var(--primary)]/40"
+                )}
+              >
+                <span className="block font-semibold">{option.label}</span>
+                <span className="mt-1 block text-xs text-muted-foreground">{option.description}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {disabled
+            ? "Só o proprietário muda o modo de venda."
+            : "No atacado, o PDV passa a mostrar o canal Atacado e a tabela de preço \"Atacado\" é criada em Comercial › Tabelas de preço."}
+        </p>
+      </div>
     </SectionCard>
   )
 }

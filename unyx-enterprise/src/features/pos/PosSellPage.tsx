@@ -68,6 +68,8 @@ import { formatCurrency, formatDateTimeBR } from "@/lib/format"
 import { canAccessUser } from "@/lib/permissions"
 import { setSelectedCashSessionId as persistSelectedCashSessionId } from "@/lib/posSession"
 import { creditProblem } from "@/lib/credit"
+import { defaultSaleChannel, showsChannelChoice } from "@/lib/salesMode"
+import { isPathInSegment } from "@/lib/segmentFeatures"
 import { getCustomerCredit, posAttachCommercial } from "@/services/erpApi"
 import { formatCep, lookupCep } from "@/services/viaCep"
 import { PaymentLines, ShortcutKey } from "@/features/pos/PaymentLines"
@@ -105,7 +107,7 @@ const textareaClass =
 const heldSalesStorageKey = "unyx-pos-held-sales-v1"
 
 const saleModeLabel: Record<BusinessSegment, string> = {
-  retail_store: "Varejo",
+  retail_store: "Atacado / Varejo",
   supermarket: "Supermercado",
   restaurant: "Restaurante",
   pharmacy: "Farmacia",
@@ -478,9 +480,12 @@ export function PosSellPage({
   const organizationMode = organization.data?.segment ?? "retail_store"
 
   const saleMode = organizationMode
+  // Produção (padaria, cozinha) é só de alimentação: no Atacado/Varejo a aba não aparece.
   const canOpenProduction = Boolean(
-    profile && canAccessUser(profile, "production_orders")
+    profile && canAccessUser(profile, "production_orders") && isPathInSegment(organizationMode, "/app/pos/production")
   )
+  const salesMode = organization.data?.sales_mode ?? null
+  const channelChoice = showsChannelChoice(organizationMode, salesMode)
 
   const [search, setSearch] = useState("")
   const [workspace, setWorkspace] = useState<PosWorkspace>(initialWorkspace)
@@ -494,7 +499,11 @@ export function PosSellPage({
   const [selectedCartItemKey, setSelectedCartItemKey] = useState("")
   const [customerName, setCustomerName] = useState(initialDraft.customerName)
   const [selectedCustomerId, setSelectedCustomerId] = useState(initialDraft.selectedCustomerId)
-  const [saleChannel, setSaleChannel] = useState<"retail" | "wholesale">("retail")
+  const [saleChannelChoice, setSaleChannel] = useState<"retail" | "wholesale" | null>(null)
+  // Sem escolha no PDV, vale o modo de venda da loja (só atacado começa em Atacado).
+  const saleChannel: "retail" | "wholesale" = channelChoice
+    ? saleChannelChoice ?? defaultSaleChannel(organizationMode, salesMode)
+    : defaultSaleChannel(organizationMode, salesMode)
   const [creditEnabled, setCreditEnabled] = useState(false)
   const [creditInstallments, setCreditInstallments] = useState("1")
   const [creditInterval, setCreditInterval] = useState("30")
@@ -868,7 +877,7 @@ export function PosSellPage({
     setDeliveryEnabled(false)
     setDeliveryForm(emptyDeliveryForm())
     setPayments([])
-    setSaleChannel("retail")
+    setSaleChannel(null)
     setCreditEnabled(false)
     setCreditInstallments("1")
     setCreditInterval("30")
@@ -3197,17 +3206,23 @@ export function PosSellPage({
 
             <div className="grid gap-2 rounded-lg border p-3 text-sm">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">Canal</span>
-                <Select
-                  aria-label="Canal da venda"
-                  className="w-36"
-                  value={saleChannel}
-                  onValueChange={(value) => setSaleChannel(value as "retail" | "wholesale")}
-                  options={[
-                    { value: "retail", label: "Varejo" },
-                    { value: "wholesale", label: "Atacado" },
-                  ]}
-                />
+                {channelChoice ? (
+                  <>
+                    <span className="font-medium">Canal</span>
+                    <Select
+                      aria-label="Canal da venda"
+                      className="w-36"
+                      value={saleChannel}
+                      onValueChange={(value) => setSaleChannel(value as "retail" | "wholesale")}
+                      options={[
+                        { value: "retail", label: "Varejo" },
+                        { value: "wholesale", label: "Atacado" },
+                      ]}
+                    />
+                  </>
+                ) : saleChannel === "wholesale" ? (
+                  <span className="font-medium">Venda de atacado</span>
+                ) : null}
                 <label className="ml-auto flex items-center gap-2">
                   <input
                     type="checkbox"

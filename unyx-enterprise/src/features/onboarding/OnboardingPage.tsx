@@ -13,15 +13,21 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { completeCurrentUserOnboarding } from "@/services/unyxApi"
-import type { BusinessSegment } from "@/types/domain"
+import { SALES_MODE_OPTIONS } from "@/lib/salesMode"
+import { cn } from "@/lib/utils"
+import { completeCurrentUserOnboarding, setRetailSalesMode } from "@/services/unyxApi"
+import type { BusinessSegment, SalesMode } from "@/types/domain"
 
-const segmentOptions: Array<{ value: BusinessSegment; label: string }> = [
-  { value: "supermarket", label: "Supermercado" },
-  { value: "retail_store", label: "Atacado / Varejo" },
-  { value: "restaurant", label: "Restaurante" },
-  { value: "pharmacy", label: "Farmácia" },
-  { value: "other", label: "Outro" },
+const segmentOptions: Array<{ value: BusinessSegment; label: string; description: string }> = [
+  { value: "supermarket", label: "Supermercado", description: "Frente de caixa, setores, cartazes de oferta e produção (padaria, açougue)." },
+  {
+    value: "retail_store",
+    label: "Atacado / Varejo",
+    description: "Lojas, atacados, atacarejos e distribuidoras: PDV, estoque, compras, tabelas de preço e orçamentos.",
+  },
+  { value: "restaurant", label: "Restaurante", description: "Mesas e comandas, cozinha, cardápio digital, delivery e fichas técnicas." },
+  { value: "pharmacy", label: "Farmácia", description: "Em preparação: por enquanto só a base (filiais, equipe e configurações)." },
+  { value: "other", label: "Outro", description: "Em preparação: por enquanto só a base (filiais, equipe e configurações)." },
 ]
 
 export function OnboardingPage() {
@@ -42,6 +48,7 @@ export function OnboardingPage() {
     tradeName: "",
     document: "",
     segment: "" as BusinessSegment | "",
+    salesMode: "" as SalesMode | "",
     branchName: "Loja principal",
     city: "",
     state: "",
@@ -69,6 +76,11 @@ export function OnboardingPage() {
       return
     }
 
+    if (form.segment === "retail_store" && !form.salesMode) {
+      setSubmitError("Escolha como a loja vende: varejo, atacado ou os dois.")
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
@@ -83,6 +95,11 @@ export function OnboardingPage() {
         state: form.state.trim() || null,
         address: form.address.trim() || null,
       })
+
+      // A empresa já existe: se gravar o modo de venda falhar, o Início pede de novo.
+      if (form.segment === "retail_store" && form.salesMode) {
+        await setRetailSalesMode(form.salesMode).catch(() => undefined)
+      }
 
       await refreshProfile()
     } catch (onboardingError) {
@@ -190,7 +207,8 @@ export function OnboardingPage() {
                     options={segmentOptions}
                   />
                   <span className="block text-xs text-slate-500 dark:text-slate-400">
-                    Escolha com atenção: o segmento não pode ser trocado depois. Telas e módulos são feitos para ele.
+                    {segmentOptions.find((option) => option.value === form.segment)?.description ??
+                      "Escolha com atenção: o segmento não pode ser trocado depois. Telas e módulos são feitos para ele."}
                   </span>
                 </label>
 
@@ -203,6 +221,34 @@ export function OnboardingPage() {
                   />
                 </label>
               </div>
+
+              {form.segment === "retail_store" ? (
+                <fieldset className="space-y-2 text-sm">
+                  <legend className="font-medium">Como a loja vende?</legend>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {SALES_MODE_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={form.salesMode === option.value}
+                        onClick={() => update("salesMode", option.value)}
+                        className={cn(
+                          "rounded-lg border p-3 text-left transition",
+                          form.salesMode === option.value
+                            ? "border-[color:var(--primary)] bg-[color:var(--primary)]/10 ring-1 ring-[color:var(--primary)]"
+                            : "border-slate-200 hover:border-slate-400 dark:border-slate-700"
+                        )}
+                      >
+                        <span className="block font-semibold">{option.label}</span>
+                        <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{option.description}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <span className="block text-xs text-slate-500 dark:text-slate-400">
+                    Dá para mudar depois em Configurações.
+                  </span>
+                </fieldset>
+              ) : null}
 
               <div className="grid gap-3 sm:grid-cols-[1fr_96px]">
                 <label className="space-y-1 text-sm">

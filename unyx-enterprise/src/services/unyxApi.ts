@@ -86,6 +86,7 @@ import type {
   ProductionOrderStatus,
   Sale,
   SaleItem,
+  SalesMode,
   SalePayment,
   Schedule,
   ScheduleStatus,
@@ -822,6 +823,12 @@ export async function completeCurrentUserOnboarding(input: OnboardingProfileInpu
   }
 
   return data as string
+}
+
+/** Atacado/Varejo: grava como a loja vende; no atacado cria a tabela de preço "Atacado" se faltar. */
+export async function setRetailSalesMode(mode: SalesMode) {
+  const { error } = await supabase.rpc("set_retail_sales_mode", { p_mode: mode })
+  if (error) throw new Error(error.message)
 }
 
 export async function getOrganization(organizationId: string) {

@@ -2,6 +2,7 @@
 // (supabase/segment_lock.sql); aqui ele decide menu, busca, atalhos e acesso às rotas.
 //
 // Regra: tudo o que foi construído até 2026-12 nasceu para supermercado e fica ligado a ele.
+// Restaurante (2026-12-12) e Atacado/Varejo (2026-12-18) já foram adaptados.
 // Uma tela só passa a valer para outro segmento quando for adaptada: acrescente o segmento
 // na linha dela em ROUTE_SEGMENTS. Rota que não está na lista é só do supermercado.
 // Vale o prefixo mais longo: "/app/pos" libera o PDV, "/app/pos/coins" pode restringir de novo.
@@ -13,8 +14,14 @@ export const ALL_SEGMENTS: BusinessSegment[] = ["supermarket", "retail_store", "
 /** Base comum: conta, empresa, equipe e configurações. Vale para todos os segmentos. */
 const SHARED = ALL_SEGMENTS
 
-/** Telas já adaptadas ao restaurante (2026-12-12): operação, PDV com cozinha, gestão e relatórios. */
+/** Telas de loja usadas pelos três segmentos já adaptados: operação, PDV, gestão e relatórios. */
+const STORES: BusinessSegment[] = ["supermarket", "retail_store", "restaurant"]
+
+/** Só alimentação (supermercado e restaurante): fichas técnicas e produção. */
 const FOOD: BusinessSegment[] = ["supermarket", "restaurant"]
+
+/** Lojas que vendem mercadoria (supermercado e Atacado/Varejo): cartazes de oferta. */
+const MERCHANDISE: BusinessSegment[] = ["supermarket", "retail_store"]
 
 const SUPERMARKET_ONLY: BusinessSegment[] = ["supermarket"]
 
@@ -31,40 +38,43 @@ const ROUTE_SEGMENTS: Array<[prefix: string, segments: BusinessSegment[]]> = [
   ["/app/users", SHARED],
 
   // Operação
-  ["/app/dashboard", FOOD],
-  ["/app/allocation", FOOD],
-  ["/app/operations", FOOD],
-  ["/app/break-room", FOOD],
-  ["/app/alerts", FOOD],
-  ["/app/schedules", FOOD],
-  ["/app/checklists", FOOD],
-  ["/app/notes", FOOD],
-  ["/app/forms", FOOD],
-  ["/app/customers", FOOD],
-  ["/app/staff", FOOD],
+  ["/app/dashboard", STORES],
+  ["/app/allocation", STORES],
+  ["/app/operations", STORES],
+  ["/app/break-room", STORES],
+  ["/app/alerts", STORES],
+  ["/app/schedules", STORES],
+  ["/app/checklists", STORES],
+  ["/app/notes", STORES],
+  ["/app/forms", STORES],
+  ["/app/customers", STORES],
+  ["/app/staff", STORES],
 
-  // Vendas: PDV (com mesas, meio a meio e produção da cozinha), caixa, cardápio e pedidos
-  ["/app/pos", FOOD],
+  // Vendas: PDV, caixa, produtos, encomendas, cartazes e vendas; mesas/cozinha só no restaurante
+  ["/app/pos", STORES],
   ["/app/pos/coins", SUPERMARKET_ONLY],
-  ["/app/pos/posters", SUPERMARKET_ONLY],
+  ["/app/pos/production", FOOD],
+  ["/app/pos/posters", MERCHANDISE],
   ["/app/pos/tables", RESTAURANT_ONLY],
   ["/app/pos/kitchen", RESTAURANT_ONLY],
-  ["/app/deliveries", FOOD],
+  ["/app/pos/delivery", RESTAURANT_ONLY],
+  ["/app/deliveries", STORES],
 
   // Gestão e relatórios
-  ["/app/finance", FOOD],
-  ["/app/stock", FOOD],
+  ["/app/finance", STORES],
+  ["/app/stock", STORES],
   ["/app/recipes", FOOD],
-  ["/app/purchases", FOOD],
-  ["/app/suppliers", FOOD],
-  ["/app/commercial", FOOD],
-  ["/app/reports", FOOD],
+  ["/app/purchases", STORES],
+  ["/app/suppliers", STORES],
+  ["/app/commercial", STORES],
+  ["/app/reports", STORES],
+  // Atacado/Varejo entra quando a matriz retail_store v1 existir (Fase 4).
   ["/app/imo", FOOD],
-  ["/app/audit", FOOD],
-  ["/app/comms", FOOD],
-  ["/app/game", FOOD],
-  ["/app/academy", FOOD],
-  ["/app/ai", FOOD],
+  ["/app/audit", STORES],
+  ["/app/comms", STORES],
+  ["/app/game", STORES],
+  ["/app/academy", STORES],
+  ["/app/ai", STORES],
 ]
 
 const DEFAULT_SEGMENTS: BusinessSegment[] = SUPERMARKET_ONLY

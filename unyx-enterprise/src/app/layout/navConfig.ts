@@ -212,8 +212,21 @@ const restaurantDescriptions: Record<string, string> = {
   "/app/stock": "Insumos por depósito, movimentações, validade e inventário.",
 }
 
+/** No Atacado/Varejo as telas falam de loja: venda, estoque, tabela de preço e cliente empresa. */
+const retailDescriptions: Record<string, string> = {
+  "/app": "Vendas do dia, estoque baixo, orçamentos e atalhos.",
+  "/app/pos/sell": "Venda no caixa: leitor de código de barras, cliente, desconto e venda a prazo.",
+  "/app/pos/products": "Produtos com código de barras, preço, custo, estoque mínimo e embalagens (caixa, fardo).",
+  "/app/pos/orders": "Encomendas e pedidos reservados para o cliente retirar.",
+  "/app/customers": "Clientes pessoa física e empresa, limite de crédito e tabela de preço.",
+  "/app/commercial": "Orçamentos, tabelas de preço de varejo e atacado, devoluções, metas e comissões.",
+  "/app/stock": "Saldos por depósito, movimentações, lotes, validade, inventário e transferências.",
+  "/app/checklists": "Abertura e fechamento da loja, recebimento de mercadoria e vitrine.",
+}
+
 export function navItemDescription(to: string, segment?: BusinessSegment | null) {
-  return (segment === "restaurant" ? restaurantDescriptions[to] : undefined) ?? navItemDescriptions[to]
+  const bySegment = segment === "restaurant" ? restaurantDescriptions : segment === "retail_store" ? retailDescriptions : undefined
+  return bySegment?.[to] ?? navItemDescriptions[to]
 }
 
 export const roleLabel: Record<UserRole, string> = {

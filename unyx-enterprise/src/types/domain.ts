@@ -107,7 +107,11 @@ export interface Organization {
   plan: SubscriptionPlan
   created_at: string
   updated_at: string
+  /** Só no Atacado/Varejo: como a loja vende (supabase/retail_setup.sql). */
+  sales_mode?: SalesMode | null
 }
+
+export type SalesMode = "retail" | "wholesale" | "both"
 
 export interface OperationalSettings {
   id: string

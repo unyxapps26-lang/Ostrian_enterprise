@@ -104,7 +104,7 @@ const productKindOptions: Array<{ value: ProductKind; label: string }> = [
 const segmentLabel: Record<ProductCategorySegment, string> = {
   all: "Todos",
   supermarket: "Supermercado",
-  retail_store: "Varejo / atacado",
+  retail_store: "Atacado / Varejo",
   restaurant: "Restaurante",
   pharmacy: "Farmacia",
   other: "Outro",
@@ -902,7 +902,10 @@ function ProductsImportDialog({
 }
 
 export function PosProductsPage() {
-  const isRestaurant = useOrganization().data?.segment === "restaurant"
+  const organizationSegment = useOrganization().data?.segment
+  const isRestaurant = organizationSegment === "restaurant"
+  // Atacado/Varejo: sem campos de farmácia (dosagem, receita, controlado) e de cozinha (tempo de preparo).
+  const isRetail = organizationSegment === "retail_store"
   const pizzaConfig = usePizzaConfig()
   const selectedBranchId = useAppStore((state) => state.selectedBranchId)
   const branches = useBranches()
@@ -1901,7 +1904,7 @@ export function PosProductsPage() {
                 />
               </label>
               <label className="space-y-1 text-sm">
-                <span className="font-medium">Marca / laboratorio</span>
+                <span className="font-medium">{isRetail ? "Marca" : "Marca / laboratorio"}</span>
                 <Input
                   value={productForm.brand}
                   onChange={(e) => setProductField("brand", e.target.value)}
@@ -1922,6 +1925,8 @@ export function PosProductsPage() {
                   onChange={(e) => setProductField("size_label", e.target.value)}
                 />
               </label>
+              {isRetail ? null : (
+                <>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Dosagem</span>
                 <Input
@@ -1942,6 +1947,8 @@ export function PosProductsPage() {
                   }
                 />
               </label>
+                </>
+              )}
               {isRestaurant ? (
                 <label className="space-y-1 text-sm">
                   <span className="font-medium">Preparo em</span>
@@ -2050,6 +2057,8 @@ export function PosProductsPage() {
                 <Utensils className="size-4 text-muted-foreground" />
                 Perecivel
               </label>
+              {isRetail ? null : (
+                <>
               <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
                 <input
                   type="checkbox"
@@ -2072,6 +2081,8 @@ export function PosProductsPage() {
                 <AlertTriangle className="size-4 text-muted-foreground" />
                 Controlado
               </label>
+                </>
+              )}
               {editingProduct ? (
                 <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
                   <input

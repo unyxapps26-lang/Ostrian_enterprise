@@ -36,7 +36,7 @@ export function AccessChoicePage() {
     return <Navigate to="/app/pos/tables" replace />
   }
   const canUsePos = canAccessUser(currentProfile, "pos_sell")
-  // O PDV hoje é do supermercado: fora dele o cartão nem aparece.
+  // O PDV vale para supermercado, Atacado/Varejo e restaurante: fora deles o cartão nem aparece.
   const posInSegment = isPathInSegment(segment, "/app/pos/sell")
 
   function chooseSystem() {

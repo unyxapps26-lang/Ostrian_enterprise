@@ -6,7 +6,13 @@ import {
   Circle,
   Layers,
   CheckCircle2,
+  FileSpreadsheet,
   ListChecks,
+  Package,
+  PackageX,
+  Receipt,
+  ShoppingCart,
+  Store,
   Sparkles,
   Gauge,
   History,
@@ -33,9 +39,12 @@ import {
   useOperationalNotes,
   useOperationalStatuses,
   useOrganization,
+  useProducts,
+  useSales,
   useSchedules,
   useSectors,
 } from "@/hooks/useUnyxData"
+import { useQuotes } from "@/hooks/useErp"
 import { formatCurrency } from "@/lib/format"
 import { canAccessUser, type PermissionKey } from "@/lib/permissions"
 import { sectorExamples } from "@/lib/segmentConfig"
@@ -53,6 +62,16 @@ const WORKING_STATUSES = new Set<OperationalStatus>([
   "apoio_operacional",
   "fechamento",
 ])
+
+/** No Atacado/Varejo, o dia a dia é vender, receber, repor e negociar. */
+const RETAIL_QUICK_ACTION_PATHS = [
+  "/app/pos/sell",
+  "/app/pos/cash",
+  "/app/pos/products",
+  "/app/stock",
+  "/app/commercial",
+  "/app/purchases",
+]
 
 const QUICK_ACTION_PATHS = [
   "/app/pos/sell",
@@ -484,8 +503,78 @@ function RestaurantToday({ can }: { can: (perm: PermissionKey) => boolean }) {
   )
 }
 
+function RetailSalesSummaries() {
+  const today = localDateKey()
+  const sales = useSales(null, today)
+  const products = useProducts(null)
+  const quotes = useQuotes()
+  const done = (sales.data ?? []).filter((sale) => sale.status === "completed")
+  const total = done.reduce((sum, sale) => sum + Number(sale.total_amount || 0), 0)
+  const ticket = done.length > 0 ? total / done.length : 0
+  const low = (products.data ?? []).filter(
+    (product) => product.active !== false && product.track_inventory && Number(product.stock_quantity) <= Number(product.min_stock_quantity || 0)
+  ).length
+  const openQuotes = (quotes.data ?? []).filter((quote) => quote.status === "draft" || quote.status === "sent").length
+  return (
+    <section aria-labelledby="home-retail">
+      <h2 id="home-retail" className="mb-3 flex items-center gap-2 text-sm font-semibold text-[color:var(--text-primary)]">
+        <ShoppingCart className="size-4 text-[color:var(--primary)]" />
+        Vendas de hoje
+      </h2>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          to="/app/pos/sales"
+          icon={ShoppingCart}
+          label="Vendido hoje"
+          value={formatCurrency(total)}
+          hint={done.length === 0 ? "Nenhuma venda ainda hoje" : `${done.length} venda${done.length > 1 ? "s" : ""} concluída${done.length > 1 ? "s" : ""}`}
+          tone={done.length > 0 ? "good" : "neutral"}
+          loading={sales.isLoading}
+        />
+        <SummaryCard
+          to="/app/reports"
+          icon={Receipt}
+          label="Ticket médio"
+          value={formatCurrency(ticket)}
+          hint="Valor médio por venda hoje"
+          tone="neutral"
+          loading={sales.isLoading}
+        />
+        <SummaryCard
+          to="/app/stock"
+          icon={PackageX}
+          label="Estoque baixo"
+          value={String(low)}
+          hint={low === 0 ? "Nenhum produto abaixo do mínimo" : "Produtos no mínimo ou abaixo: repor"}
+          tone={low > 0 ? "warn" : "good"}
+          loading={products.isLoading}
+        />
+        <SummaryCard
+          to="/app/commercial"
+          icon={FileSpreadsheet}
+          label="Orçamentos em aberto"
+          value={String(openQuotes)}
+          hint={openQuotes === 0 ? "Nenhum orçamento aguardando" : "Rascunhos e enviados aguardando resposta"}
+          tone={openQuotes > 0 ? "warn" : "neutral"}
+          loading={quotes.isLoading}
+        />
+      </div>
+    </section>
+  )
+}
+
+function RetailToday({ can }: { can: (perm: PermissionKey) => boolean }) {
+  return (
+    <>
+      {can("pos_sales") ? <RetailSalesSummaries /> : null}
+      <TeamSummaries can={can} title="Equipe hoje" />
+    </>
+  )
+}
+
 function DaySummaries({ can, segment }: { can: (perm: PermissionKey) => boolean; segment: BusinessSegment | null }) {
   if (segment === "restaurant") return <RestaurantToday can={can} />
+  if (segment === "retail_store") return <RetailToday can={can} />
   return <TeamSummaries can={can} title="Hoje em resumo" />
 }
 
@@ -518,18 +607,35 @@ function AdminToday({ can }: { can: (perm: PermissionKey) => boolean }) {
   // `null` = todas as filiais: a base está vazia só se não houver ninguém em nenhuma.
   const employees = useEmployees(null)
   const sectors = useSectors(null)
-  const segment = useOrganization().data?.segment ?? null
+  const organization = useOrganization().data
+  const segment = organization?.segment ?? null
+  const isRetail = segment === "retail_store"
   const schedules = useSchedules(localDateKey())
   const procedures = useChecklistProcedures()
+  const products = useProducts(null)
 
-  if (branches.isLoading || employees.isLoading) return <SummaryPlaceholders />
+  if (branches.isLoading || employees.isLoading || (isRetail && products.isLoading)) return <SummaryPlaceholders />
 
   const hasBranches = (branches.data?.length ?? 0) > 0
   const hasEmployees = (employees.data?.length ?? 0) > 0
+  const hasSalesMode = Boolean(organization?.sales_mode)
+  const hasProducts = (products.data?.length ?? 0) > 0
+  // No Atacado/Varejo a loja só está pronta com o modo de venda e os produtos cadastrados.
+  const retailReady = !isRetail || ((!can("settings") || hasSalesMode) && (!can("pos_products") || hasProducts))
 
-  if (hasBranches && hasEmployees) return <DaySummaries can={can} segment={segment} />
+  if (hasBranches && hasEmployees && retailReady) return <DaySummaries can={can} segment={segment} />
 
   const steps: SetupStep[] = [
+    isRetail && can("settings")
+      ? {
+          key: "sales-mode",
+          label: "Diga como a loja vende",
+          description: "Varejo, atacado ou os dois. Define o canal do PDV e cria a tabela de preço de atacado.",
+          to: "/app/settings",
+          icon: Store,
+          done: hasSalesMode,
+        }
+      : null,
     can("branches")
       ? {
           key: "branches",
@@ -560,6 +666,16 @@ function AdminToday({ can }: { can: (perm: PermissionKey) => boolean }) {
           to: "/app/employees",
           icon: Users,
           done: hasEmployees,
+        }
+      : null,
+    isRetail && can("pos_products")
+      ? {
+          key: "products",
+          label: "Cadastre os produtos",
+          description: "Um a um ou por planilha: código de barras, preço, custo, estoque mínimo e embalagens (caixa, fardo).",
+          to: "/app/pos/products",
+          icon: Package,
+          done: hasProducts,
         }
       : null,
     can("schedules")
@@ -604,6 +720,8 @@ const PERM_ROUTE: Partial<Record<PermissionKey, string>> = {
   production_orders: "/app/pos/kitchen",
   pos_sales: "/app/pos/sales",
   pos_cash: "/app/pos/cash",
+  pos_products: "/app/pos/products",
+  settings: "/app/settings",
 }
 
 export function HomePage() {
@@ -630,7 +748,8 @@ export function HomePage() {
   }
   // Seleção curta das ações do dia a dia; o menu superior continua tendo todos os módulos.
   const isRestaurant = segment === "restaurant"
-  const quickActions = (isRestaurant ? RESTAURANT_QUICK_ACTION_PATHS : QUICK_ACTION_PATHS).map(allowedItem).filter((item) => item !== null).slice(0, 6)
+  const isRetail = segment === "retail_store"
+  const quickActions = (isRestaurant ? RESTAURANT_QUICK_ACTION_PATHS : isRetail ? RETAIL_QUICK_ACTION_PATHS : QUICK_ACTION_PATHS).map(allowedItem).filter((item) => item !== null).slice(0, 6)
   const recentItems = readRecentModules(profile.id)
     .map(allowedItem)
     .filter((item) => item !== null)
@@ -643,7 +762,9 @@ export function HomePage() {
         description={
           isRestaurant
             ? "Situação do salão, pendências do dia e atalhos."
-            : "Resumo do dia e atalhos para o que você mais usa."
+            : isRetail
+              ? "Vendas do dia, estoque, orçamentos e atalhos."
+              : "Resumo do dia e atalhos para o que você mais usa."
         }
         large
       />

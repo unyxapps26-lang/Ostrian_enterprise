@@ -176,6 +176,7 @@ import {
   updateOperationalPost,
   updateOrganization,
   updateOrganizationPlan,
+  setRetailSalesMode,
   updateSchedule,
   updateSector,
   updateUserRole,
@@ -221,6 +222,7 @@ import type {
   PaymentMethod,
   PosCashMovementType,
   ProductionOrderStatus,
+  SalesMode,
   ScheduleStatus,
   SubscriptionPlan,
   TrainingType,
@@ -1910,6 +1912,20 @@ export function useUpdateOrganization() {
     onError: (error) => {
       toast.error(error.message)
     },
+  })
+}
+
+export function useSetRetailSalesMode() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (mode: SalesMode) => setRetailSalesMode(mode),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["organization"] })
+      await queryClient.invalidateQueries({ queryKey: ["price-tables"] })
+      toast.success("Modo de venda salvo.")
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Não foi possível salvar o modo de venda."),
   })
 }
 

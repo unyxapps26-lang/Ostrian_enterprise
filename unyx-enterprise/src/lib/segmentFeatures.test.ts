@@ -43,6 +43,19 @@ describe("segmentFeatures", () => {
     expect(isPathInSegment("retail_store", "/app/appx")).toBe(false)
   })
 
+  it("opens the store screens to Atacado/Varejo, without food, restaurant or IMO", () => {
+    for (const path of [
+      "/app/dashboard", "/app/checklists", "/app/customers", "/app/pos/sell", "/app/pos/cash", "/app/pos/products",
+      "/app/pos/orders", "/app/pos/posters", "/app/pos/sales", "/app/pos/fiscal", "/app/deliveries", "/app/stock",
+      "/app/purchases", "/app/suppliers/x", "/app/commercial", "/app/finance", "/app/reports",
+    ]) {
+      expect(isPathInSegment("retail_store", path), path).toBe(true)
+    }
+    for (const path of ["/app/recipes", "/app/pos/production", "/app/pos/tables", "/app/pos/kitchen", "/app/pos/delivery", "/app/pos/coins", "/app/imo"]) {
+      expect(isPathInSegment("retail_store", path), path).toBe(false)
+    }
+  })
+
   it("does not block while the segment is unknown", () => {
     expect(isPathInSegment(null, "/app/pos/coins")).toBe(true)
   })

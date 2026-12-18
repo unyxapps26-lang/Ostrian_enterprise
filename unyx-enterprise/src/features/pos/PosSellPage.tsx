@@ -70,6 +70,14 @@ import { setSelectedCashSessionId as persistSelectedCashSessionId } from "@/lib/
 import { creditProblem } from "@/lib/credit"
 import { defaultSaleChannel, showsChannelChoice } from "@/lib/salesMode"
 import { isPathInSegment } from "@/lib/segmentFeatures"
+import { useAllProductPackagings, usePriceTables, useProductPrices } from "@/hooks/useErp"
+import {
+  findPackByBarcode,
+  priceSourceLabel,
+  resolvePriceTable,
+  wholesaleUnitPrice,
+  type PriceSource,
+} from "./wholesalePricing"
 import { getCustomerCredit, posAttachCommercial } from "@/services/erpApi"
 import { formatCep, lookupCep } from "@/services/viaCep"
 import { PaymentLines, ShortcutKey } from "@/features/pos/PaymentLines"
@@ -152,6 +160,12 @@ type CartItem = {
   quantity: number
   unit_price: number
   base_price: number
+  /** Preço do cadastro quando o item entrou; a tabela/embalagem é calculada a partir dele. */
+  list_price?: number
+  /** Preço digitado à mão: não é recalculado pela tabela (e pede autorização). */
+  manual_price?: boolean
+  /** De onde veio o preço automático (tabela de atacado, embalagem). */
+  price_source?: PriceSource | null
   discount: number
   notes: string
   prescription_checked: boolean
@@ -311,6 +325,26 @@ function normalizeQuantity(product: Product, _stock: number, value: number) {
 
 function itemHasPrescriptionRule(item: CartItem) {
   return item.product.prescription_required || item.product.controlled_substance
+}
+
+/** Aplica tabela/faixa/embalagem na linha. Fica de fora: meio a meio, variação e preço digitado à mão. */
+function applyWholesalePrice(
+  item: CartItem,
+  table: Parameters<typeof wholesaleUnitPrice>[0]["table"],
+  tiers: Parameters<typeof wholesaleUnitPrice>[0]["tiers"],
+  packs: Parameters<typeof wholesaleUnitPrice>[0]["packs"]
+): CartItem {
+  if (item.half_and_half || item.variant || item.manual_price) return item
+  const listPrice = item.list_price ?? item.base_price
+  const { price, source } = wholesaleUnitPrice({
+    basePrice: listPrice,
+    productId: item.product.id,
+    quantity: item.quantity,
+    table,
+    tiers,
+    packs,
+  })
+  return { ...item, list_price: listPrice, unit_price: price, base_price: price, price_source: source }
 }
 
 function itemHasPriceChange(item: CartItem) {
@@ -495,7 +529,8 @@ export function PosSellPage({
   const [categoryFilter, setCategoryFilter] = useState("all")
   const [draftBranchId, setDraftBranchId] = useState(selectedBranchId ?? "")
   const [initialDraft] = useState(() => readCurrentSale(selectedBranchId ?? ""))
-  const [cart, setCart] = useState<CartItem[]>(initialDraft.cart)
+  // Carrinho como foi montado; `cart` (abaixo) é ele com o preço de atacado aplicado.
+  const [rawCart, setCart] = useState<CartItem[]>(initialDraft.cart)
   const [selectedCartItemKey, setSelectedCartItemKey] = useState("")
   const [customerName, setCustomerName] = useState(initialDraft.customerName)
   const [selectedCustomerId, setSelectedCustomerId] = useState(initialDraft.selectedCustomerId)
@@ -522,8 +557,8 @@ export function PosSellPage({
   }
 
   useEffect(() => {
-    writeCurrentSale(draftBranchId, { cart, customerName, selectedCustomerId, cartDiscount: cartDiscount_ })
-  }, [draftBranchId, cart, customerName, selectedCustomerId, cartDiscount_])
+    writeCurrentSale(draftBranchId, { cart: rawCart, customerName, selectedCustomerId, cartDiscount: cartDiscount_ })
+  }, [draftBranchId, rawCart, customerName, selectedCustomerId, cartDiscount_])
   const [managerAuthorization, setManagerAuthorization] = useState("")
   const [prescriptionConfirmed, setPrescriptionConfirmed] = useState(false)
   const [payDialogOpen, setPayDialogOpen] = useState(false)
@@ -581,6 +616,22 @@ export function PosSellPage({
           (!branchId || !customer.branch_id || customer.branch_id === branchId)
       ),
     [branchId, customers.data]
+  )
+
+  // Atacado/Varejo (e supermercado): tabela do cliente ou do canal Atacado, faixas e embalagens.
+  // O restaurante tem preço próprio (adicionais, pizza) e fica de fora.
+  const wholesaleOn = organizationMode !== "restaurant"
+  const priceTables = usePriceTables()
+  const tableTiers = useProductPrices(null)
+  const packagings = useAllProductPackagings()
+  const customerTableId = (customers.data ?? []).find((customer) => customer.id === selectedCustomerId)?.price_table_id ?? null
+  const saleTable = wholesaleOn ? resolvePriceTable(priceTables.data ?? [], customerTableId, saleChannel) : null
+  const cart = useMemo(
+    () =>
+      wholesaleOn
+        ? rawCart.map((item) => applyWholesalePrice(item, saleTable, tableTiers.data ?? [], packagings.data ?? []))
+        : rawCart,
+    [packagings.data, rawCart, saleTable, tableTiers.data, wholesaleOn]
   )
 
   const operatorOptions = useMemo(() => {
@@ -960,6 +1011,7 @@ export function PosSellPage({
           quantity: normalizeQuantity(item.product, item.stock_quantity, quantity),
           unit_price: item.unit_price,
           base_price: item.unit_price,
+          list_price: item.unit_price,
           discount,
           notes,
           prescription_checked: false,
@@ -1168,7 +1220,7 @@ export function PosSellPage({
     setCart((current) =>
       current.map((item) =>
         item.key === itemKey
-          ? { ...item, unit_price: Math.max(0, Number(value) || 0) }
+          ? { ...item, unit_price: Math.max(0, Number(value) || 0), manual_price: true }
           : item
       )
     )
@@ -1192,9 +1244,13 @@ export function PosSellPage({
         const quantity = item.half_and_half
           ? Math.max(1, Math.round(options.quantity))
           : normalizeQuantity(item.product, stock, options.quantity)
+        // Preço igual ao que o PDV mostrava (tabela/embalagem) continua automático.
+        const shown = cart.find((line) => line.key === itemKey)?.unit_price ?? item.unit_price
+        const manual = item.manual_price || Math.abs(options.unit_price - shown) > 0.005
         return {
           ...item,
           quantity,
+          manual_price: manual,
           unit_price: options.unit_price,
           discount: Math.min(options.discount, quantity * options.unit_price),
           notes: options.notes,
@@ -1229,6 +1285,15 @@ export function PosSellPage({
             item.name.toLowerCase() === q
         )
       : null
+    // Código da embalagem (caixa, fardo): lança as unidades dela do produto.
+    const pack = exact ? null : findPackByBarcode(packagings.data ?? [], q)
+    if (pack) {
+      const packItem = sellableItems.find((item) => item.product.id === pack.product_id && !item.variant)
+      if (packItem) {
+        addToCart(packItem, { quantity: Number(pack.units), discount: 0, notes: "", unit_price: packItem.unit_price })
+        return
+      }
+    }
     const target = exact ?? (filteredProducts.length === 1 ? filteredProducts[0] : null)
     if (!target) {
       setSaleError("Produto nao identificado para adicionar.")
@@ -1436,6 +1501,7 @@ export function PosSellPage({
       .filter((item) => item.notes.trim())
       .map((item) => `${cartItemName(item)}: ${item.notes.trim()}`)
     if (itemNotes.length > 0) notes.push(`Itens: ${itemNotes.join(" | ")}`)
+    if (saleTable) notes.push(`Tabela de preço: ${saleTable.name}`)
     if (requiresAuthorization) {
       notes.push(`Autorizacao: ${managerAuthorization.trim()}`)
     }
@@ -1616,7 +1682,11 @@ export function PosSellPage({
           document,
           items: saleItemsWithDelivery.map((item, index) => ({
             id: `${saleId}-item-${index}`,
-            product_name: item.product_name,
+            // Cupom mostra de onde veio o preço de atacado ("Atacado a partir de 12", "Caixa c/ 12").
+            product_name:
+              index < cart.length && cart[index].price_source
+                ? `${item.product_name} (${priceSourceLabel(cart[index].price_source)})`
+                : item.product_name,
             quantity: item.quantity,
             unit_price: item.unit_price,
             total_amount: item.total_amount,
@@ -2277,6 +2347,14 @@ export function PosSellPage({
                                   {formatCurrency(item.unit_price)} cada
                                   {item.discount > 0 ? ` · desconto ${formatCurrency(item.discount)}` : ""}
                                 </div>
+                                {item.price_source ? (
+                                  <div className="mt-0.5 text-xs font-medium text-emerald-400">
+                                    {priceSourceLabel(item.price_source)}
+                                    {item.list_price && item.list_price > item.unit_price
+                                      ? ` · de ${formatCurrency(item.list_price)}`
+                                      : ""}
+                                  </div>
+                                ) : null}
                                 {item.notes.trim() ? (
                                   <div className="mt-1 text-xs font-medium text-amber-400">Obs: {item.notes}</div>
                                 ) : null}
@@ -3222,6 +3300,12 @@ export function PosSellPage({
                   </>
                 ) : saleChannel === "wholesale" ? (
                   <span className="font-medium">Venda de atacado</span>
+                ) : null}
+                {saleTable ? (
+                  <span className="text-xs text-muted-foreground">
+                    Tabela: <strong>{saleTable.name}</strong>
+                    {customerTableId === saleTable.id ? " (do cliente)" : ""}
+                  </span>
                 ) : null}
                 <label className="ml-auto flex items-center gap-2">
                   <input

@@ -857,6 +857,13 @@ export async function listProductPackagings(productId: string) {
   return (data ?? []) as ProductPackaging[]
 }
 
+/** Todas as embalagens ativas da empresa: o PDV usa para o código da caixa e o preço por embalagem. */
+export async function listAllProductPackagings() {
+  const { data, error } = await supabase.from("product_packagings").select("*").eq("active", true)
+  raise(error)
+  return (data ?? []) as ProductPackaging[]
+}
+
 export const createProductPackaging = (input: {
   product_id: string
   name: string

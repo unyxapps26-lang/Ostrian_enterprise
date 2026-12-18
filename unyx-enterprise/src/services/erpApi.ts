@@ -630,9 +630,21 @@ export interface Quote {
   total_amount: number
   notes: string | null
   created_at: string
+  /** Pedido de venda (supabase/retail_sales_orders.sql): nulo enquanto é só orçamento. */
+  order_status?: SalesOrderStatus | null
+  order_payment?: "cash" | "credit" | null
+  ordered_at?: string | null
+  order_status_at?: string | null
+  sale_id?: string | null
+  delivery_id?: string | null
+  credit_released_at?: string | null
+  credit_released_amount?: number | null
+  order_history?: Array<{ status: SalesOrderStatus; at: string; by: string | null; note: string | null }> | null
   customers?: { name: string; customer_code: string | null } | null
   quote_items?: QuoteItem[]
 }
+
+export type SalesOrderStatus = "awaiting_credit" | "approved" | "picking" | "checked" | "invoiced" | "delivered" | "cancelled"
 
 export interface SaleReturn {
   id: string
@@ -753,6 +765,38 @@ export async function saveQuote(input: {
 }
 
 export const setQuoteStatus = (id: string, status: QuoteStatus) => updateRow("quotes", id, { status })
+
+/** Orçamento vira pedido. Devolve a etapa: approved, ou awaiting_credit se o crédito não cobrir. */
+export async function convertQuoteToOrder(input: { id: string; payment: "cash" | "credit" }) {
+  const { data, error } = await supabase.rpc("convert_quote_to_order", { p_quote: input.id, p_payment: input.payment })
+  raise(error)
+  return data as SalesOrderStatus
+}
+
+export async function setSalesOrderStatus(input: { id: string; status: SalesOrderStatus; note?: string | null }) {
+  const { error } = await supabase.rpc("set_sales_order_status", { p_quote: input.id, p_status: input.status, p_note: input.note ?? null })
+  raise(error)
+}
+
+export async function markSalesOrderInvoiced(input: { id: string; saleId: string }) {
+  const { error } = await supabase.rpc("mark_sales_order_invoiced", { p_quote: input.id, p_sale: input.saleId })
+  raise(error)
+}
+
+export async function linkSalesOrderDelivery(input: { id: string; deliveryId: string }) {
+  const { error } = await supabase.rpc("link_sales_order_delivery", { p_quote: input.id, p_delivery: input.deliveryId })
+  raise(error)
+}
+
+export async function getQuote(id: string) {
+  const { data, error } = await supabase
+    .from("quotes")
+    .select("*, customers(name, customer_code), quote_items(*)")
+    .eq("id", id)
+    .maybeSingle()
+  raise(error)
+  return (data ?? null) as Quote | null
+}
 export const deleteQuote = (id: string) => deleteRow("quotes", id)
 
 export async function listSaleReturns() {

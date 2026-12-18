@@ -4,7 +4,9 @@ import {
   Ban,
   BadgePercent,
   CheckCircle2,
+  ClipboardList,
   FileSpreadsheet,
+  PackagePlus,
   Pencil,
   Plus,
   RefreshCw,
@@ -27,6 +29,7 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import {
   useCommissionRules,
+  useConvertQuoteToOrder,
   useDeleteCommissionRule,
   useDeleteProductPrice,
   useDeleteQuote,
@@ -67,8 +70,9 @@ import {
   ViewTabs,
 } from "../erp/ui"
 import { priceFor } from "./pricing"
+import { SalesOrdersTab } from "./SalesOrdersTab"
 
-type Tab = "quotes" | "prices" | "returns" | "goals"
+type Tab = "quotes" | "orders" | "prices" | "returns" | "goals"
 
 const quoteStatusLabel: Record<QuoteStatus, string> = {
   draft: "Rascunho",
@@ -110,6 +114,9 @@ function QuotesTab({ products }: { products: Product[] }) {
   const save = useSaveQuote()
   const setStatus = useSetQuoteStatus()
   const remove = useDeleteQuote()
+  const convert = useConvertQuoteToOrder()
+  const [converting, setConverting] = useState<Quote | null>(null)
+  const [orderPayment, setOrderPayment] = useState<"cash" | "credit">("cash")
 
   const [filter, setFilter] = useState("open")
   const [search, setSearch] = useState("")
@@ -268,6 +275,58 @@ function QuotesTab({ products }: { products: Product[] }) {
         ]}
       />
 
+      <Dialog open={Boolean(converting)} onOpenChange={(value) => !value && setConverting(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Virar pedido · orçamento nº {converting?.number}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <p className="text-muted-foreground">
+              O pedido vai para separação e depois é faturado no PDV. Cliente: <strong>{converting?.customers?.name ?? converting?.customer_name ?? "-"}</strong> ·{" "}
+              {formatBRL(converting?.total_amount ?? 0)}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([
+                ["cash", "Paga na hora", "Dinheiro, Pix ou cartão ao faturar."],
+                ["credit", "A prazo", "Confere o limite e os vencidos do cliente; sem crédito, espera o gerente liberar."],
+              ] as const).map(([value, label, help]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={orderPayment === value}
+                  onClick={() => setOrderPayment(value)}
+                  className={cn(
+                    "rounded-lg border p-3 text-left transition",
+                    orderPayment === value ? "border-[color:var(--primary)] bg-[color:var(--primary)]/10 ring-1 ring-[color:var(--primary)]" : "hover:border-[color:var(--primary)]/40"
+                  )}
+                >
+                  <span className="block font-semibold">{label}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{help}</span>
+                </button>
+              ))}
+            </div>
+            {orderPayment === "credit" && !converting?.customer_id ? (
+              <Notice>Pedido a prazo precisa de um cliente cadastrado. Edite o orçamento e escolha o cliente.</Notice>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConverting(null)}>
+              Voltar
+            </Button>
+            <Button
+              type="button"
+              disabled={convert.isPending || (orderPayment === "credit" && !converting?.customer_id)}
+              onClick={() => {
+                if (!converting) return
+                convert.mutate({ id: converting.id, payment: orderPayment }, { onSuccess: () => setConverting(null) })
+              }}
+            >
+              {convert.isPending ? "Criando..." : "Criar pedido"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <SectionCard
         title="Orçamentos"
         footer={`Exibindo ${filtered.length} de ${list.length} orçamento(s).`}
@@ -317,6 +376,23 @@ function QuotesTab({ products }: { products: Product[] }) {
                   </td>
                   <td className={cellClass}>
                     <div className="flex justify-end gap-1">
+                      {q.order_status ? (
+                        <Badge variant="outline" title="Acompanhe na aba Pedidos">
+                          Pedido nº {q.number}
+                        </Badge>
+                      ) : status !== "rejected" && status !== "expired" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => {
+                            setOrderPayment("cash")
+                            setConverting(q)
+                          }}
+                        >
+                          <PackagePlus className="size-3.5" />
+                          Virar pedido
+                        </Button>
+                      ) : null}
                       <Button type="button" size="sm" variant="outline" onClick={() => printQuote(q)}>
                         Imprimir
                       </Button>
@@ -1024,6 +1100,7 @@ export function CommercialPage() {
 
   const tabs = [
     { key: "quotes" as Tab, label: "Orçamentos", icon: FileSpreadsheet },
+    { key: "orders" as Tab, label: "Pedidos", icon: ClipboardList },
     { key: "prices" as Tab, label: "Tabelas de preço", icon: Tags },
     { key: "returns" as Tab, label: "Devoluções", icon: Undo2 },
     ...(canGoals ? [{ key: "goals" as Tab, label: "Metas e comissões", icon: Target }] : []),
@@ -1035,7 +1112,7 @@ export function CommercialPage() {
       <PageHeader
         large
         title="Comercial"
-        description="Orçamentos, tabelas de preço por cliente e quantidade, devoluções e metas de venda."
+        description="Orçamentos, pedidos de venda, tabelas de preço por cliente e quantidade, devoluções e metas."
         action={
           <Button variant="outline" size="icon" type="button" aria-label="Atualizar" onClick={refresh}>
             <RefreshCw className="size-4" />
@@ -1050,6 +1127,8 @@ export function CommercialPage() {
           <StateBlock type="error" title="Erro ao carregar produtos" description={products.error.message} />
         ) : tab === "quotes" ? (
           <QuotesTab products={productList} />
+        ) : tab === "orders" ? (
+          <SalesOrdersTab products={productList} />
         ) : tab === "prices" ? (
           <PricesTab products={productList} canEdit={canEditPrices} />
         ) : tab === "returns" ? (

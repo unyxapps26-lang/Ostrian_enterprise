@@ -155,6 +155,12 @@ export const useProductCostHistory = (productId: string | null) =>
   useOrgQuery(["product-cost-history", productId], () => api.listProductCostHistory(productId!), Boolean(productId))
 export const useSaveProductWholesaleRules = () =>
   useErpMutation(api.saveProductWholesaleRules, ["pos-products"], "Regras de atacado salvas.")
+export const useConvertQuoteToOrder = () =>
+  useErpMutation(api.convertQuoteToOrder, ["quotes"], (status) =>
+    status === "awaiting_credit" ? "Pedido criado: aguardando liberação de crédito." : "Pedido criado e liberado para separar."
+  )
+export const useSetSalesOrderStatus = () => useErpMutation(api.setSalesOrderStatus, ["quotes"], "Pedido atualizado.")
+export const useQuote = (id: string | null) => useOrgQuery(["quotes", "one", id], () => api.getQuote(id!), Boolean(id))
 export const useAllProductPackagings = () => useOrgQuery(["product-packagings", "all"], api.listAllProductPackagings)
 export const useCreateProductPackaging = () =>
   useErpMutation(api.createProductPackaging, ["product-packagings"], "Embalagem adicionada.")

@@ -28,7 +28,7 @@ import {
   LayoutGrid,
   Maximize2,
 } from "lucide-react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 
 import { useAuth } from "@/app/providers/auth-context"
 import { StateBlock } from "@/components/shared/StateBlock"
@@ -70,7 +70,9 @@ import { setSelectedCashSessionId as persistSelectedCashSessionId } from "@/lib/
 import { creditProblem } from "@/lib/credit"
 import { defaultSaleChannel, showsChannelChoice } from "@/lib/salesMode"
 import { isPathInSegment } from "@/lib/segmentFeatures"
-import { useAllProductPackagings, usePriceTables, useProductPrices } from "@/hooks/useErp"
+import { useAllProductPackagings, usePriceTables, useProductPrices, useQuote } from "@/hooks/useErp"
+import { canInvoice, ORDER_STATUS_LABEL } from "@/features/commercial/salesOrders"
+import { markSalesOrderInvoiced } from "@/services/erpApi"
 import {
   findPackByBarcode,
   priceSourceLabel,
@@ -609,6 +611,63 @@ export function PosSellPage({
     [productVariants.data]
   )
 
+  // Pedido de venda aberto em Comercial › Pedidos › "Faturar no PDV" (?pedido=id): o carrinho vem do pedido,
+  // com o preço combinado (não recalcula pela tabela), e a venda concluída marca o pedido como faturado.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const orderParam = searchParams.get("pedido")
+  const orderQuote = useQuote(orderParam)
+  const [loadedOrderId, setLoadedOrderId] = useState<string | null>(null)
+  const [billingOrder, setBillingOrder] = useState<{ id: string; number: number; creditReleased: number | null } | null>(null)
+  const cartIsFromOrder = rawCart.length > 0 && rawCart.every((line) => line.key.startsWith("order:"))
+  const orderBlockedBySale = Boolean(orderParam) && orderParam !== loadedOrderId && rawCart.length > 0 && !cartIsFromOrder
+  if (orderParam && orderParam !== loadedOrderId && orderQuote.data && products.data && !orderBlockedBySale) {
+    const order = orderQuote.data
+    setLoadedOrderId(orderParam)
+    if (!canInvoice(order.order_status)) {
+      setSaleError(
+        `O pedido ${order.number} não pode ser faturado: está em "${order.order_status ? ORDER_STATUS_LABEL[order.order_status] : "orçamento"}".`
+      )
+    } else {
+      const productsById = new Map(products.data.map((product) => [product.id, product]))
+      const missing: string[] = []
+      const lines: CartItem[] = (order.quote_items ?? []).flatMap((item) => {
+        const product = item.product_id ? productsById.get(item.product_id) : undefined
+        if (!product) {
+          missing.push(item.product_name)
+          return []
+        }
+        const price = Number(item.unit_price)
+        return [
+          {
+            key: `order:${item.id}`,
+            product,
+            variant: null,
+            quantity: Number(item.quantity),
+            unit_price: price,
+            base_price: price,
+            list_price: price,
+            manual_price: true,
+            discount: 0,
+            notes: "",
+            prescription_checked: false,
+          },
+        ]
+      })
+      setCart(lines)
+      setSelectedCartItemKey("")
+      setSelectedCustomerId(order.customer_id ?? "")
+      setCustomerName(order.customers?.name ?? order.customer_name ?? "")
+      setCartDiscount_(order.discount_amount ? String(order.discount_amount).replace(".", ",") : "")
+      setCreditEnabled(order.order_payment === "credit")
+      setBillingOrder({
+        id: order.id,
+        number: order.number,
+        creditReleased: order.credit_released_at ? Number(order.credit_released_amount ?? 0) : null,
+      })
+      setSaleError(missing.length ? `Itens sem produto cadastrado ficaram fora: ${missing.join(", ")}.` : null)
+    }
+  }
+
   const customerOptions = useMemo(
     () =>
       (customers.data ?? []).filter(
@@ -919,6 +978,10 @@ export function PosSellPage({
   }
 
   function resetCurrentSale() {
+    if (billingOrder || orderParam) {
+      setBillingOrder(null)
+      setSearchParams({}, { replace: true })
+    }
     setCartDialogOpen(false)
     setCart([])
     setSelectedCartItemKey("")
@@ -1577,8 +1640,11 @@ export function PosSellPage({
         setSaleError("Venda a prazo exige cliente cadastrado. Escolha o cliente.")
         return
       }
+      // Pedido com crédito liberado pelo gerente: vale até o valor liberado (o banco confere o mesmo).
+      const releasedForOrder =
+        billingOrder?.creditReleased != null && creditAmount <= billingOrder.creditReleased + 0.005
       try {
-        const problem = creditProblem(await getCustomerCredit(saleCustomerId), creditAmount)
+        const problem = releasedForOrder ? null : creditProblem(await getCustomerCredit(saleCustomerId), creditAmount)
         if (problem) {
           setSaleError(problem)
           return
@@ -1642,6 +1708,17 @@ export function PosSellPage({
         items: saleItemsWithDelivery,
         payments: salePayments,
       })
+
+      let orderWarning: string | null = null
+      if (billingOrder) {
+        try {
+          await markSalesOrderInvoiced({ id: billingOrder.id, saleId })
+        } catch (error) {
+          orderWarning = `Venda finalizada, mas o pedido ${billingOrder.number} não foi marcado como faturado: ${
+            error instanceof Error ? error.message : "erro desconhecido"
+          }.`
+        }
+      }
 
       let commercialWarning: string | null = null
       if (creditAmount > 0 || saleChannel !== "retail") {
@@ -1731,8 +1808,8 @@ export function PosSellPage({
 
       setPayDialogOpen(false)
       resetCurrentSale()
-      if (commercialWarning || postSaleWarning) {
-        setSaleError([commercialWarning, postSaleWarning].filter(Boolean).join(" "))
+      if (orderWarning || commercialWarning || postSaleWarning) {
+        setSaleError([orderWarning, commercialWarning, postSaleWarning].filter(Boolean).join(" "))
       }
     } catch (error) {
       setSaleError(error instanceof Error ? error.message : "Nao foi possivel finalizar a venda.")
@@ -2230,6 +2307,20 @@ export function PosSellPage({
                 </div>
               </CardHeader>
               <CardContent className="flex min-h-0 flex-1 flex-col space-y-3 p-3">
+                {billingOrder ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
+                    <span>
+                      Faturando o <strong>pedido nº {billingOrder.number}</strong>: confira e cobre. O preço é o combinado no pedido.
+                    </span>
+                    <Button type="button" size="sm" variant="outline" onClick={resetCurrentSale}>
+                      Desistir
+                    </Button>
+                  </div>
+                ) : orderBlockedBySale ? (
+                  <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+                    Há uma venda em andamento. Finalize ou limpe o carrinho para abrir o pedido para faturar.
+                  </div>
+                ) : null}
                 {saleError ? (
                   <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300">
                     {saleError}

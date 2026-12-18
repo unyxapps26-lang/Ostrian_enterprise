@@ -1018,7 +1018,7 @@ export interface Customer {
 
 export type CustomerClass = "A" | "B" | "C"
 
-export type DeliverySource = "manual" | "pos"
+export type DeliverySource = "manual" | "pos" | "restaurant"
 export type DeliveryStatus =
   | "pending"
   | "preparing"

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { DragEvent, FormEvent } from "react"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import {
   AlertTriangle,
   CheckCircle2,
@@ -43,6 +43,7 @@ import {
   useCustomers,
   useDeleteDeliveryOrder,
   useDeliveryOrders,
+  useOrganization,
   useEmployees,
   useUpdateDeliveryOrder,
 } from "@/hooks/useUnyxData"
@@ -50,6 +51,7 @@ import { formatCurrency, formatDateTimeBR } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { formatCep, lookupCep } from "@/services/viaCep"
 import { useAppStore } from "@/store/useAppStore"
+import { usePendingHomeOrders } from "@/hooks/useHomeOrders"
 import type {
   Customer,
   DeliveryItem,
@@ -77,6 +79,7 @@ const deliveryStatusLabel: Record<DeliveryStatus, string> = {
 const deliverySourceLabel: Record<DeliverySource, string> = {
   manual: "Manual",
   pos: "PDV",
+  restaurant: "Restaurante",
 }
 
 const paymentStatusLabel: Record<DeliveryPaymentStatus, string> = {
@@ -100,7 +103,9 @@ const statusOptions: DeliveryStatus[] = [
   "cancelled",
 ]
 
-const sourceOptions: DeliverySource[] = ["manual", "pos"]
+const sourceOptions: DeliverySource[] = ["manual", "pos", "restaurant"]
+/** Restaurante entra sozinho (pedido de delivery do PDV): não se escolhe no formulário. */
+const formSourceOptions: DeliverySource[] = ["manual", "pos"]
 const priorityOptions: DeliveryPriority[] = ["normal", "urgent"]
 const paymentOptions: DeliveryPaymentStatus[] = [
   "pending",
@@ -369,6 +374,10 @@ export function DeliveriesPage() {
     buildDefaultForm(fallbackBranchId)
   )
   const employees = useEmployees(form.branch_id || fallbackBranchId || null)
+  // Restaurante: pedidos de casa (cardápio digital) esperando a loja aceitar no PDV.
+  const organization = useOrganization()
+  const pendingHome = usePendingHomeOrders(fallbackBranchId || null, organization.data?.segment === "restaurant")
+  const pendingHomeCount = (pendingHome.data ?? []).length
   const customerOptions = (customers.data ?? []).filter(
     (customer) =>
       customer.status !== "blocked" &&
@@ -623,7 +632,7 @@ export function DeliveriesPage() {
       <PageHeader
         large
         title="Controle de Entregas"
-        description="Acompanhe entregas vindas do PDV e pedidos criados manualmente por filial."
+        description="Acompanhe entregas vindas do PDV, os deliveries do restaurante e pedidos criados manualmente por filial."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -645,6 +654,20 @@ export function DeliveriesPage() {
       />
 
       <div className="space-y-6 p-6">
+        {pendingHomeCount > 0 ? (
+          <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-violet-300 bg-violet-50 px-4 py-3 text-violet-900">
+            <span className="size-2 animate-pulse rounded-full bg-violet-500" />
+            <p className="min-w-0 flex-1 text-sm">
+              <strong>
+                {pendingHomeCount === 1 ? "1 pedido de casa aguardando" : `${pendingHomeCount} pedidos de casa aguardando`}
+              </strong>{" "}
+              o aceite da loja. Depois de aceito, o pedido aparece aqui como entrega.
+            </p>
+            <Button asChild size="sm">
+              <Link to="/app/pos/delivery">Aceitar no PDV</Link>
+            </Button>
+          </div>
+        ) : null}
         {deliveries.isLoading ? (
           <StateBlock type="loading" title="Carregando entregas" />
         ) : deliveries.isError ? (
@@ -959,7 +982,7 @@ export function DeliveriesPage() {
                 <Select value={form.source} onValueChange={(value) => setForm((current) => ({
                       ...current,
                       source: value as DeliverySource,
-                    }))} disabled={Boolean(editing?.sale_id)} options={[...sourceOptions.map((source) => ({ value: source, label: deliverySourceLabel[source] }))]} />
+                    }))} disabled={Boolean(editing?.sale_id) || form.source === "restaurant"} options={(form.source === "restaurant" ? sourceOptions : formSourceOptions).map((source) => ({ value: source, label: deliverySourceLabel[source] }))} />
               </label>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Status</span>

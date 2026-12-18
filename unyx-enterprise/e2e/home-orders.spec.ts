@@ -39,9 +39,18 @@ const menu = {
   ],
 }
 
-async function mockPublic(page: Page, placed: unknown[]) {
+async function mockPublic(page: Page, placed: unknown[], receipts: string[] = []) {
   await page.route("https://test.supabase.co/**", async (route) => {
-    const rpc = new URL(route.request().url()).pathname.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
+    const path = new URL(route.request().url()).pathname
+    if (path.startsWith("/storage/v1/object/home-order-receipts/")) {
+      receipts.push(decodeURIComponent(path.replace("/storage/v1/object/home-order-receipts/", "")))
+      return route.fulfill({ json: { Key: path, Id: "r1" } })
+    }
+    const rpc = path.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
+    if (rpc === "public_attach_home_receipt") {
+      receipts.push(`attach:${JSON.stringify(route.request().postDataJSON())}`)
+      return route.fulfill({ status: 204, body: "" })
+    }
     if (rpc === "public_menu") return route.fulfill({ json: menu })
     if (rpc === "public_place_home_order") {
       placed.push(route.request().postDataJSON())
@@ -62,7 +71,8 @@ async function mockPublic(page: Page, placed: unknown[]) {
 
 test("customer orders delivery from home with Pix, sends it on WhatsApp and the profile is saved", async ({ page }) => {
   const placed: unknown[] = []
-  await mockPublic(page, placed)
+  const receipts: string[] = []
+  await mockPublic(page, placed, receipts)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/cardapio/${organizationId}`)
   // Primeira visita: cadastro rápido antes do cardápio.
@@ -125,6 +135,14 @@ test("customer orders delivery from home with Pix, sends it on WhatsApp and the 
   await expect(done.getByText(/br\.gov\.bcb\.pix/)).toContainText("540541.00")
   await expect(done.getByRole("button", { name: "Copiar código Pix" })).toBeVisible()
 
+  // Comprovante: pelo WhatsApp (texto pronto) ou anexado aqui (a loja vê no PDV).
+  const receiptHref = await done.getByRole("link", { name: "Enviar comprovante no WhatsApp" }).getAttribute("href")
+  expect(decodeURIComponent(receiptHref!.split("text=")[1])).toMatch(/comprovante do Pix do pedido \*#7\* \(R\$\s41,00\), em nome de Maria Souza/)
+  await done.locator('input[type="file"]').setInputFiles({ name: "pix.png", mimeType: "image/png", buffer: Buffer.from("fake-png") })
+  await expect(done.getByRole("status").filter({ hasText: "Comprovante enviado" })).toBeVisible()
+  expect(receipts[0]).toMatch(new RegExp(`^${orderId}/comprovante-\\d+\\.png$`))
+  expect(receipts[1]).toBe(`attach:${JSON.stringify({ p_id: orderId, p_path: receipts[0] })}`)
+
   await done.getByRole("button", { name: "Acompanhar o pedido" }).click()
   const mine = page.getByRole("dialog", { name: "Meus pedidos" })
   await expect(mine).toContainText("Aguardando a loja conferir o Pix e aceitar.")
@@ -178,7 +196,7 @@ const homeOrder = {
   delivery_details: { street: "Rua A", number: "10", district: "Centro", reference: "Portão azul" }, delivery_fee: 5,
   payment: "pix", change_for: null, notes: "Interfone quebrado",
   items: [{ product_id: "p-fries", quantity: 2, notes: "bem sequinha", name: "Batata frita", option_names: [], unit_price: 18 }],
-  total: 41, status: "pending", created_at: now,
+  total: 41, status: "pending", created_at: now, receipt_path: `${orderId}/comprovante-1.png`, receipt_at: now,
 }
 
 test("cashier gets the home order in the PDV, accepts it with the Pix checked and confirms on WhatsApp", async ({ page }) => {
@@ -221,6 +239,12 @@ test("cashier gets the home order in the PDV, accepts it with the Pix checked an
         }],
       })
     }
+    if (path.startsWith("/storage/v1/object/sign/home-order-receipts/")) {
+      return route.fulfill({ json: { signedURL: "/object/sign/home-order-receipts/x.png?token=t" } })
+    }
+    if (path === "/storage/v1/object/sign/home-order-receipts/x.png") {
+      return route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") })
+    }
     const rpc = path.match(/\/rest\/v1\/rpc\/(\w+)$/)?.[1]
     if (rpc === "pos_verify_operator") return route.fulfill({ json: [{ employee_id: "e-1", name: "Ana" }] })
     if (rpc && rpc in calls) {
@@ -243,6 +267,11 @@ test("cashier gets the home order in the PDV, accepts it with the Pix checked an
   await expect(page.getByText("Online #7 · Delivery")).toBeVisible()
   await expect(page.getByText("Rua A, 10 - Centro")).toBeVisible()
   await expect(page.getByText(/confira se caiu R\$\s?41,00/)).toBeVisible()
+  // Comprovante anexado pelo cliente no cardápio.
+  await page.getByRole("button", { name: "Ver comprovante do Pix" }).click()
+  const receipt = page.getByRole("dialog", { name: "Comprovante do Pix" })
+  await expect(receipt.getByRole("img", { name: "Comprovante do Pix enviado pelo cliente" })).toBeVisible()
+  await page.keyboard.press("Escape")
   const received = await page.getByRole("link", { name: /Avisar Maria Souza no WhatsApp/ }).getAttribute("href")
   expect(received).toMatch(/^https:\/\/wa\.me\/5511988887777\?text=/)
   expect(decodeURIComponent(received!.split("text=")[1])).toContain("Recebemos o seu pedido *#7* na Pizzaria Boa")

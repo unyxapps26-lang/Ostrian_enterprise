@@ -128,3 +128,9 @@ export function helloMessage(order: { code: number | null; store: string; custom
   const code = order.code ? ` *#${order.code}*` : ""
   return `Olá, ${firstName(order.customerName)}! Aqui é da ${order.store}, sobre o seu pedido${code}.`
 }
+
+/** Cliente → loja: comprovante do Pix (a imagem o cliente anexa na conversa). */
+export function receiptMessage(order: { code: number | null; customerName: string; total: number }) {
+  const code = order.code ? ` *#${order.code}*` : ""
+  return `Olá! Segue o comprovante do Pix do pedido${code} (${brl(order.total)}), em nome de ${order.customerName.trim()}.`
+}

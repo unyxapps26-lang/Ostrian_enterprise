@@ -30,6 +30,7 @@ export interface PlacedOrder {
   total: number
   type: HomeOrderType
   payment: HomePayment
+  customerName: string
   whatsappText: string
 }
 
@@ -116,6 +117,7 @@ export function useHomeOrdering(orgId: string, home: PublicHome | null, items: M
         total: result.total,
         type: input.type,
         payment: input.payment,
+        customerName: input.name.trim(),
         whatsappText: orderToStoreMessage({
           code: result.code,
           type: input.type,

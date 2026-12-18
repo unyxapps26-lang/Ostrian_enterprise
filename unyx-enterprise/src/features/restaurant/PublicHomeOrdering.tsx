@@ -8,6 +8,7 @@ import {
   MapPin,
   MessageCircle,
   PackageCheck,
+  Paperclip,
   Pencil,
   Plus,
   Receipt,
@@ -26,6 +27,7 @@ import {
   type PublicHome,
   type PublicHomeOrder,
 } from "@/services/homeOrdersApi"
+import { uploadHomeReceipt } from "@/services/homeOrdersApi"
 import { formatCep, lookupCep, normalizeCep } from "@/services/viaCep"
 
 import { EMPTY_DETAILS, formatPhone, type DeliveryDetails } from "./deliveryInfo"
@@ -44,7 +46,7 @@ import { buildPixPayload } from "./pix"
 import { BottomSheet, QtyStepper } from "./PublicMenuOrdering"
 import { cartTotal, money, type CartLine } from "./publicCart"
 import type { PlaceInput, PlacedOrder } from "./useHomeOrdering"
-import { paymentText, waLink } from "./whatsapp"
+import { paymentText, receiptMessage, waLink } from "./whatsapp"
 
 const field =
   "mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-base text-stone-900 outline-none placeholder:text-stone-400 focus:border-[var(--m-accent)] focus:ring-2 focus:ring-[var(--m-accent)]/30"
@@ -570,7 +572,9 @@ export function HomePlacedSheet({ placed, home, onTrack, onClose }: { placed: Pl
           </div>
         ) : null}
 
-        {placed.payment === "pix" && home.pix ? <PixBox home={home} amount={placed.total} code={placed.code} /> : null}
+        {placed.payment === "pix" && home.pix ? (
+          <PixBox home={home} amount={placed.total} code={placed.code} orderId={placed.id} customerName={placed.customerName} storeWhatsapp={home.whatsapp} />
+        ) : null}
 
         <button type="button" onClick={onTrack} className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--m-accent)] font-bold text-[var(--m-ink)]">
           <Receipt className="size-5" />
@@ -582,7 +586,25 @@ export function HomePlacedSheet({ placed, home, onTrack, onClose }: { placed: Pl
 }
 
 /** Código Pix (QR + copia e cola) com o valor do pedido, gerado a partir da chave da loja. */
-function PixBox({ home, amount, code }: { home: PublicHome; amount: number; code: number }) {
+function PixBox({
+  home,
+  amount,
+  code,
+  orderId,
+  customerName,
+  storeWhatsapp,
+  receiptSent,
+  onReceipt,
+}: {
+  home: PublicHome
+  amount: number
+  code: number
+  orderId: string
+  customerName: string
+  storeWhatsapp: string | null
+  receiptSent?: boolean
+  onReceipt?: () => void
+}) {
   const payload = useMemo(
     () => (home.pix ? buildPixPayload({ key: home.pix.key, name: home.pix.name, city: home.pix.city, amount, txid: pixTxid(code) }) : ""),
     [home.pix, amount, code]
@@ -617,9 +639,94 @@ function PixBox({ home, amount, code }: { home: PublicHome; amount: number; code
         {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
         {copied ? "Código copiado!" : "Copiar código Pix"}
       </button>
-      <p className="mt-2 text-xs text-stone-500">Depois de pagar, mande o comprovante no WhatsApp da loja para agilizar.</p>
+      <ReceiptBox
+        orderId={orderId}
+        whatsapp={waLink(storeWhatsapp, receiptMessage({ code, customerName, total: amount }))}
+        sent={receiptSent}
+        onSent={onReceipt}
+      />
     </div>
   )
+}
+
+/** Depois de pagar: anexa o comprovante aqui (a loja vê no PDV) ou manda no WhatsApp da loja. */
+function ReceiptBox({ orderId, whatsapp, sent, onSent }: { orderId: string; whatsapp: string | null; sent?: boolean; onSent?: () => void }) {
+  const [state, setState] = useState<"idle" | "sending" | "sent">(sent ? "sent" : "idle")
+  const [error, setError] = useState<string | null>(null)
+
+  async function pick(file: File | undefined) {
+    if (!file) return
+    setState("sending")
+    setError(null)
+    try {
+      await uploadHomeReceipt(orderId, await shrinkImage(file))
+      setState("sent")
+      onSent?.()
+    } catch (e) {
+      setError((e as Error).message)
+      setState("idle")
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-stone-100 pt-3">
+      <p className="text-sm font-semibold text-stone-900">Já pagou? Envie o comprovante</p>
+      {state === "sent" ? (
+        <p role="status" className="mt-2 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+          <Check className="size-4" />
+          Comprovante enviado. A loja confere e aceita o pedido.
+        </p>
+      ) : (
+        <label
+          className={cn(
+            "mt-2 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--m-accent)] font-semibold text-[var(--m-ink)]",
+            state === "sending" && "pointer-events-none opacity-70"
+          )}
+        >
+          <Paperclip className="size-4" />
+          {state === "sending" ? "Enviando..." : "Anexar comprovante"}
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            className="sr-only"
+            onChange={(e) => {
+              void pick(e.target.files?.[0])
+              e.target.value = ""
+            }}
+          />
+        </label>
+      )}
+      {error ? <p role="alert" className="mt-2 text-sm text-red-700">{error}</p> : null}
+      {whatsapp ? (
+        <a
+          href={whatsapp}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-semibold text-white hover:bg-emerald-500"
+        >
+          <MessageCircle className="size-4" />
+          Enviar comprovante no WhatsApp
+        </a>
+      ) : null}
+    </div>
+  )
+}
+
+/** Foto grande do celular vira JPEG menor (até 1600 px) antes de subir; PDF e imagens pequenas vão como estão. */
+async function shrinkImage(file: File): Promise<File> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size <= 1_500_000) return file
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85))
+    return blob ? new File([blob], "comprovante.jpg", { type: "image/jpeg" }) : file
+  } catch {
+    return file
+  }
 }
 
 // ---------------------------------------------------------------- acompanhar
@@ -765,14 +872,23 @@ function HomeOrderCard({ order, home, onChanged }: { order: PublicHomeOrder; hom
         ) : null}
       </ul>
       <p className="mt-2 flex justify-between border-t border-stone-100 pt-2 text-sm">
-        <span className="text-stone-600">{paymentText(order.payment, order.type)}{order.paid ? " · pago" : ""}</span>
+        <span className="text-stone-600">{paymentText(order.payment, order.type)}{order.paid ? " · pago" : order.receipt ? " · comprovante enviado" : ""}</span>
         <b className="tabular-nums text-stone-900">{money(order.total)}</b>
       </p>
 
       {order.payment === "pix" && !order.paid && order.status === "pending" && home?.pix ? (
         showPix ? (
           <div className="mt-3">
-            <PixBox home={home} amount={order.total} code={order.code} />
+            <PixBox
+              home={home}
+              amount={order.total}
+              code={order.code}
+              orderId={order.id}
+              customerName={order.customer_name}
+              storeWhatsapp={order.whatsapp}
+              receiptSent={order.receipt}
+              onReceipt={onChanged}
+            />
           </div>
         ) : (
           <button type="button" onClick={() => setShowPix(true)} className="mt-3 w-full rounded-xl bg-stone-900 py-2.5 text-sm font-semibold text-white">

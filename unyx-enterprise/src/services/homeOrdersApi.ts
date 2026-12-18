@@ -101,6 +101,8 @@ export interface PublicHomeOrder {
   fee: number
   payment: HomePayment | null
   paid: boolean
+  /** O cliente já anexou o comprovante do Pix (supabase/restaurant_home_receipts.sql). */
+  receipt?: boolean
   items: Array<{ name: string; quantity: number; unit_price: number; notes: string | null }>
   whatsapp: string | null
 }
@@ -116,6 +118,49 @@ export async function getHomeOrder(id: string) {
     fee: num(o.fee),
     items: (o.items ?? []).map((i) => ({ ...i, quantity: num(i.quantity), unit_price: num(i.unit_price) })),
   }
+}
+
+// ---------------------------------------------------------------- comprovante do Pix
+
+const RECEIPTS = "home-order-receipts"
+export const RECEIPT_MAX_BYTES = 5 * 1024 * 1024
+const RECEIPT_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/heic": "heic",
+  "image/heif": "heif",
+  "application/pdf": "pdf",
+}
+
+/** Problema do arquivo escolhido pelo cliente, ou null se dá para enviar. */
+export function receiptFileProblem(file: { type: string; size: number }) {
+  if (!RECEIPT_TYPES[file.type]) return "Envie uma foto (JPG, PNG) ou PDF do comprovante."
+  if (file.size > RECEIPT_MAX_BYTES) return "O arquivo passa de 5 MB. Envie um print da tela do comprovante."
+  return null
+}
+
+/** Cliente (sem login): sobe o comprovante na pasta do pedido e avisa o pedido. */
+export async function uploadHomeReceipt(orderId: string, file: Blob & { type: string; size: number }) {
+  const problem = receiptFileProblem(file)
+  if (problem) throw new Error(problem)
+  const path = `${orderId}/comprovante-${Date.now()}.${RECEIPT_TYPES[file.type]}`
+  const { error } = await supabase.storage.from(RECEIPTS).upload(path, file, { contentType: file.type, upsert: false })
+  if (error) {
+    if (/bucket|not found/i.test(error.message)) throw new Error("Esta loja ainda não recebe comprovante pelo cardápio. Mande pelo WhatsApp.")
+    if (/row-level|policy|unauthorized/i.test(error.message)) throw new Error("Não dá mais para enviar comprovante neste pedido. Mande pelo WhatsApp da loja.")
+    throw new Error(error.message)
+  }
+  const { error: attachError } = await rpc("public_attach_home_receipt", { p_id: orderId, p_path: path })
+  raise(attachError)
+}
+
+/** Equipe: link temporário (10 min) para abrir o comprovante. */
+export async function homeReceiptUrl(path: string) {
+  const { data, error } = await supabase.storage.from(RECEIPTS).createSignedUrl(path, 600)
+  raise(error)
+  if (!data?.signedUrl) throw new Error("Não foi possível abrir o comprovante.")
+  return data.signedUrl
 }
 
 export async function cancelHomeOrder(id: string) {
@@ -220,6 +265,8 @@ export interface HomeOrder {
   delivery_address: string | null
   delivery_details: unknown
   delivery_fee: number
+  receipt_path?: string | null
+  receipt_at?: string | null
   payment: HomePayment | null
   change_for: number | null
   notes: string | null

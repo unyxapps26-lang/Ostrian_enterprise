@@ -1,12 +1,12 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { Bike, Check, Clock, MapPin, MessageCircle, Phone, ShoppingBag, X } from "lucide-react"
+import { Bike, Check, Clock, FileText, MapPin, MessageCircle, Phone, ShoppingBag, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useAcceptHomeOrder, useRejectHomeOrder } from "@/hooks/useHomeOrders"
 import { cn } from "@/lib/utils"
-import type { HomeOrder } from "@/services/homeOrdersApi"
+import { homeReceiptUrl, type HomeOrder } from "@/services/homeOrdersApi"
 
 import { formatBRL } from "../erp/helpers"
 import { formatPhone, readDetails } from "./deliveryInfo"
@@ -177,6 +177,7 @@ function InboxCard({
           ? `Pix pago no pedido: confira se caiu ${formatBRL(order.total)} na conta antes de aceitar.`
           : paymentText(order.payment, order.channel, order.change_for)}
       </p>
+      {order.payment === "pix" ? <ReceiptLink path={order.receipt_path ?? null} dark /> : null}
 
       <div className="mt-auto grid grid-cols-3 gap-1.5 pt-1">
         {received ? (
@@ -317,6 +318,7 @@ function AcceptDialog({
                 ))}
               </select>
             </label>
+            {isPix ? <ReceiptLink path={order.receipt_path ?? null} /> : null}
             {isPix ? (
               <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
                 <input type="checkbox" checked={pixOk} onChange={(e) => setPixOk(e.target.checked)} className="mt-0.5 size-4" />
@@ -420,5 +422,63 @@ function RejectDialog({ order, store, onClose }: { order: HomeOrder; store: stri
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Comprovante do Pix que o cliente anexou no cardápio: abre numa janela com a imagem (ou o PDF). */
+function ReceiptLink({ path, dark }: { path: string | null; dark?: boolean }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  if (!path) {
+    return <p className={cn("text-xs", dark ? "text-gray-400" : "text-gray-500")}>Comprovante: ainda não enviado pelo cardápio (pode chegar pelo WhatsApp).</p>
+  }
+  const pdf = path.toLowerCase().endsWith(".pdf")
+
+  async function show() {
+    setLoading(true)
+    try {
+      setUrl(await homeReceiptUrl(path as string))
+      setOpen(true)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void show()}
+        disabled={loading}
+        className={cn(
+          "inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-semibold",
+          dark ? "bg-amber-500/15 text-amber-200 hover:bg-amber-500/25" : "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+        )}
+      >
+        <FileText className="size-4" />
+        {loading ? "Abrindo..." : "Ver comprovante do Pix"}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Comprovante do Pix</DialogTitle>
+            <DialogDescription>Enviado pelo cliente no cardápio. Confira o valor e o recebedor antes de aceitar.</DialogDescription>
+          </DialogHeader>
+          {url ? (
+            pdf ? (
+              <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 font-semibold text-sky-600 underline">
+                <FileText className="size-4" />
+                Abrir o PDF do comprovante
+              </a>
+            ) : (
+              <img src={url} alt="Comprovante do Pix enviado pelo cliente" className="max-h-[70vh] w-full rounded-lg object-contain" />
+            )
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

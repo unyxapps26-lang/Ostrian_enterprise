@@ -5,7 +5,7 @@
 | Nome do software | Unyx Enterprise |
 | Tipo | Aplicação web (SaaS), acessada pelo navegador, sem versão para download |
 | Finalidade | Sistema de gestão empresarial e operacional para supermercados, atacado e varejo, restaurantes e farmácias: operação de loja em tempo real (escalas, postos, intervalos), frente de caixa (PDV), gestão (financeiro, estoque, compras, comercial), relatórios e auditoria |
-| URL de produção | https://unyxapps26-lang.github.io/unyx_enterprise/ |
+| URL de produção | https://ostrian.com.br/ |
 | URL de homologação | Não há; o ambiente local (`npm run dev`) é usado para testes |
 | Repositório principal | https://github.com/unyxapps26-lang/unyx_enterprise (anterior: https://github.com/unyxapp-bit/unyx_enterprise) |
 | Linguagens | TypeScript (front-end e funções de servidor), SQL / PL/pgSQL (banco de dados) |

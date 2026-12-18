@@ -1,7 +1,7 @@
 {
   "name": "unyx-enterprise-desktop",
   "productName": "Ostrian Enterprise",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Ostrian Enterprise para Windows: o mesmo app web numa janela própria, com impressão direta na térmica.",
   "main": "main.js",

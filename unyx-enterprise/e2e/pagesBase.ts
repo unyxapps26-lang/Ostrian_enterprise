@@ -1,2 +1,2 @@
-// Caminho do app publicado: "/Ostrian_enterprise" no github.io, "" no domínio próprio.
-export const pagesPrefix = (process.env.PAGES_BASE || "/Ostrian_enterprise/").replace(/\/$/, "")
+// Caminho do app publicado: "" no domínio próprio (ostrian.com.br).
+export const pagesPrefix = (process.env.PAGES_BASE || "/").replace(/\/$/, "")

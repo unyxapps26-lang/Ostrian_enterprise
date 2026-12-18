@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 env:
-  # "/Ostrian_enterprise/" enquanto o app roda em github.io; "/" quando o domínio próprio (ostrian.com.br) estiver ativo.
-  PAGES_BASE: "/Ostrian_enterprise/"
+  # Domínio próprio (ostrian.com.br): o app fica na raiz. O endereço antigo do github.io redireciona para cá.
+  PAGES_BASE: "/"
 
 permissions:
   contents: read

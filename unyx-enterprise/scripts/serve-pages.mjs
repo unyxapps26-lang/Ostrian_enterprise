@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises"
 import { extname, resolve, sep } from "node:path"
 
 const root = resolve("dist")
-const prefix = (process.env.PAGES_BASE || "/unyx_enterprise/").replace(/\/$/, "")
+const prefix = (process.env.PAGES_BASE || "/").replace(/\/$/, "")
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",

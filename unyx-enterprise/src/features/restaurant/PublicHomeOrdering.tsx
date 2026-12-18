@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import {
   Bike,
   Check,
@@ -870,5 +870,49 @@ export function HomeProfileSheet({ profile, onSave, onClose }: { profile: HomePr
         </div>
       </div>
     </BottomSheet>
+  )
+}
+
+// ---------------------------------------------------------------- cadastro rápido (antes do cardápio)
+
+/** Primeira visita pelo link de casa: só nome e WhatsApp. Endereço e pagamento ficam para o fechamento do pedido. */
+export function HomeWelcome({ profile, onSave }: { profile: HomeProfile; onSave: (p: HomeProfile) => void }) {
+  const [name, setName] = useState(profile.name)
+  const [phone, setPhone] = useState(formatPhone(profile.phone))
+  const [tried, setTried] = useState(false)
+  const next: HomeProfile = { ...profile, name: name.trim(), phone: phone.replace(/\D/g, "") }
+  const nameOk = next.name.length >= 2
+  const phoneOk = next.phone.length >= 10 && next.phone.length <= 11
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    setTried(true)
+    if (hasProfile(next)) onSave(next)
+  }
+
+  return (
+    <form onSubmit={submit} className="menu-pop mx-auto mt-6 max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+      <div>
+        <span className="flex size-12 items-center justify-center rounded-2xl bg-[var(--m-soft)]">
+          <UserRound className="size-6 text-[var(--m-accent)]" />
+        </span>
+        <h2 className="mt-3 text-2xl font-bold text-stone-900">Olá! Vamos começar</h2>
+        <p className="text-sm text-stone-500">Para pedir de casa, diga só o seu nome e WhatsApp. Endereço e pagamento você escolhe quando for finalizar o pedido.</p>
+      </div>
+      <label className="block">
+        <Label>Seu nome</Label>
+        <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} autoComplete="name" autoFocus className={field} />
+        {tried && !nameOk ? <span className="mt-1 block text-sm text-red-600">Escreva o seu nome.</span> : null}
+      </label>
+      <label className="block">
+        <Label>Seu WhatsApp</Label>
+        <input value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} inputMode="tel" autoComplete="tel" placeholder="(11) 99999-0000" className={field} />
+        {tried && !phoneOk ? <span className="mt-1 block text-sm text-red-600">Informe o WhatsApp com DDD.</span> : null}
+      </label>
+      <button type="submit" className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--m-accent)] font-bold text-[var(--m-ink)]">
+        Ver o cardápio
+      </button>
+      <p className="text-center text-xs text-stone-400">Fica salvo só neste celular. Na próxima vez você entra direto.</p>
+    </form>
   )
 }

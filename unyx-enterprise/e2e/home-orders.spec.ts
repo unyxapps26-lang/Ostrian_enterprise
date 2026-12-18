@@ -65,7 +65,16 @@ test("customer orders delivery from home with Pix, sends it on WhatsApp and the 
   await mockPublic(page, placed)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/cardapio/${organizationId}`)
-  await expect(page.getByText("Aberto para pedidos")).toBeVisible({ timeout: 20_000 })
+  // Primeira visita: cadastro rápido antes do cardápio.
+  await page.getByRole("button", { name: "Ver o cardápio" }).click({ timeout: 20_000 })
+  await expect(page.getByText("Escreva o seu nome.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Adicionar Batata frita ao pedido" })).toHaveCount(0)
+  await page.getByLabel("Seu nome").fill("Maria Souza")
+  await page.getByLabel(/Seu WhatsApp/).fill("11988887777")
+  await expect(page.getByLabel(/Seu WhatsApp/)).toHaveValue("(11) 98888-7777")
+  await page.getByRole("button", { name: "Ver o cardápio" }).click()
+  await expect(page.getByText("Aberto para pedidos")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Olá, Maria" })).toBeVisible()
   await expect(page.getByText("Delivery e retirada")).toBeVisible()
   await expect(page.getByText("Entregamos até as 23h.")).toBeVisible()
 
@@ -74,13 +83,10 @@ test("customer orders delivery from home with Pix, sends it on WhatsApp and the 
   await page.getByRole("button", { name: /Ver pedido/ }).click()
   const checkout = page.getByRole("dialog", { name: "Finalizar pedido" })
 
-  // Sem preencher nada, o botão explica o que falta.
+  // Nome e WhatsApp já vêm do cadastro; o endereço é completado agora.
+  await expect(checkout.getByText("(11) 98888-7777")).toBeVisible()
   await checkout.getByRole("button", { name: /Fazer pedido/ }).click()
-  await expect(checkout.getByRole("alert")).toHaveText("Informe o seu nome.")
-
-  await checkout.getByLabel("Seu nome").fill("Maria Souza")
-  await checkout.getByLabel(/Seu WhatsApp/).fill("11988887777")
-  await expect(checkout.getByLabel(/Seu WhatsApp/)).toHaveValue("(11) 98888-7777")
+  await expect(checkout.getByRole("alert")).not.toHaveText("Informe o seu nome.")
   await checkout.getByLabel("Rua").fill("Rua A")
   await checkout.getByLabel("Número").fill("10")
   await checkout.getByLabel("Bairro").selectOption("Centro")
@@ -150,7 +156,10 @@ test("closed store shows when it opens and does not take the order", async ({ pa
     await mockPublic(page, [])
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/cardapio/${organizationId}`)
-    await expect(page.getByText(/Fechado agora · abre/)).toBeVisible({ timeout: 20_000 })
+    await page.getByLabel("Seu nome").fill("Maria Souza", { timeout: 20_000 })
+    await page.getByLabel(/Seu WhatsApp/).fill("11988887777")
+    await page.getByRole("button", { name: "Ver o cardápio" }).click()
+    await expect(page.getByText(/Fechado agora · abre/)).toBeVisible()
     await page.getByRole("button", { name: "Adicionar Batata frita ao pedido" }).click()
     await page.getByRole("button", { name: /Ver pedido/ }).click()
     const checkout = page.getByRole("dialog", { name: "Finalizar pedido" })

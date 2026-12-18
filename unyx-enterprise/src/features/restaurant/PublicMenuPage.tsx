@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils"
 import { callWaiter, getPublicMenu, getPublicOrders, placePublicOrder, type PublicMenu, type TableCallKind } from "@/services/tablesApi"
 
 import { CartBar, CartSheet, ItemOrderSheet, OrdersSheet, TableActions } from "./PublicMenuOrdering"
-import { HomeBranchPicker, HomeCheckoutSheet, HomeInfoBar, HomeOrdersSheet, HomePlacedSheet, HomeProfileSheet } from "./PublicHomeOrdering"
+import { HomeBranchPicker, HomeCheckoutSheet, HomeInfoBar, HomeOrdersSheet, HomePlacedSheet, HomeProfileSheet, HomeWelcome } from "./PublicHomeOrdering"
+import { hasProfile } from "./homeCheckout"
 import { useHomeOrdering } from "./useHomeOrdering"
 import { PublicPizzaSheet } from "./PublicPizzaSheet"
 import {
@@ -109,6 +110,19 @@ export function PublicMenuPage() {
 
   const data = menu.data
   const total = data.items.length
+
+  // Pedido de casa: cadastro rápido (nome e WhatsApp) antes de ver o cardápio. Quem chega pelo
+  // link de acompanhamento ou já tem pedido neste celular entra direto.
+  if (home && !hasProfile(homeOrder.profile) && homeOrder.orderIds.length === 0 && !trackParam) {
+    return (
+      <Shell theme={data.theme}>
+        <MenuHeader menu={data} total={total} ordering={false} emojis={sections.map((s) => sectionEmoji(s.name))} />
+        <main className="px-4 pb-6 sm:px-6">
+          <HomeWelcome profile={homeOrder.profile} onSave={homeOrder.setProfile} />
+        </main>
+      </Shell>
+    )
+  }
 
   return (
     <Shell padBottom={cartLines.length > 0} theme={data.theme}>

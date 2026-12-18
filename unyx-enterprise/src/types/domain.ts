@@ -714,6 +714,10 @@ export interface Product {
   stock_quantity: number
   min_stock_quantity: number
   max_stock_quantity?: number | null
+  /** Atacado: quantidade mínima por venda de atacado (supabase/retail_wholesale_rules.sql). */
+  wholesale_min_quantity?: number | null
+  /** Atacado: só vende em múltiplos desta quantidade (6 = de 6 em 6). */
+  wholesale_multiple?: number | null
   track_inventory: boolean
   allow_fractional_quantity: boolean
   perishable: boolean

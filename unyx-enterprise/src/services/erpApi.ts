@@ -857,6 +857,13 @@ export async function listProductPackagings(productId: string) {
   return (data ?? []) as ProductPackaging[]
 }
 
+/** Atacado: mínimo e múltiplo de venda do produto (vazio = sem regra). */
+export const saveProductWholesaleRules = (input: { id: string; wholesale_min_quantity: number | null; wholesale_multiple: number | null }) =>
+  updateRow("products", input.id, {
+    wholesale_min_quantity: input.wholesale_min_quantity,
+    wholesale_multiple: input.wholesale_multiple,
+  })
+
 /** Todas as embalagens ativas da empresa: o PDV usa para o código da caixa e o preço por embalagem. */
 export async function listAllProductPackagings() {
   const { data, error } = await supabase.from("product_packagings").select("*").eq("active", true)

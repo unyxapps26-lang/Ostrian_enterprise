@@ -153,6 +153,8 @@ export const useProductPackagings = (productId: string | null) =>
   useOrgQuery(["product-packagings", productId], () => api.listProductPackagings(productId!), Boolean(productId))
 export const useProductCostHistory = (productId: string | null) =>
   useOrgQuery(["product-cost-history", productId], () => api.listProductCostHistory(productId!), Boolean(productId))
+export const useSaveProductWholesaleRules = () =>
+  useErpMutation(api.saveProductWholesaleRules, ["pos-products"], "Regras de atacado salvas.")
 export const useAllProductPackagings = () => useOrgQuery(["product-packagings", "all"], api.listAllProductPackagings)
 export const useCreateProductPackaging = () =>
   useErpMutation(api.createProductPackaging, ["product-packagings"], "Embalagem adicionada.")

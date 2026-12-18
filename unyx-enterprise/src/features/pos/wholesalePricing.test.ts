@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { findPackByBarcode, priceSourceLabel, resolvePriceTable, wholesaleUnitPrice } from "./wholesalePricing"
+import {
+  findPackByBarcode,
+  priceSourceLabel,
+  resolvePriceTable,
+  wholesaleQuantityProblem,
+  wholesaleUnitPrice,
+} from "./wholesalePricing"
 
 const tables = [
   { id: "var", name: "Varejo", kind: "retail" as const, active: true },
@@ -66,6 +72,20 @@ describe("wholesaleUnitPrice", () => {
     for (const pack of [{ ...packs[0], active: false }, { ...packs[0], price: null }, { ...packs[0], units: 1, price: 5 }]) {
       expect(wholesaleUnitPrice({ ...base, packs: [pack], quantity: 30, table: null }).price).toBe(10)
     }
+  })
+})
+
+describe("wholesaleQuantityProblem", () => {
+  it("sem regra aceita qualquer quantidade", () => {
+    expect(wholesaleQuantityProblem({}, 1)).toBeNull()
+  })
+
+  it("confere o mínimo e o múltiplo", () => {
+    const product = { wholesale_min_quantity: 12, wholesale_multiple: 6 }
+    expect(wholesaleQuantityProblem(product, 6)).toBe("mínimo de 12 no atacado")
+    expect(wholesaleQuantityProblem(product, 13)).toBe("vende de 6 em 6 no atacado")
+    expect(wholesaleQuantityProblem(product, 18)).toBeNull()
+    expect(wholesaleQuantityProblem({ wholesale_multiple: 0.5 }, 1.5)).toBeNull()
   })
 })
 

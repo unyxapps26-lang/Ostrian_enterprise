@@ -89,6 +89,21 @@ function formatUnits(value: number) {
   return Number.isInteger(value) ? String(value) : value.toLocaleString("pt-BR", { maximumFractionDigits: 3 })
 }
 
+/** Problema da quantidade numa venda de atacado (mínimo e múltiplo do produto), ou null se estiver certa. */
+export function wholesaleQuantityProblem(
+  product: { wholesale_min_quantity?: number | null; wholesale_multiple?: number | null; unit?: string | null },
+  quantity: number
+) {
+  const min = Number(product.wholesale_min_quantity) || 0
+  const multiple = Number(product.wholesale_multiple) || 0
+  if (min > 0 && quantity < min) return `mínimo de ${formatUnits(min)} no atacado`
+  if (multiple > 0) {
+    const ratio = quantity / multiple
+    if (Math.abs(ratio - Math.round(ratio)) > 1e-6) return `vende de ${formatUnits(multiple)} em ${formatUnits(multiple)} no atacado`
+  }
+  return null
+}
+
 /** Código de barras de uma embalagem: o produto e quantas unidades lançar. */
 export function findPackByBarcode<T extends { barcode: string | null; active: boolean; product_id: string; units: number }>(
   packs: T[],

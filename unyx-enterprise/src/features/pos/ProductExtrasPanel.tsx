@@ -10,7 +10,9 @@ import {
   useDeleteProductPackaging,
   useProductCostHistory,
   useProductPackagings,
+  useSaveProductWholesaleRules,
 } from "@/hooks/useErp"
+import { useOrganization } from "@/hooks/useUnyxData"
 import { formatDateBR } from "@/lib/format"
 import type { Product } from "@/types/domain"
 
@@ -25,6 +27,7 @@ export function ProductExtrasPanel({ product, canSeeCosts }: { product: Product;
   const remove = useDeleteProductPackaging()
   const [form, setForm] = useState({ name: "", units: "", barcode: "", price: "" })
   const [error, setError] = useState<string | null>(null)
+  const segment = useOrganization().data?.segment ?? null
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -53,7 +56,9 @@ export function ProductExtrasPanel({ product, canSeeCosts }: { product: Product;
       <section className="space-y-2">
         <div className="text-sm font-semibold">Embalagens</div>
         <p className="text-xs text-muted-foreground">
-          Outras formas de vender o mesmo produto, com código de barras e preço próprios. Sem preço, vale unidades × preço unitário.
+          Outras formas de vender o mesmo produto. No PDV, bipar o código da embalagem lança as unidades dela. Com preço, a
+          partir dessas unidades a unidade sai pelo preço da embalagem (caixa c/ 12 por R$ 50 = R$ 4,17 cada), em qualquer
+          canal. Sem preço, vale unidades × preço unitário.
         </p>
         {(packagings.data ?? []).length > 0 ? (
           <div className="divide-y rounded-lg border text-sm">
@@ -109,6 +114,8 @@ export function ProductExtrasPanel({ product, canSeeCosts }: { product: Product;
         <FormError message={error} />
       </section>
 
+      {segment === "retail_store" || segment === "supermarket" ? <WholesaleRules product={product} /> : null}
+
       {canSeeCosts ? (
         <section className="space-y-2">
           <div className="text-sm font-semibold">Histórico de custo</div>
@@ -133,5 +140,56 @@ export function ProductExtrasPanel({ product, canSeeCosts }: { product: Product;
         </section>
       ) : null}
     </div>
+  )
+}
+
+/** Atacado: mínimo e múltiplo por venda. Só valem em venda de atacado; no varejo sai por unidade. */
+function WholesaleRules({ product }: { product: Product }) {
+  const save = useSaveProductWholesaleRules()
+  const [form, setForm] = useState({
+    min: product.wholesale_min_quantity ? String(product.wholesale_min_quantity).replace(".", ",") : "",
+    multiple: product.wholesale_multiple ? String(product.wholesale_multiple).replace(".", ",") : "",
+  })
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    const min = form.min.trim() ? parseDecimal(form.min) : null
+    const multiple = form.multiple.trim() ? parseDecimal(form.multiple) : null
+    if (min != null && !(min > 0)) return setError("Quantidade mínima inválida.")
+    if (multiple != null && !(multiple > 0)) return setError("Múltiplo inválido.")
+    if (min != null && multiple != null && Math.abs(min / multiple - Math.round(min / multiple)) > 1e-6) {
+      return setError("O mínimo precisa ser um múltiplo (ex.: múltiplo 6, mínimo 12).")
+    }
+    try {
+      await save.mutateAsync({ id: product.id, wholesale_min_quantity: min, wholesale_multiple: multiple })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível salvar.")
+    }
+  }
+
+  return (
+    <section className="space-y-2">
+      <div className="text-sm font-semibold">Venda no atacado</div>
+      <p className="text-xs text-muted-foreground">
+        Valem só na venda de atacado (canal Atacado ou cliente com tabela de atacado). O PDV não deixa cobrar fora da regra.
+        Deixe em branco para não ter regra.
+      </p>
+      <form className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={(e) => void submit(e)}>
+        <label className="space-y-1 text-sm">
+          <span className="text-xs text-muted-foreground">Quantidade mínima ({product.unit})</span>
+          <Input inputMode="decimal" placeholder="Ex.: 12" value={form.min} onChange={(e) => setForm((f) => ({ ...f, min: e.target.value }))} />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="text-xs text-muted-foreground">Vende de quanto em quanto</span>
+          <Input inputMode="decimal" placeholder="Ex.: 6" value={form.multiple} onChange={(e) => setForm((f) => ({ ...f, multiple: e.target.value }))} />
+        </label>
+        <Button type="submit" variant="outline" disabled={save.isPending}>
+          {save.isPending ? "Salvando..." : "Salvar regras"}
+        </Button>
+      </form>
+      <FormError message={error} />
+    </section>
   )
 }

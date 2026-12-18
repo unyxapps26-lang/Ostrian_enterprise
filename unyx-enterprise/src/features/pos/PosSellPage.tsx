@@ -75,6 +75,7 @@ import {
   findPackByBarcode,
   priceSourceLabel,
   resolvePriceTable,
+  wholesaleQuantityProblem,
   wholesaleUnitPrice,
   type PriceSource,
 } from "./wholesalePricing"
@@ -626,6 +627,8 @@ export function PosSellPage({
   const packagings = useAllProductPackagings()
   const customerTableId = (customers.data ?? []).find((customer) => customer.id === selectedCustomerId)?.price_table_id ?? null
   const saleTable = wholesaleOn ? resolvePriceTable(priceTables.data ?? [], customerTableId, saleChannel) : null
+  // Venda de atacado: canal Atacado ou tabela de atacado do cliente. Aí valem mínimo e múltiplo do produto.
+  const wholesaleSale = wholesaleOn && (saleChannel === "wholesale" || saleTable?.kind === "wholesale")
   const cart = useMemo(
     () =>
       wholesaleOn
@@ -1302,10 +1305,26 @@ export function PosSellPage({
     addToCart(target)
   }
 
+  // Mínimo e múltiplo do atacado, conferidos ao abrir o pagamento e ao concluir (o canal muda na janela).
+  const wholesaleProblems = wholesaleSale
+    ? cart
+        .filter((item) => !item.half_and_half)
+        .map((item) => {
+          const problem = wholesaleQuantityProblem(item.product, item.quantity)
+          return problem ? `${cartItemName(item)}: ${problem}` : null
+        })
+        .filter((line): line is string => line !== null)
+    : []
+
   function openPayDialog() {
     setSaleError(null)
     if (cart.length === 0) {
       setSaleError("Adicione pelo menos um produto.")
+      return
+    }
+
+    if (wholesaleProblems.length > 0) {
+      setSaleError(`Ajuste a quantidade: ${wholesaleProblems.join(" · ")}.`)
       return
     }
 
@@ -1518,6 +1537,11 @@ export function PosSellPage({
 
     if (cart.length === 0) {
       setSaleError("Adicione pelo menos um produto.")
+      return
+    }
+
+    if (wholesaleProblems.length > 0) {
+      setSaleError(`Ajuste a quantidade: ${wholesaleProblems.join(" · ")}.`)
       return
     }
 
@@ -2347,6 +2371,11 @@ export function PosSellPage({
                                   {formatCurrency(item.unit_price)} cada
                                   {item.discount > 0 ? ` · desconto ${formatCurrency(item.discount)}` : ""}
                                 </div>
+                                {wholesaleSale && !item.half_and_half && wholesaleQuantityProblem(item.product, item.quantity) ? (
+                                  <div className="mt-0.5 text-xs font-medium text-amber-400">
+                                    {wholesaleQuantityProblem(item.product, item.quantity)}
+                                  </div>
+                                ) : null}
                                 {item.price_source ? (
                                   <div className="mt-0.5 text-xs font-medium text-emerald-400">
                                     {priceSourceLabel(item.price_source)}

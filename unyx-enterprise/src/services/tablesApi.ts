@@ -5,6 +5,7 @@
 import { supabase } from "@/lib/supabase"
 import type { ChosenOption } from "@/features/restaurant/menuOptions"
 import type { PaymentMethod } from "@/types/domain"
+import type { PublicHome } from "./homeOrdersApi"
 
 export type PrepStation = "kitchen" | "bar" | "none"
 export type TableOrderStatus = "open" | "bill_requested" | "closed" | "cancelled"
@@ -72,6 +73,8 @@ export interface TableOrder {
   delivery_payment?: "cash" | "pix" | "credit" | "debit" | "paid" | null
   /** Dinheiro: quanto o cliente vai pagar (o motoboy leva o troco). */
   delivery_change_for?: number | null
+  /** Número do pedido online (cardápio de casa), para achar quando o cliente liga. */
+  online_code?: number | null
   /** Observação do pedido (ex.: delivery: "interfone quebrado"). */
   notes?: string | null
   code: number
@@ -455,6 +458,10 @@ export interface PublicMenu {
   ordering?: boolean
   /** Tamanhos e bordas (null = a casa não vende pizza montada). */
   pizza?: PublicPizza | null
+  /** Pedido de casa (delivery / retirada) quando o link não é de mesa e a filial ligou. */
+  home?: PublicHome | null
+  /** Várias filiais recebendo pedidos e nenhuma no link: o cliente escolhe. */
+  home_branches?: Array<{ id: string; name: string }> | null
   items: PublicMenuItem[]
 }
 
@@ -598,13 +605,16 @@ export async function resetTableQr(tableId: string) {
 export async function listPendingOnlineOrders(branchId: string) {
   const { data, error } = await supabase
     .from("restaurant_online_orders" as never)
-    .select("id, branch_id, table_id, table_label, customer_name, items, total, status, created_at")
+    .select("*")
     .eq("branch_id", branchId)
     .eq("status", "pending")
     .order("created_at")
   if (error && missingOnline(error.message)) return []
   raise(error)
-  return ((data ?? []) as unknown as OnlineOrder[]).map((o) => ({ ...o, total: num(o.total) }))
+  // Pedidos de casa (delivery / retirada) ficam na tela Delivery, não nas Mesas.
+  return ((data ?? []) as unknown as Array<OnlineOrder & { channel?: string }>)
+    .filter((o) => !o.channel || o.channel === "table")
+    .map((o) => ({ ...o, total: num(o.total) }))
 }
 
 export async function acceptOnlineOrder(id: string) {

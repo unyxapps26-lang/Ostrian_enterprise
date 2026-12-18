@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { CalendarClock, ChefHat, Plus, Search, Smartphone, UtensilsCrossed, X } from "lucide-react"
+import { Bike, CalendarClock, ChefHat, Plus, Search, Smartphone, UtensilsCrossed, X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { callWaiter, getPublicMenu, getPublicOrders, placePublicOrder, type PublicMenu, type TableCallKind } from "@/services/tablesApi"
 
 import { CartBar, CartSheet, ItemOrderSheet, OrdersSheet, TableActions } from "./PublicMenuOrdering"
+import { HomeBranchPicker, HomeCheckoutSheet, HomeInfoBar, HomeOrdersSheet, HomePlacedSheet, HomeProfileSheet } from "./PublicHomeOrdering"
+import { useHomeOrdering } from "./useHomeOrdering"
 import { PublicPizzaSheet } from "./PublicPizzaSheet"
 import {
   addLine,
@@ -35,7 +37,7 @@ const UUID = /^[0-9a-f-]{36}$/i
 /** Cardápio digital (QR Code da mesa): só leitura, sem login, pensado para o celular. */
 export function PublicMenuPage() {
   const { orgId = "" } = useParams()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const branchId = params.get("filial")
   const tableParam = params.get("mesa")
   const tableToken = tableParam && UUID.test(tableParam) ? tableParam : null
@@ -52,13 +54,19 @@ export function PublicMenuPage() {
   const sections = useMemo(() => groupSections(menu.data), [menu.data])
   const ordering = Boolean(tableToken && menu.data?.ordering && menu.data.table)
   const order = useTableOrdering(ordering ? tableToken : null, menu.data?.items, menu.data?.pizza)
+  // Sem mesa no link: pedido de casa (delivery / retirada), se a loja ligou.
+  const home = !tableToken ? (menu.data?.home ?? null) : null
+  const homeOrder = useHomeOrdering(orgId, home, menu.data?.items, menu.data?.pizza, menu.data?.store ?? "")
+  const canOrder = ordering || Boolean(home)
+  const cartLines = home ? homeOrder.cart : order.cart
+  const addToCart = home ? homeOrder.add : order.add
   const pizza = menu.data?.pizza ?? null
   const flavors = useMemo(() => (menu.data?.items ?? []).filter((i) => isOnlineFlavor(pizza, i)), [menu.data?.items, pizza])
   const inCart = useMemo(() => {
     const map = new Map<string, number>()
-    for (const line of order.cart) map.set(line.product_id, (map.get(line.product_id) ?? 0) + line.quantity)
+    for (const line of cartLines) map.set(line.product_id, (map.get(line.product_id) ?? 0) + line.quantity)
     return map
-  }, [order.cart])
+  }, [cartLines])
 
   const term = normalize(query.trim())
   const visible = useMemo(
@@ -77,6 +85,19 @@ export function PublicMenuPage() {
     if (menu.data?.store) document.title = `Cardápio · ${menu.data.store}`
   }, [menu.data?.store])
 
+  // Link de acompanhamento (?pedido=...), que vai nas mensagens de WhatsApp.
+  const trackParam = params.get("pedido")
+  const { track } = homeOrder
+  useEffect(() => {
+    if (!trackParam || !UUID.test(trackParam)) return
+    track(trackParam)
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete("pedido")
+      return next
+    }, { replace: true })
+  }, [trackParam, track, setParams])
+
   if (menu.isLoading) return <Shell><LoadingState /></Shell>
   if (menu.isError || !menu.data) {
     return (
@@ -90,7 +111,7 @@ export function PublicMenuPage() {
   const total = data.items.length
 
   return (
-    <Shell padBottom={order.cart.length > 0} theme={data.theme}>
+    <Shell padBottom={cartLines.length > 0} theme={data.theme}>
       <MenuHeader menu={data} total={total} ordering={ordering} emojis={sections.map((s) => sectionEmoji(s.name))} />
 
       <nav className="sticky top-0 z-20 border-b border-stone-200/80 bg-[var(--m-page)]/95 backdrop-blur">
@@ -119,6 +140,21 @@ export function PublicMenuPage() {
               onOrders={() => order.setOrdersOpen(true)}
             />
             {order.notice ? <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-center text-sm font-medium text-red-700">{order.notice}</p> : null}
+          </div>
+        ) : null}
+        {home ? (
+          <div className="pt-4">
+            <HomeInfoBar
+              home={home}
+              ordersCount={homeOrder.orderIds.length}
+              profileName={homeOrder.profile.name.trim() || null}
+              onOrders={() => homeOrder.setOrdersOpen(true)}
+              onProfile={() => homeOrder.setProfileOpen(true)}
+            />
+          </div>
+        ) : !tableToken && !branchId && data.home_branches && data.home_branches.length > 1 ? (
+          <div className="pt-4">
+            <HomeBranchPicker branches={data.home_branches} onPick={(id) => setParams({ filial: id })} />
           </div>
         ) : null}
         {data.reserved ? (
@@ -162,8 +198,8 @@ export function PublicMenuPage() {
                     fromPrice={isOnlineFlavor(pizza, item)}
                     onOpen={() => setOpen(item)}
                     onQuickAdd={
-                      ordering && !item.sold_out && item.options.length === 0 && !isOnlineFlavor(pizza, item)
-                        ? () => order.add(buildLine(item, [], 1, null))
+                      canOrder && !item.sold_out && item.options.length === 0 && !isOnlineFlavor(pizza, item)
+                        ? () => addToCart(buildLine(item, [], 1, null))
                         : undefined
                     }
                   />
@@ -177,29 +213,33 @@ export function PublicMenuPage() {
           <p className="text-2xl" aria-hidden>😋</p>
           <p className="mt-1 text-sm font-bold text-stone-900">Gostou de algo?</p>
           <p className="text-sm text-stone-600">
-            {ordering ? "Toque no prato, monte o pedido e envie: ele vai direto para a equipe." : "Faça o seu pedido com o garçom."}
+            {home
+              ? `Monte o pedido e ${home.delivery && home.pickup ? "receba em casa ou retire na loja" : home.delivery ? "receba em casa" : "retire na loja"}.`
+              : ordering
+                ? "Toque no prato, monte o pedido e envie: ele vai direto para a equipe."
+                : "Faça o seu pedido com o garçom."}
           </p>
         </div>
       </main>
 
-      {open && ordering && pizza && isOnlineFlavor(pizza, open) ? (
+      {open && canOrder && pizza && isOnlineFlavor(pizza, open) ? (
         <PublicPizzaSheet
           pizza={pizza}
           flavors={flavors}
           first={open}
           onClose={() => setOpen(null)}
           onAdd={(line) => {
-            order.add(line)
+            addToCart(line)
             setOpen(null)
           }}
         />
-      ) : open && ordering ? (
+      ) : open && canOrder ? (
         <ItemOrderSheet
           item={open}
           image={<ItemImage item={open} emoji={sectionEmoji(open.section)} className="h-52 w-full [&>span]:text-7xl" />}
           onClose={() => setOpen(null)}
           onAdd={(line) => {
-            order.add(line)
+            addToCart(line)
             setOpen(null)
           }}
         />
@@ -233,12 +273,57 @@ export function PublicMenuPage() {
           ) : null}
         </>
       ) : null}
+
+      {home ? (
+        <>
+          <CartBar cart={homeOrder.cart} onOpen={() => homeOrder.setCheckoutOpen(true)} />
+          {homeOrder.checkoutOpen ? (
+            <HomeCheckoutSheet
+              home={home}
+              cart={homeOrder.cart}
+              profile={homeOrder.profile}
+              sending={homeOrder.sending}
+              error={homeOrder.sendError}
+              onQty={homeOrder.setQty}
+              onPlace={(input) => void homeOrder.place(input)}
+              onClose={() => {
+                homeOrder.clearError()
+                homeOrder.setCheckoutOpen(false)
+              }}
+            />
+          ) : null}
+          {homeOrder.placed ? (
+            <HomePlacedSheet
+              placed={homeOrder.placed}
+              home={home}
+              onTrack={() => {
+                homeOrder.closePlaced()
+                homeOrder.setOrdersOpen(true)
+              }}
+              onClose={homeOrder.closePlaced}
+            />
+          ) : null}
+          {homeOrder.profileOpen ? (
+            <HomeProfileSheet profile={homeOrder.profile} onSave={homeOrder.setProfile} onClose={() => homeOrder.setProfileOpen(false)} />
+          ) : null}
+        </>
+      ) : null}
+      {homeOrder.ordersOpen ? (
+        <HomeOrdersSheet
+          orders={homeOrder.orders}
+          loading={homeOrder.ordersLoading}
+          home={home}
+          onChanged={() => void homeOrder.refetchOrders()}
+          onClose={() => homeOrder.setOrdersOpen(false)}
+        />
+      ) : null}
     </Shell>
   )
 }
 
 /** Topo: capa (foto da casa ou degradê), logo, nome, frase e a mesa do QR. */
 function MenuHeader({ menu, total, ordering, emojis }: { menu: PublicMenu; total: number; ordering: boolean; emojis: string[] }) {
+  const home = menu.table ? null : (menu.home ?? null)
   const floating = [...new Set(emojis)].slice(0, 4)
   return (
     <header
@@ -304,6 +389,11 @@ function MenuHeader({ menu, total, ordering, emojis }: { menu: PublicMenu; total
           <p className="menu-pop relative inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-[var(--m-hl)] px-3 py-1.5 text-sm font-bold text-[var(--m-hl-ink)] shadow-lg sm:self-end">
             <Smartphone className="size-4" />
             Mesa {menu.table} · peça pelo celular
+          </p>
+        ) : home ? (
+          <p className="menu-pop relative inline-flex w-fit items-center gap-1.5 self-start rounded-full bg-[var(--m-hl)] px-3 py-1.5 text-sm font-bold text-[var(--m-hl-ink)] shadow-lg sm:self-end">
+            <Bike className="size-4" />
+            {home.delivery && home.pickup ? "Delivery e retirada" : home.delivery ? "Delivery" : "Retirada na loja"}
           </p>
         ) : null}
       </div>

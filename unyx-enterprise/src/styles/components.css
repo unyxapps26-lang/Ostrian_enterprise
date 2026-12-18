@@ -429,8 +429,32 @@
   color: #047857 !important;
 }
 
-.pos-surface .text-yellow-300 {
+.pos-surface .text-yellow-300,
+.pos-surface .text-amber-300 {
   color: #b45309 !important;
+}
+
+/* Pedidos online (cardápio de casa) na aba Delivery. */
+.pos-surface .text-violet-200,
+.pos-surface .text-violet-300 {
+  color: #6d28d9 !important;
+}
+
+.pos-surface .bg-violet-950\/40 {
+  background: color-mix(in srgb, #7c3aed 7%, var(--bg-app)) !important;
+}
+
+.pos-surface .bg-violet-500\/20 {
+  background: color-mix(in srgb, #7c3aed 12%, var(--bg-surface)) !important;
+}
+
+.pos-surface .bg-amber-500\/15 {
+  background: var(--color-warning-soft) !important;
+}
+
+.pos-surface .bg-violet-500.text-white,
+.pos-surface .bg-emerald-600.text-white {
+  color: #fff !important;
 }
 
 .pos-surface .bg-green-900\/50 {

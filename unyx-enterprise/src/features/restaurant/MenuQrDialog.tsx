@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react"
 import QRCode from "qrcode"
-import { Copy, ExternalLink, Printer, QrCode, RefreshCw, Smartphone } from "lucide-react"
+import { Bike, Copy, ExternalLink, Printer, QrCode, RefreshCw, Settings2, Smartphone } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
+import { useHomeSettings } from "@/hooks/useHomeOrders"
 import {
   useOnlineOrdersMode,
   useResetTableQr,
@@ -17,7 +18,9 @@ import {
 import type { OnlineOrdersMode } from "@/services/tablesApi"
 
 import { escapeHtml, printHtml } from "../frontstore/formPrint"
+import { HomeOrdersSettingsDialog } from "./HomeOrdersSettingsDialog"
 import { MenuBrandingSection } from "./MenuBrandingSection"
+import { publicMenuUrl } from "./menuLinks"
 
 const MODES: Array<{ value: OnlineOrdersMode; label: string; help: string }> = [
   { value: "off", label: "Desligado: só mostra o cardápio", help: "O cliente vê o cardápio e faz o pedido com o garçom." },
@@ -32,12 +35,6 @@ const MODES: Array<{ value: OnlineOrdersMode; label: string; help: string }> = [
     help: "A tela Mesas aceita sozinha os pedidos assim que chegam (precisa estar aberta em algum aparelho).",
   },
 ]
-
-/** Endereço público do cardápio (abre sem login). */
-function publicMenuUrl(orgId: string, query: string) {
-  const base = `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}`
-  return `${base}/cardapio/${orgId}${query ? `?${query}` : ""}`
-}
 
 const CARD_STYLES = `
   @page { size: A6 portrait; margin: 8mm; }
@@ -77,6 +74,9 @@ export function MenuQrDialog({ orgId, store, onClose }: { orgId: string; store: 
   const tables = useTableQrTokens(branchId, ordering)
   const resetQr = useResetTableQr()
   const [printing, setPrinting] = useState(false)
+  const [homeOpen, setHomeOpen] = useState(false)
+  const homeSettings = useHomeSettings(branchId)
+  const homeOn = Boolean(homeSettings.data?.home_orders)
 
   useEffect(() => {
     let alive = true
@@ -145,6 +145,30 @@ export function MenuQrDialog({ orgId, store, onClose }: { orgId: string; store: 
           )}
         </section>
 
+        <section className="space-y-2 rounded-lg border p-3">
+          <div className="flex items-center gap-2">
+            <h3 className="flex flex-1 items-center gap-2 text-sm font-semibold">
+              <Bike className="size-4" />
+              Pedidos de casa (delivery e retirada)
+            </h3>
+            <span className={homeOn ? "rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800" : "rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"}>
+              {homeOn ? (homeSettings.data?.home_paused ? "Pausado" : "Ligado") : "Desligado"}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            O cliente pede pelo link do cardápio (Instagram, WhatsApp, Google), escolhe entrega ou retirada e paga com cartão, dinheiro ou Pix. O pedido
+            chega com som na tela Delivery do PDV e também no WhatsApp da loja.
+          </p>
+          {!branchId ? (
+            <p className="text-xs text-muted-foreground">Escolha a filial no topo da tela para configurar.</p>
+          ) : (
+            <Button type="button" variant={homeOn ? "outline" : "default"} onClick={() => setHomeOpen(true)}>
+              <Settings2 className="size-4" />
+              {homeOn ? "Configurar pedidos de casa" : "Ligar pedidos de casa"}
+            </Button>
+          )}
+        </section>
+
         {ordering ? (
           <section className="space-y-2 rounded-lg border p-3">
             <div className="flex items-center gap-2">
@@ -204,7 +228,9 @@ export function MenuQrDialog({ orgId, store, onClose }: { orgId: string; store: 
         ) : null}
 
         <section className="space-y-2 rounded-lg border p-3">
-          <h3 className="text-sm font-semibold">{ordering ? "QR geral (só ver o cardápio: balcão, vitrine, redes sociais)" : "QR do cardápio"}</h3>
+          <h3 className="text-sm font-semibold">
+            {homeOn ? "Link e QR do cardápio (pedidos de casa: redes sociais, panfleto, vitrine)" : ordering ? "QR geral (só ver o cardápio: balcão, vitrine, redes sociais)" : "QR do cardápio"}
+          </h3>
           <div className="flex justify-center">
             {qr ? <img src={qr} alt="QR Code do cardápio" className="size-44 rounded-lg border" /> : <div className="size-44 animate-pulse rounded-lg bg-muted" />}
           </div>
@@ -234,6 +260,7 @@ export function MenuQrDialog({ orgId, store, onClose }: { orgId: string; store: 
           </div>
         </section>
       </DialogContent>
+      {homeOpen && branchId ? <HomeOrdersSettingsDialog orgId={orgId} branchId={branchId} onClose={() => setHomeOpen(false)} /> : null}
     </Dialog>
   )
 }

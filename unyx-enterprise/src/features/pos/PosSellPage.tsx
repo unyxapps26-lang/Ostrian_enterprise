@@ -83,6 +83,7 @@ import { cartDiscountAmount } from "@/features/pos/cartDiscount"
 import { CustomerField } from "@/features/pos/CustomerField"
 import { ProductOptionsDialog, type ProductOptions } from "@/features/pos/ProductOptionsDialog"
 import { DeliveryWorkspace } from "@/features/restaurant/DeliveryWorkspace"
+import { useHomeOrderAlerts } from "@/features/restaurant/useHomeOrderAlerts"
 import { TableBillsWorkspace } from "@/features/restaurant/TableBillsWorkspace"
 import { useOpenTableOrders } from "@/hooks/useTables"
 import { useAppStore } from "@/store/useAppStore"
@@ -746,6 +747,8 @@ export function PosSellPage({
   const tableOrders = useOpenTableOrders(isRestaurantPos && branchId ? branchId : null)
   const billsRequested = (tableOrders.data ?? []).filter((order) => order.status === "bill_requested").length
   const deliveryCount = (tableOrders.data ?? []).filter((order) => order.service_type === "delivery" || order.service_type === "pickup").length
+  // Pedido feito pelo cardápio de casa: avisa em qualquer aba e aparece no botão Delivery.
+  const homePending = useHomeOrderAlerts(branchId ?? null, isRestaurantPos, () => setWorkspace("delivery"))
 
   function focusSearch() {
     window.setTimeout(() => searchRef.current?.focus(), 0)
@@ -1951,6 +1954,11 @@ export function PosSellPage({
                   {deliveryCount > 0 ? (
                     <span aria-label={`${deliveryCount} pedido(s) de delivery ou retirada`} className="rounded-full bg-sky-700 px-1.5 text-xs font-bold text-white">
                       {deliveryCount}
+                    </span>
+                  ) : null}
+                  {homePending > 0 ? (
+                    <span aria-label={`${homePending} pedido(s) online aguardando`} className="animate-pulse rounded-full bg-violet-500 px-1.5 text-xs font-bold text-white">
+                      {homePending} novo{homePending > 1 ? "s" : ""}
                     </span>
                   ) : null}
                 </button>

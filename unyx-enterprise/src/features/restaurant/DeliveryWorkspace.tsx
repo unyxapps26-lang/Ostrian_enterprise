@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react"
-import { Banknote, Bike, ChefHat, Clock, CreditCard, ListChecks, MapPin, Phone, Plus, ShoppingBag, UtensilsCrossed } from "lucide-react"
+import { Banknote, Bike, ChefHat, Clock, CreditCard, ListChecks, MapPin, MessageCircle, Pause, Phone, Play, Plus, ShoppingBag, UtensilsCrossed } from "lucide-react"
 
+import { useAuth } from "@/app/providers/auth-context"
 import { Button } from "@/components/ui/button"
+import { useHomeSettings, usePendingHomeOrders, useSetHomePaused } from "@/hooks/useHomeOrders"
+import { useOrganization } from "@/hooks/useUnyxData"
 import {
   useOpenDeliveryOrder,
   useOpenTableOrder,
@@ -16,10 +19,12 @@ import type { TableOrder } from "@/services/tablesApi"
 import { formatBRL } from "../erp/helpers"
 import { DeliveryOrderDialog } from "./DeliveryOrderDialog"
 import { DELIVERY_PAYMENTS, paymentLine, readDetails, type DeliveryPayment } from "./deliveryInfo"
+import { HomeOrdersInbox } from "./HomeOrdersInbox"
 import { OpenOrderDialog, type OpenInput } from "./OpenOrderDialog"
 import { TableOrderDialog, type TableDialogMode } from "./TableOrderDialog"
 import { activeItems, elapsedLabel, kitchenPending, minutesUntil, orderSubtotal, orderTitle, takeawayStatus } from "./tableMath"
 import { useNow } from "./useNow"
+import { dispatchedMessage, helloMessage, readyForPickupMessage, waLink } from "./whatsapp"
 
 // Aba "Delivery" do PDV do restaurante: o caixa atende o telefone/WhatsApp, abre o pedido de
 // entrega ou retirada, lança os itens (vão para a cozinha e a impressora), despacha e cobra.
@@ -39,6 +44,13 @@ export function DeliveryWorkspace({ branchId, onCharge }: { branchId: string; on
   const [lane, setLane] = useState<Lane>("all")
   const [opening, setOpening] = useState<"delivery" | "pickup" | null>(null)
   const [selection, setSelection] = useState<{ id: string; mode: TableDialogMode } | null>(null)
+  const { profile } = useAuth()
+  const organization = useOrganization()
+  const store = organization.data?.trade_name || organization.data?.name || "nossa loja"
+  const homeSettings = useHomeSettings(branchId || null)
+  const homeOn = Boolean(homeSettings.data?.home_orders)
+  const pendingHome = usePendingHomeOrders(branchId || null, homeOn)
+  const pauseHome = useSetHomePaused()
 
   const all = useMemo(() => orders.data ?? [], [orders.data])
   const list = all
@@ -109,7 +121,20 @@ export function DeliveryWorkspace({ branchId, onCharge }: { branchId: string; on
             </button>
           ))}
         </div>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
+          {homeOn && homeSettings.data ? (
+            <Button
+              type="button"
+              variant="outline"
+              className={cn("border-gray-700 bg-gray-900 text-white hover:bg-gray-800", homeSettings.data.home_paused && "border-amber-500 text-amber-300")}
+              disabled={pauseHome.isPending}
+              title={homeSettings.data.home_paused ? "O cardápio volta a aceitar pedidos de casa" : "O cardápio avisa o cliente e não aceita pedidos de casa até você liberar"}
+              onClick={() => pauseHome.mutate({ branchId, paused: !homeSettings.data?.home_paused })}
+            >
+              {homeSettings.data.home_paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+              {homeSettings.data.home_paused ? "Retomar pedidos online" : "Pausar pedidos online"}
+            </Button>
+          ) : null}
           <Button type="button" className="bg-sky-600 hover:bg-sky-500" disabled={!branchId} onClick={() => setOpening("delivery")}>
             <Bike className="size-4" />
             Novo delivery
@@ -120,6 +145,16 @@ export function DeliveryWorkspace({ branchId, onCharge }: { branchId: string; on
           </Button>
         </div>
       </div>
+
+      {homeOn && profile ? (
+        <HomeOrdersInbox
+          orders={pendingHome.data ?? []}
+          orgId={profile.organization_id}
+          store={store}
+          now={now}
+          etaDefaults={{ delivery: homeSettings.data?.delivery_eta_min ?? 45, pickup: homeSettings.data?.pickup_eta_min ?? 20 }}
+        />
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {orders.isLoading ? (
@@ -139,6 +174,7 @@ export function DeliveryWorkspace({ branchId, onCharge }: { branchId: string; on
                 key={order.id}
                 order={order}
                 now={now}
+                store={store}
                 onItems={() => setSelection({ id: order.id, mode: "order" })}
                 onDetails={() => setSelection({ id: order.id, mode: "details" })}
                 onDispatch={() => dispatch.mutate({ orderId: order.id, dispatched: !order.dispatched_at })}
@@ -217,6 +253,7 @@ function Metric({ icon, label, value, tone }: { icon: React.ReactNode; label: st
 function OrderCard({
   order,
   now,
+  store,
   onItems,
   onDetails,
   onDispatch,
@@ -225,6 +262,7 @@ function OrderCard({
 }: {
   order: TableOrder
   now: number
+  store: string
   onPayment: (payment: DeliveryPayment | null) => void
   onItems: () => void
   onDetails: () => void
@@ -239,6 +277,16 @@ function OrderCard({
   const hasItems = lines.length > 0
   const reference = readDetails(order.delivery_details)?.reference
   const payLine = paymentLine(order.delivery_payment, order.delivery_change_for, orderSubtotal(order))
+  // WhatsApp com a mensagem certa para o momento: saiu para entrega, pronto para retirar ou uma conversa.
+  const who = { code: order.online_code ?? order.code, store, customerName: order.customer_name ?? "cliente" }
+  const whatsapp = waLink(
+    order.customer_phone,
+    isDelivery && order.dispatched_at
+      ? dispatchedMessage({ ...who, total: orderSubtotal(order), paymentLine: payLine })
+      : !isDelivery && status === "Pronto"
+        ? readyForPickupMessage(who)
+        : helloMessage(who)
+  )
 
   return (
     <article
@@ -252,6 +300,7 @@ function OrderCard({
           <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-gray-400">
             {isDelivery ? <Bike className="size-3.5 text-blue-300" /> : <ShoppingBag className="size-3.5 text-yellow-300" />}
             {isDelivery ? "Delivery" : "Retirada"} · nº {order.code}
+            {order.online_code ? <span className="rounded bg-violet-500/20 px-1 text-violet-300">Online #{order.online_code}</span> : null}
           </div>
           <div className="truncate text-base font-bold">{order.customer_name ?? orderTitle(order)}</div>
         </div>
@@ -272,10 +321,25 @@ function OrderCard({
       </header>
 
       {order.customer_phone ? (
-        <a href={`tel:${order.customer_phone}`} className="inline-flex items-center gap-1.5 text-gray-300 hover:underline">
-          <Phone className="size-3.5" />
-          {order.customer_phone}
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`tel:${order.customer_phone}`} className="inline-flex items-center gap-1.5 text-gray-300 hover:underline">
+            <Phone className="size-3.5" />
+            {order.customer_phone}
+          </a>
+          {whatsapp ? (
+            <a
+              href={whatsapp}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`WhatsApp ${orderTitle(order)}`}
+              title={isDelivery && order.dispatched_at ? "Avisar que saiu para entrega" : !isDelivery && status === "Pronto" ? "Avisar que está pronto para retirar" : "Conversar com o cliente"}
+              className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-emerald-500"
+            >
+              <MessageCircle className="size-3.5" />
+              {isDelivery && order.dispatched_at ? "Avisar: saiu" : !isDelivery && status === "Pronto" ? "Avisar: pronto" : "WhatsApp"}
+            </a>
+          ) : null}
+        </div>
       ) : null}
       {order.delivery_address ? (
         <p className="flex items-start gap-1.5 text-gray-300">
@@ -304,6 +368,12 @@ function OrderCard({
           </select>
           {payLine && order.delivery_payment !== "cash" ? null : payLine ? <span className="text-xs font-semibold text-yellow-300">{payLine.replace(/^Dinheiro · /, "")}</span> : null}
         </label>
+      ) : null}
+      {!isDelivery && payLine ? (
+        <p className="flex items-center gap-1.5 text-xs text-gray-300">
+          <Banknote className="size-3.5 shrink-0" />
+          {payLine.replace("na entrega", "na retirada")}
+        </p>
       ) : null}
       {order.notes ? <p className="text-xs italic text-yellow-300">Obs.: {order.notes}</p> : null}
 

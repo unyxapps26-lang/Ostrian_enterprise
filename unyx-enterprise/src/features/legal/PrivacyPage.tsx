@@ -115,8 +115,14 @@ const sections: LegalSection[] = [
           <li>
             restaurantes: reservas (nome e telefone de quem reserva, número de pessoas, data e hora), comandas e
             pedidos de mesa, inclusive os feitos pelo próprio cliente final no cardápio digital pelo QR Code. Esse
-            pedido leva só a mesa e os itens escolhidos: o cardápio digital não pede nome, telefone nem outro dado
-            pessoal de quem pede;
+            pedido leva só a mesa e os itens escolhidos: o cardápio digital da mesa não pede nome, telefone nem
+            outro dado pessoal de quem pede;
+          </li>
+          <li>
+            pedidos de casa pelo cardápio digital (entrega ou retirada), quando o restaurante liga essa opção: o
+            cliente final informa nome, WhatsApp, endereço de entrega, forma de pagamento e troco. Esses dados vão
+            para o restaurante, que é o responsável por eles, e entram no cadastro de clientes do restaurante
+            quando ele aceita o pedido. O cliente pode acompanhar o pedido pelo link por até 2 dias;
           </li>
           <li>
             demais registros da operação: vendas, pagamentos, caixa, produtos, estoque, compras, finanças,
@@ -267,6 +273,13 @@ const sections: LegalSection[] = [
         </p>
         <p>
           O site de apresentação não usa cookies e não pede nenhum dado de quem o visita.
+        </p>
+        <p>
+          No cardápio digital, o cadastro do cliente final (nome, WhatsApp e endereços) fica guardado só no
+          próprio celular dele, para preencher os próximos pedidos, e pode ser apagado por ele a qualquer momento.
+          As mensagens de WhatsApp do pedido são abertas por link no aparelho de quem envia: a plataforma não envia
+          mensagens nem acessa as conversas. O pagamento por Pix vai direto para a chave do restaurante, sem passar
+          pela plataforma.
         </p>
       </>
     ),

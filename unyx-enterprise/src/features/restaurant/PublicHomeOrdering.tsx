@@ -27,7 +27,7 @@ import {
   type PublicHome,
   type PublicHomeOrder,
 } from "@/services/homeOrdersApi"
-import { uploadHomeReceipt } from "@/services/homeOrdersApi"
+import { requestMenuCode, uploadHomeReceipt, verifyMenuCode } from "@/services/homeOrdersApi"
 import { formatCep, lookupCep, normalizeCep } from "@/services/viaCep"
 
 import { EMPTY_DETAILS, formatPhone, type DeliveryDetails } from "./deliveryInfo"
@@ -918,14 +918,30 @@ function HomeOrderCard({ order, home, onChanged }: { order: PublicHomeOrder; hom
 
 // ---------------------------------------------------------------- meu cadastro
 
-export function HomeProfileSheet({ profile, onSave, onClose }: { profile: HomeProfile; onSave: (p: HomeProfile) => void; onClose: () => void }) {
+export function HomeProfileSheet({
+  orgId,
+  profile,
+  signedIn,
+  onSave,
+  onSignIn,
+  onSignOut,
+  onClose,
+}: {
+  orgId: string
+  profile: HomeProfile
+  signedIn: boolean
+  onSave: (p: HomeProfile) => void
+  onSignIn: (result: SignInResult, local: HomeProfile) => HomeProfile
+  onSignOut: () => void
+  onClose: () => void
+}) {
   const [name, setName] = useState(profile.name)
   const [phone, setPhone] = useState(formatPhone(profile.phone))
   const [addresses, setAddresses] = useState(profile.addresses)
   const [saved, setSaved] = useState(false)
 
   function save() {
-    onSave({ name: name.trim(), phone: phone.replace(/\D/g, ""), addresses })
+    onSave({ ...profile, name: name.trim(), phone: phone.replace(/\D/g, ""), addresses })
     setSaved(true)
     window.setTimeout(onClose, 700)
   }
@@ -945,9 +961,25 @@ export function HomeProfileSheet({ profile, onSave, onClose }: { profile: HomePr
         <div>
           <h3 className="text-2xl font-bold text-stone-900">Meu cadastro</h3>
           <p className="text-sm text-stone-500">
-            Preencha uma vez e use sempre. Fica salvo só neste celular: ninguém mais vê os seus dados. O endereço é guardado no primeiro pedido com entrega.
+            Preencha uma vez e use sempre. Ninguém mais vê os seus dados. O endereço é guardado no primeiro pedido com entrega.
           </p>
         </div>
+        <ProfileAccount
+          orgId={orgId}
+          profile={profile}
+          signedIn={signedIn}
+          onSignIn={(result, local) => {
+            const merged = onSignIn(result, local)
+            setName(merged.name)
+            setPhone(formatPhone(merged.phone))
+            setAddresses(merged.addresses)
+            return merged
+          }}
+          onSignOut={() => {
+            onSignOut()
+            onClose()
+          }}
+        />
         <label className="block">
           <Label>Seu nome</Label>
           <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} autoComplete="name" className={field} />
@@ -989,10 +1021,140 @@ export function HomeProfileSheet({ profile, onSave, onClose }: { profile: HomePr
   )
 }
 
-// ---------------------------------------------------------------- cadastro rápido (antes do cardápio)
+// ---------------------------------------------------------------- cadastro (antes do cardápio)
 
-/** Primeira visita pelo link de casa: só nome e WhatsApp. Endereço e pagamento ficam para o fechamento do pedido. */
-export function HomeWelcome({ profile, onSave }: { profile: HomeProfile; onSave: (p: HomeProfile) => void }) {
+type SignInResult = Awaited<ReturnType<typeof verifyMenuCode>>
+
+/** E-mail e código de 6 dígitos: confirma o cadastro para usar em qualquer celular. */
+function EmailVerify({ orgId, onVerified, onSkip }: { orgId: string; onVerified: (result: SignInResult, email: string) => void; onSkip?: () => void }) {
+  const [email, setEmail] = useState("")
+  const [code, setCode] = useState("")
+  const [step, setStep] = useState<"email" | "code">("email")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  /** Segundos até poder pedir outro código. */
+  const [wait, setWait] = useState(0)
+
+  useEffect(() => {
+    if (wait === 0) return
+    const id = window.setTimeout(() => setWait((s) => Math.max(0, s - 1)), 1000)
+    return () => window.clearTimeout(id)
+  }, [wait])
+
+  async function send() {
+    const clean = email.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) return setError("Confira o e-mail.")
+    setBusy(true)
+    setError(null)
+    try {
+      await requestMenuCode(orgId, clean)
+      setStep("code")
+      setCode("")
+      setWait(30)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function confirm() {
+    if (code.replace(/\D/g, "").length !== 6) return setError("O código tem 6 números.")
+    setBusy(true)
+    setError(null)
+    try {
+      onVerified(await verifyMenuCode(orgId, email, code.replace(/\D/g, "")), email.trim().toLowerCase())
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        void (step === "email" ? send() : confirm())
+      }}
+      className="space-y-4"
+    >
+      {step === "email" ? (
+        <label className="block">
+          <Label>Seu e-mail</Label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value.slice(0, 120))}
+            autoComplete="email"
+            inputMode="email"
+            placeholder="voce@email.com"
+            className={field}
+          />
+        </label>
+      ) : (
+        <label className="block">
+          <Label>Código de 6 números</Label>
+          <span className="mb-1 block text-sm text-stone-500">Mandamos para {email.trim().toLowerCase()}. Confira também o spam.</span>
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            autoFocus
+            placeholder="000000"
+            className={cn(field, "text-center font-mono text-2xl tracking-[0.5em]")}
+          />
+        </label>
+      )}
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <button
+        type="submit"
+        disabled={busy}
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--m-accent)] font-bold text-[var(--m-ink)] disabled:opacity-60"
+      >
+        {busy ? "Aguarde..." : step === "email" ? "Receber código" : "Confirmar"}
+      </button>
+      {step === "code" ? (
+        <div className="flex justify-between text-sm">
+          <button type="button" onClick={() => setStep("email")} className="font-semibold text-stone-600 underline">
+            Trocar e-mail
+          </button>
+          <button type="button" onClick={() => void send()} disabled={busy || wait > 0} className="font-semibold text-stone-600 underline disabled:no-underline disabled:opacity-50">
+            {wait > 0 ? `Reenviar em ${wait}s` : "Reenviar código"}
+          </button>
+        </div>
+      ) : onSkip ? (
+        <button type="button" onClick={onSkip} className="w-full text-center text-sm font-semibold text-stone-500 underline">
+          Continuar sem e-mail (fica salvo só neste celular)
+        </button>
+      ) : null}
+    </form>
+  )
+}
+
+/**
+ * Primeira visita pelo link de casa. Com e-mail confirmado por código, o cadastro fica guardado na
+ * loja e volta em qualquer celular; sem e-mail, só nome e WhatsApp neste celular. Endereço e
+ * pagamento ficam para o fechamento do pedido.
+ */
+export function HomeWelcome({
+  orgId,
+  profile,
+  onSave,
+  onSignIn,
+}: {
+  orgId: string
+  profile: HomeProfile
+  onSave: (p: HomeProfile) => void
+  onSignIn: (result: SignInResult, local: HomeProfile) => HomeProfile
+}) {
+  const [step, setStep] = useState<"email" | "details">("email")
+  const [emailOnly, setEmailOnly] = useState<string | null>(null)
   const [name, setName] = useState(profile.name)
   const [phone, setPhone] = useState(formatPhone(profile.phone))
   const [tried, setTried] = useState(false)
@@ -1003,32 +1165,105 @@ export function HomeWelcome({ profile, onSave }: { profile: HomeProfile; onSave:
   function submit(event: FormEvent) {
     event.preventDefault()
     setTried(true)
-    if (hasProfile(next)) onSave(next)
+    if (hasProfile(next)) onSave(emailOnly ? { ...next, email: emailOnly } : next)
   }
 
   return (
-    <form onSubmit={submit} className="menu-pop mx-auto mt-6 max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
+    <div className="menu-pop mx-auto mt-6 max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200">
       <div>
         <span className="flex size-12 items-center justify-center rounded-2xl bg-[var(--m-soft)]">
           <UserRound className="size-6 text-[var(--m-accent)]" />
         </span>
-        <h2 className="mt-3 text-2xl font-bold text-stone-900">Olá! Vamos começar</h2>
-        <p className="text-sm text-stone-500">Para pedir de casa, diga só o seu nome e WhatsApp. Endereço e pagamento você escolhe quando for finalizar o pedido.</p>
+        <h2 className="mt-3 text-2xl font-bold text-stone-900">{step === "email" ? "Olá! Vamos começar" : emailOnly ? "E-mail confirmado!" : "Seus dados"}</h2>
+        <p className="text-sm text-stone-500">
+          {step === "email"
+            ? "Entre com o seu e-mail: mandamos um código para confirmar. Assim o seu cadastro vale em qualquer celular."
+            : "Agora o seu nome e WhatsApp. Endereço e pagamento você escolhe quando for finalizar o pedido."}
+        </p>
       </div>
-      <label className="block">
-        <Label>Seu nome</Label>
-        <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} autoComplete="name" autoFocus className={field} />
-        {tried && !nameOk ? <span className="mt-1 block text-sm text-red-600">Escreva o seu nome.</span> : null}
-      </label>
-      <label className="block">
-        <Label>Seu WhatsApp</Label>
-        <input value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} inputMode="tel" autoComplete="tel" placeholder="(11) 99999-0000" className={field} />
-        {tried && !phoneOk ? <span className="mt-1 block text-sm text-red-600">Informe o WhatsApp com DDD.</span> : null}
-      </label>
-      <button type="submit" className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--m-accent)] font-bold text-[var(--m-ink)]">
-        Ver o cardápio
-      </button>
-      <p className="text-center text-xs text-stone-400">Fica salvo só neste celular. Na próxima vez você entra direto.</p>
-    </form>
+      {step === "email" ? (
+        <EmailVerify
+          orgId={orgId}
+          onSkip={() => setStep("details")}
+          onVerified={(result, email) => {
+            const merged = onSignIn(result, profile)
+            if (!hasProfile(merged)) {
+              setEmailOnly(email)
+              setName(merged.name)
+              setPhone(formatPhone(merged.phone))
+              setStep("details")
+            }
+          }}
+        />
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <label className="block">
+            <Label>Seu nome</Label>
+            <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} autoComplete="name" autoFocus className={field} />
+            {tried && !nameOk ? <span className="mt-1 block text-sm text-red-600">Escreva o seu nome.</span> : null}
+          </label>
+          <label className="block">
+            <Label>Seu WhatsApp</Label>
+            <input value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} inputMode="tel" autoComplete="tel" placeholder="(11) 99999-0000" className={field} />
+            {tried && !phoneOk ? <span className="mt-1 block text-sm text-red-600">Informe o WhatsApp com DDD.</span> : null}
+          </label>
+          <button type="submit" className="flex h-12 w-full items-center justify-center rounded-2xl bg-[var(--m-accent)] font-bold text-[var(--m-ink)]">
+            Ver o cardápio
+          </button>
+          {emailOnly ? null : (
+            <p className="text-center text-xs text-stone-400">
+              Fica salvo só neste celular.{" "}
+              <button type="button" onClick={() => setStep("email")} className="font-semibold underline">
+                Usar e-mail
+              </button>
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  )
+}
+
+/** Dentro de "Meu cadastro": confirmar o e-mail depois, ou sair deste celular. */
+function ProfileAccount({
+  orgId,
+  profile,
+  signedIn,
+  onSignIn,
+  onSignOut,
+}: {
+  orgId: string
+  profile: HomeProfile
+  signedIn: boolean
+  onSignIn: (result: SignInResult, local: HomeProfile) => HomeProfile
+  onSignOut: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  if (signedIn) {
+    return (
+      <div className="rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
+        <p className="text-sm text-emerald-900">
+          <Check className="mr-1 inline size-4" />
+          Cadastro confirmado{profile.email ? ` com ${profile.email}` : ""}: vale em qualquer celular.
+        </p>
+        <button type="button" onClick={onSignOut} className="mt-2 text-sm font-semibold text-emerald-900 underline">
+          Sair deste celular
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="rounded-2xl bg-stone-50 p-3 ring-1 ring-stone-200">
+      <p className="text-sm text-stone-700">O seu cadastro está só neste celular.</p>
+      {open ? (
+        <div className="mt-3">
+          <EmailVerify orgId={orgId} onVerified={(result) => void onSignIn(result, profile)} />
+        </div>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className="mt-2 text-sm font-semibold text-stone-900 underline">
+          Confirmar e-mail para usar em outro celular
+        </button>
+      )}
+    </div>
   )
 }

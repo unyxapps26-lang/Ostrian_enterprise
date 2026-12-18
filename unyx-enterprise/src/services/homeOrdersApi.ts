@@ -163,6 +163,64 @@ export async function homeReceiptUrl(path: string) {
   return data.signedUrl
 }
 
+// ---------------------------------------------------------------- cadastro confirmado por e-mail
+
+export interface MenuAccountProfile {
+  email: string
+  name: string
+  phone: string
+  addresses: unknown[]
+}
+
+/** Manda o código de 6 dígitos para o e-mail (Edge Function menu-login). */
+export async function requestMenuCode(orgId: string, email: string) {
+  const { data, error } = await supabase.functions.invoke("menu-login", { body: { org: orgId, email: email.trim().toLowerCase() } })
+  if (error) {
+    // A função devolve { error } com a explicação; o cliente do Supabase guarda a resposta em error.context.
+    const context = (error as { context?: Response }).context
+    let message = "Não foi possível mandar o código agora. Tente de novo."
+    try {
+      const body = context ? await context.json() : null
+      if (body?.error) message = body.error
+    } catch {
+      // resposta sem JSON
+    }
+    throw new Error(message)
+  }
+  return data as { ok: true; returning: boolean }
+}
+
+/** Confere o código: devolve o token deste celular e o cadastro guardado na loja. */
+export async function verifyMenuCode(orgId: string, email: string, code: string) {
+  const { data, error } = await rpc("public_menu_login_verify", { p_org: orgId, p_email: email.trim().toLowerCase(), p_code: code.trim() })
+  raise(error)
+  const result = data as { error?: string; token?: string; new?: boolean; profile?: MenuAccountProfile }
+  if (result.error || !result.token || !result.profile) throw new Error(result.error ?? "Não foi possível confirmar o código.")
+  return { token: result.token, isNew: Boolean(result.new), profile: result.profile }
+}
+
+/** Cadastro guardado na loja; null se o celular saiu ou a sessão venceu. */
+export async function getMenuProfile(token: string) {
+  const { data, error } = await rpc("public_menu_profile", { p_token: token })
+  raise(error)
+  return (data as MenuAccountProfile | null) ?? null
+}
+
+export async function saveMenuProfile(token: string, profile: { name: string; phone: string; addresses: unknown[] }) {
+  const { error } = await rpc("public_save_menu_profile", {
+    p_token: token,
+    p_name: profile.name,
+    p_phone: profile.phone,
+    p_addresses: profile.addresses,
+  })
+  raise(error)
+}
+
+export async function menuLogout(token: string) {
+  const { error } = await rpc("public_menu_logout", { p_token: token })
+  raise(error)
+}
+
 export async function cancelHomeOrder(id: string) {
   const { error } = await rpc("public_cancel_home_order", { p_id: id })
   raise(error)

@@ -118,7 +118,7 @@ export function PublicMenuPage() {
       <Shell theme={data.theme}>
         <MenuHeader menu={data} total={total} ordering={false} emojis={sections.map((s) => sectionEmoji(s.name))} />
         <main className="px-4 pb-6 sm:px-6">
-          <HomeWelcome profile={homeOrder.profile} onSave={homeOrder.setProfile} />
+          <HomeWelcome orgId={orgId} profile={homeOrder.profile} onSave={homeOrder.setProfile} onSignIn={homeOrder.signIn} />
         </main>
       </Shell>
     )
@@ -318,7 +318,15 @@ export function PublicMenuPage() {
             />
           ) : null}
           {homeOrder.profileOpen ? (
-            <HomeProfileSheet profile={homeOrder.profile} onSave={homeOrder.setProfile} onClose={() => homeOrder.setProfileOpen(false)} />
+            <HomeProfileSheet
+              orgId={orgId}
+              profile={homeOrder.profile}
+              signedIn={homeOrder.signedIn}
+              onSave={homeOrder.setProfile}
+              onSignIn={homeOrder.signIn}
+              onSignOut={homeOrder.signOut}
+              onClose={() => homeOrder.setProfileOpen(false)}
+            />
           ) : null}
         </>
       ) : null}

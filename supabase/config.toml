@@ -396,6 +396,11 @@ verify_jwt = false
 enabled = true
 verify_jwt = true
 
+# Cardápio digital: manda o código de confirmação por e-mail para o cliente (sem login).
+[functions.menu-login]
+enabled = true
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

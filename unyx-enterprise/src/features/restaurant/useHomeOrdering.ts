@@ -1,11 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
-import { getHomeOrder, placeHomeOrder, type HomeOrderType, type HomePayment, type PublicHome } from "@/services/homeOrdersApi"
+import {
+  getHomeOrder,
+  getMenuProfile,
+  menuLogout,
+  placeHomeOrder,
+  saveMenuProfile,
+  type HomeOrderType,
+  type HomePayment,
+  type MenuAccountProfile,
+  type PublicHome,
+} from "@/services/homeOrdersApi"
 import type { PublicMenu } from "@/services/tablesApi"
 
 import type { DeliveryDetails } from "./deliveryInfo"
-import { loadHomeOrders, loadProfile, rememberHomeOrder, saveProfile, upsertAddress, type HomeProfile } from "./homeCheckout"
+import {
+  addressSummary,
+  EMPTY_PROFILE,
+  hasProfile,
+  loadHomeOrders,
+  loadMenuSession,
+  loadProfile,
+  normalizeProfile,
+  rememberHomeOrder,
+  saveMenuSession,
+  saveProfile,
+  upsertAddress,
+  type HomeProfile,
+} from "./homeCheckout"
 import { homeTrackUrl } from "./menuLinks"
 import { addLine, loadCart, reconcileCart, saveCart, setLineQty, toOrderItems, type CartLine } from "./publicCart"
 import { orderToStoreMessage } from "./whatsapp"
@@ -40,6 +63,8 @@ export function useHomeOrdering(orgId: string, home: PublicHome | null, items: M
   const [rawCart, setCart] = useState<CartLine[]>(() => (token ? loadCart(token) : []))
   const cart = useMemo(() => (items ? reconcileCart(rawCart, items, pizza) : rawCart), [items, rawCart, pizza])
   const [profile, setProfileState] = useState<HomeProfile>(loadProfile)
+  // Cadastro confirmado por e-mail: token deste celular para o cadastro guardado na loja.
+  const [session, setSession] = useState<string | null>(() => loadMenuSession(orgId))
   const [orderIds, setOrderIds] = useState(() => loadHomeOrders(orgId).map((o) => o.id))
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [ordersOpen, setOrdersOpen] = useState(false)
@@ -68,10 +93,73 @@ export function useHomeOrdering(orgId: string, home: PublicHome | null, items: M
 
   const add = useCallback((line: CartLine) => setCart((current) => addLine(current, line)), [])
   const setQty = useCallback((key: string, qty: number) => setCart((current) => setLineQty(current, key, qty)), [])
-  const setProfile = useCallback((next: HomeProfile) => {
-    setProfileState(next)
-    saveProfile(next)
-  }, [])
+  const dropSession = useCallback(() => {
+    saveMenuSession(orgId, null)
+    setSession(null)
+  }, [orgId])
+
+  const setProfile = useCallback(
+    (next: HomeProfile) => {
+      setProfileState(next)
+      saveProfile(next)
+      if (session) {
+        saveMenuProfile(session, next).catch((e: Error) => {
+          if (/Entre de novo/.test(e.message)) dropSession()
+        })
+      }
+    },
+    [session, dropSession]
+  )
+
+  // Ao abrir: o cadastro guardado na loja vence o do celular (pode ter mudado em outro aparelho).
+  useEffect(() => {
+    if (!session) return
+    let alive = true
+    getMenuProfile(session)
+      .then((server) => {
+        if (!alive) return
+        if (!server) return dropSession()
+        const next = normalizeProfile(server as Partial<HomeProfile>)
+        if (hasProfile(next)) {
+          setProfileState(next)
+          saveProfile(next)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [session, dropSession])
+
+  /** Código do e-mail conferido: guarda o token e junta o cadastro da loja com o deste celular. */
+  const signIn = useCallback(
+    (result: { token: string; profile: MenuAccountProfile }, local: HomeProfile) => {
+      saveMenuSession(orgId, result.token)
+      setSession(result.token)
+      const server = normalizeProfile(result.profile as Partial<HomeProfile>)
+      // Cadastro novo na loja: leva o que já estava neste celular. Já existente: vale o da loja,
+      // somando os endereços deste celular que ainda não estavam lá.
+      let next: HomeProfile = hasProfile(server) ? server : { ...local, email: server.email }
+      if (hasProfile(server)) {
+        for (const a of [...local.addresses].reverse()) {
+          if (!next.addresses.some((b) => addressSummary(b.address) === addressSummary(a.address))) next = upsertAddress(next, a.address, a.label).profile
+        }
+      }
+      setProfileState(next)
+      saveProfile(next)
+      saveMenuProfile(result.token, next).catch(() => undefined)
+      return next
+    },
+    [orgId]
+  )
+
+  /** "Sair deste celular": apaga o cadastro do aparelho (o da loja continua guardado). */
+  const signOut = useCallback(() => {
+    if (session) menuLogout(session).catch(() => undefined)
+    dropSession()
+    setProfileState(EMPTY_PROFILE)
+    saveProfile(EMPTY_PROFILE)
+  }, [session, dropSession])
 
   /** Abre um pedido recebido por link (?pedido=): guarda no celular e mostra o acompanhamento. */
   const track = useCallback(
@@ -150,6 +238,9 @@ export function useHomeOrdering(orgId: string, home: PublicHome | null, items: M
     setQty,
     profile,
     setProfile,
+    signedIn: Boolean(session),
+    signIn,
+    signOut,
     checkoutOpen,
     setCheckoutOpen,
     ordersOpen,

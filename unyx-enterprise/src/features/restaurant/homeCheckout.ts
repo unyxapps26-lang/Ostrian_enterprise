@@ -99,8 +99,9 @@ function write(key: string, value: unknown) {
   }
 }
 
-// "Meu cadastro": o cliente preenche uma vez e usa sempre. Fica só neste celular (sem senha, sem conta):
-// ninguém consulta o endereço de outra pessoa digitando um telefone.
+// "Meu cadastro": o cliente preenche uma vez e usa sempre. Fica neste celular; confirmando o e-mail
+// (código enviado por e-mail), também fica guardado na loja e vale em qualquer celular. Sem o código,
+// ninguém consulta o endereço de outra pessoa.
 
 export interface SavedAddress {
   id: string
@@ -113,16 +114,22 @@ export interface HomeProfile {
   name: string
   phone: string
   addresses: SavedAddress[]
+  /** E-mail confirmado por código (cadastro guardado na loja). */
+  email?: string
 }
 
 export const EMPTY_PROFILE: HomeProfile = { name: "", phone: "", addresses: [] }
 
 const text = (v: unknown) => (typeof v === "string" ? v : "")
 
-export function loadProfile(): HomeProfile {
-  const saved = read<Partial<HomeProfile>>(profileKey, {})
+export const loadProfile = (): HomeProfile => normalizeProfile(read<Partial<HomeProfile>>(profileKey, {}))
+
+/** Cadastro vindo do celular ou da loja, sempre no mesmo formato. */
+export function normalizeProfile(saved: Partial<HomeProfile> | null | undefined): HomeProfile {
+  saved = saved ?? {}
   const addresses = Array.isArray(saved.addresses) ? saved.addresses : []
   return {
+    ...(text(saved.email) ? { email: text(saved.email) } : {}),
     name: text(saved.name),
     phone: text(saved.phone),
     addresses: addresses
@@ -133,6 +140,18 @@ export function loadProfile(): HomeProfile {
 }
 
 export const saveProfile = (profile: HomeProfile) => write(profileKey, profile)
+
+/** "Lembrar neste celular" do cadastro confirmado por e-mail: um token por loja. */
+const sessionKey = (orgId: string) => `unyx.menu.session:${orgId}`
+export const loadMenuSession = (orgId: string) => text(read<unknown>(sessionKey(orgId), "")) || null
+export function saveMenuSession(orgId: string, token: string | null) {
+  if (token) return write(sessionKey(orgId), token)
+  try {
+    window.localStorage.removeItem(sessionKey(orgId))
+  } catch {
+    // sem armazenamento
+  }
+}
 export const hasProfile = (profile: HomeProfile) => profile.name.trim().length >= 2 && profile.phone.replace(/\D/g, "").length >= 10
 
 const sameAddress = (a: DeliveryDetails, b: DeliveryDetails) =>

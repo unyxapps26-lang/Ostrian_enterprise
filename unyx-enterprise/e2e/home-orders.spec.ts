@@ -39,9 +39,21 @@ const menu = {
   ],
 }
 
-async function mockPublic(page: Page, placed: unknown[], receipts: string[] = []) {
+/** Cadastro guardado na loja (conta confirmada por e-mail), compartilhado entre "celulares" do teste. */
+interface Account {
+  codes: string[]
+  saves: Array<Record<string, unknown>>
+  profile: { email: string; name: string; phone: string; addresses: unknown[] } | null
+}
+const newAccount = (): Account => ({ codes: [], saves: [], profile: null })
+
+async function mockPublic(page: Page, placed: unknown[], receipts: string[] = [], account: Account = newAccount()) {
   await page.route("https://test.supabase.co/**", async (route) => {
     const path = new URL(route.request().url()).pathname
+    if (path === "/functions/v1/menu-login") {
+      account.codes.push(route.request().postDataJSON().email)
+      return route.fulfill({ json: { ok: true, returning: Boolean(account.profile) } })
+    }
     if (path.startsWith("/storage/v1/object/home-order-receipts/")) {
       receipts.push(decodeURIComponent(path.replace("/storage/v1/object/home-order-receipts/", "")))
       return route.fulfill({ json: { Key: path, Id: "r1" } })
@@ -50,6 +62,20 @@ async function mockPublic(page: Page, placed: unknown[], receipts: string[] = []
     if (rpc === "public_attach_home_receipt") {
       receipts.push(`attach:${JSON.stringify(route.request().postDataJSON())}`)
       return route.fulfill({ status: 204, body: "" })
+    }
+    if (rpc === "public_menu_login_verify") {
+      const body = route.request().postDataJSON()
+      if (body.p_code !== "123456") return route.fulfill({ json: { error: "Código errado. Confira no e-mail." } })
+      const isNew = !account.profile
+      account.profile ??= { email: body.p_email, name: "", phone: "", addresses: [] }
+      return route.fulfill({ json: { token: "tok-1", new: isNew, profile: account.profile } })
+    }
+    if (rpc === "public_menu_profile") return route.fulfill({ json: account.profile })
+    if (rpc === "public_save_menu_profile") {
+      const body = route.request().postDataJSON()
+      account.saves.push(body)
+      account.profile = { email: account.profile?.email ?? "", name: body.p_name, phone: body.p_phone, addresses: body.p_addresses }
+      return route.fulfill({ json: account.profile })
     }
     if (rpc === "public_menu") return route.fulfill({ json: menu })
     if (rpc === "public_place_home_order") {
@@ -72,19 +98,33 @@ async function mockPublic(page: Page, placed: unknown[], receipts: string[] = []
 test("customer orders delivery from home with Pix, sends it on WhatsApp and the profile is saved", async ({ page }) => {
   const placed: unknown[] = []
   const receipts: string[] = []
-  await mockPublic(page, placed, receipts)
+  const account = newAccount()
+  await mockPublic(page, placed, receipts, account)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/cardapio/${organizationId}`)
-  // Primeira visita: cadastro rápido antes do cardápio.
-  await page.getByRole("button", { name: "Ver o cardápio" }).click({ timeout: 20_000 })
-  await expect(page.getByText("Escreva o seu nome.")).toBeVisible()
+  // Primeira visita: e-mail confirmado por código antes do cardápio.
+  await page.getByRole("button", { name: "Receber código" }).click({ timeout: 20_000 })
+  await expect(page.getByRole("alert")).toHaveText("Confira o e-mail.")
   await expect(page.getByRole("button", { name: "Adicionar Batata frita ao pedido" })).toHaveCount(0)
+  await page.getByLabel("Seu e-mail").fill("Maria@Email.com")
+  await page.getByRole("button", { name: "Receber código" }).click()
+  await expect(page.getByText("Mandamos para maria@email.com")).toBeVisible()
+  expect(account.codes).toEqual(["maria@email.com"])
+  await page.getByLabel("Código de 6 números").fill("111111")
+  await page.getByRole("button", { name: "Confirmar" }).click()
+  await expect(page.getByRole("alert")).toHaveText("Código errado. Confira no e-mail.")
+  await page.getByLabel("Código de 6 números").fill("123456")
+  await page.getByRole("button", { name: "Confirmar" }).click()
+  await expect(page.getByRole("heading", { name: "E-mail confirmado!" })).toBeVisible()
+  await page.getByRole("button", { name: "Ver o cardápio" }).click()
+  await expect(page.getByText("Escreva o seu nome.")).toBeVisible()
   await page.getByLabel("Seu nome").fill("Maria Souza")
   await page.getByLabel(/Seu WhatsApp/).fill("11988887777")
   await expect(page.getByLabel(/Seu WhatsApp/)).toHaveValue("(11) 98888-7777")
   await page.getByRole("button", { name: "Ver o cardápio" }).click()
   await expect(page.getByText("Aberto para pedidos")).toBeVisible()
   await expect(page.getByRole("button", { name: "Olá, Maria" })).toBeVisible()
+  await expect.poll(() => account.profile?.name).toBe("Maria Souza")
   await expect(page.getByText("Delivery e retirada")).toBeVisible()
   await expect(page.getByText("Entregamos até as 23h.")).toBeVisible()
 
@@ -148,6 +188,9 @@ test("customer orders delivery from home with Pix, sends it on WhatsApp and the 
   await expect(mine).toContainText("Aguardando a loja conferir o Pix e aceitar.")
   await page.keyboard.press("Escape")
 
+  // O endereço do pedido também foi guardado na loja.
+  await expect.poll(() => JSON.stringify(account.profile?.addresses ?? [])).toContain("Rua A")
+
   // Próximo pedido: o cadastro já está salvo no celular.
   await page.reload()
   await expect(page.getByRole("button", { name: "Olá, Maria" })).toBeVisible({ timeout: 20_000 })
@@ -157,6 +200,41 @@ test("customer orders delivery from home with Pix, sends it on WhatsApp and the 
   const again = page.getByRole("dialog", { name: "Finalizar pedido" })
   await expect(again.getByText("(11) 98888-7777")).toBeVisible()
   await expect(again.getByRole("radio", { name: /Casa.*Rua A, 10 - Centro/ })).toHaveAttribute("aria-checked", "true")
+})
+
+test("returning customer on another phone gets the saved profile back with the e-mail code", async ({ page }) => {
+  const account: Account = {
+    codes: [],
+    saves: [],
+    profile: {
+      email: "maria@email.com",
+      name: "Maria Souza",
+      phone: "11988887777",
+      addresses: [{ id: "end-1", label: "Casa", address: { cep: "", street: "Rua A", number: "10", complement: "", district: "Centro", city: "São Paulo", reference: "" } }],
+    },
+  }
+  await mockPublic(page, [], [], account)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/cardapio/${organizationId}`)
+  await page.getByLabel("Seu e-mail").fill("maria@email.com", { timeout: 20_000 })
+  await page.getByRole("button", { name: "Receber código" }).click()
+  await page.getByLabel("Código de 6 números").fill("123456")
+  await page.getByRole("button", { name: "Confirmar" }).click()
+  // Cadastro completo na loja: entra direto, sem pedir nome e WhatsApp.
+  await expect(page.getByRole("button", { name: "Olá, Maria" })).toBeVisible()
+  await page.getByRole("button", { name: "Adicionar Batata frita ao pedido" }).click()
+  await page.getByRole("button", { name: /Ver pedido/ }).click()
+  const checkout = page.getByRole("dialog", { name: "Finalizar pedido" })
+  await expect(checkout.getByText("(11) 98888-7777")).toBeVisible()
+  await expect(checkout.getByRole("radio", { name: /Casa.*Rua A, 10 - Centro/ })).toHaveAttribute("aria-checked", "true")
+  await page.keyboard.press("Escape")
+
+  // Sair deste celular: volta para a entrada.
+  await page.getByRole("button", { name: "Olá, Maria" }).click()
+  const sheet = page.getByRole("dialog", { name: "Meu cadastro" })
+  await expect(sheet).toContainText("Cadastro confirmado com maria@email.com")
+  await sheet.getByRole("button", { name: "Sair deste celular" }).click()
+  await expect(page.getByRole("button", { name: "Receber código" })).toBeVisible()
 })
 
 test("tracking link from WhatsApp opens the order", async ({ page }) => {
@@ -174,7 +252,8 @@ test("closed store shows when it opens and does not take the order", async ({ pa
     await mockPublic(page, [])
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/cardapio/${organizationId}`)
-    await page.getByLabel("Seu nome").fill("Maria Souza", { timeout: 20_000 })
+    await page.getByRole("button", { name: /Continuar sem e-mail/ }).click({ timeout: 20_000 })
+    await page.getByLabel("Seu nome").fill("Maria Souza")
     await page.getByLabel(/Seu WhatsApp/).fill("11988887777")
     await page.getByRole("button", { name: "Ver o cardápio" }).click()
     await expect(page.getByText(/Fechado agora · abre/)).toBeVisible()

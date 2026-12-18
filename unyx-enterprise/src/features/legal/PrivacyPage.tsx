@@ -275,8 +275,12 @@ const sections: LegalSection[] = [
           O site de apresentação não usa cookies e não pede nenhum dado de quem o visita.
         </p>
         <p>
-          No cardápio digital, o cadastro do cliente final (nome, WhatsApp e endereços) fica guardado só no
-          próprio celular dele, para preencher os próximos pedidos, e pode ser apagado por ele a qualquer momento.
+          No cardápio digital, o cadastro do cliente final (nome, WhatsApp e endereços) fica guardado no próprio
+          celular dele, para preencher os próximos pedidos. Se ele preferir confirmar o e-mail (com um código
+          enviado por e-mail), o cadastro também fica guardado no restaurante, para valer em qualquer celular; só
+          quem recebe o código no e-mail acessa esse cadastro. O cliente pode sair do celular a qualquer momento e
+          pedir ao restaurante a exclusão do cadastro. O comprovante do Pix que ele anexar ao pedido só é visto pela
+          equipe do restaurante.
           As mensagens de WhatsApp do pedido são abertas por link no aparelho de quem envia: a plataforma não envia
           mensagens nem acessa as conversas. O pagamento por Pix vai direto para a chave do restaurante, sem passar
           pela plataforma.

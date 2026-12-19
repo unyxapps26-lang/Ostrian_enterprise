@@ -47,14 +47,19 @@ já existe para o supermercado. O caminho é o mesmo do restaurante: **adaptar a
   sozinha; o cupom mostra "preço de atacado".
 - Venda por embalagem: bipar o código da caixa lança N unidades e baixa o estoque na unidade-base.
 - Múltiplo de venda e quantidade mínima por produto.
-- Preço abaixo da tabela pede a senha do gerente, reaproveitando o fluxo de desconto do caixa.
-- O preço é conferido também no banco, para não confiar só na tela.
+- Preço abaixo da tabela, desconto acima de 10% e venda de mercadoria reservada pedem a senha do gerente:
+  o colaborador marcado em Colaboradores ("Autoriza preço e desconto no PDV") digita a senha do PDV dele e o
+  banco dá uma liberação de uso único (10 min, só para aquele caixa). Feito em supabase/retail_security_fixes.sql.
+- O preço é conferido também no banco (pos_complete_sale): menor preço válido entre cadastro/combinação, tabela
+  do cliente ou de atacado pela quantidade, embalagem com preço e o preço do pedido que está sendo faturado.
 
 ### Fase 3: pedido de venda (B2B interno) (feita, 63e47b5)
 - Orçamento aprovado vira pedido, com reserva de estoque.
 - Etapas do pedido: em aberto → crédito aprovado → em separação → conferido → faturado (vira venda) →
   entregue.
-- Pedido mínimo, checagem de limite de crédito e bloqueio por título vencido.
+- Pedido mínimo (Configurações › Como a loja vende), checagem de limite de crédito e bloqueio por título vencido.
+- Reserva conferida no banco: o pedido só nasce com estoque livre; a venda avulsa que usa o reservado pede o gerente.
+- O faturamento acontece dentro da venda no PDV (mesma transação). Orçamentos e pedidos respeitam a filial.
 - Lista de separação impressa e romaneio de carga que alimenta o Controle de Entregas.
 
 ### Fase 4: gestão do segmento (feita)

@@ -61,6 +61,7 @@ import {
 } from "@/lib/spreadsheet"
 import { sectorExamples } from "@/lib/segmentConfig"
 import { useAppStore } from "@/store/useAppStore"
+import { PosAuthorizerToggle } from "./PosAuthorizerToggle"
 import type { EmployeeImportInput } from "@/services/unyxApi"
 import type { Branch, EmployeeWithRelations, Sector } from "@/types/domain"
 
@@ -537,6 +538,8 @@ function EmployeeEditInlineDialog({
               }
             />
           </label>
+
+          <PosAuthorizerToggle employeeId={employee.id} branchId={employee.branch_id} />
 
           <label className="space-y-1 text-sm">
             <span className="font-medium">Observações</span>

@@ -109,6 +109,8 @@ export interface Organization {
   updated_at: string
   /** Só no Atacado/Varejo: como a loja vende (supabase/retail_setup.sql). */
   sales_mode?: SalesMode | null
+  /** Pedido mínimo do pedido de venda em R$ (supabase/retail_security_fixes.sql). Vazio = sem mínimo. */
+  min_sales_order_amount?: number | null
 }
 
 export type SalesMode = "retail" | "wholesale" | "both"

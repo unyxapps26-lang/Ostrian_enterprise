@@ -28,6 +28,7 @@ import {
   useOrganization,
   useSaveOperationalSettings,
   useSetRetailSalesMode,
+  useSetMinSalesOrder,
   useUpdateOrganization,
 } from "@/hooks/useUnyxData"
 import { documentError, formatDocument, onlyDigits } from "@/lib/document"
@@ -267,8 +268,41 @@ function SalesModeCard({ organization, disabled }: { organization: Organization;
             ? "Só o proprietário muda o modo de venda."
             : "No atacado, o PDV passa a mostrar o canal Atacado e a tabela de preço \"Atacado\" é criada em Comercial › Tabelas de preço."}
         </p>
+        <MinSalesOrderField organization={organization} disabled={disabled} />
       </div>
     </SectionCard>
+  )
+}
+
+/** Pedido mínimo do pedido de venda: o orçamento abaixo dele não vira pedido (conferido no banco). */
+function MinSalesOrderField({ organization, disabled }: { organization: Organization; disabled: boolean }) {
+  const save = useSetMinSalesOrder()
+  const saved = organization.min_sales_order_amount ?? null
+  const [value, setValue] = useState(saved ? String(saved).replace(".", ",") : "")
+  const parsed = Number(value.replace(/\./g, "").replace(",", ".")) || 0
+  const changed = Math.abs(parsed - (saved ?? 0)) > 0.004
+  return (
+    <div className="flex flex-wrap items-end gap-2 border-t border-[color:var(--border-soft)] pt-3">
+      <label className="space-y-1 text-sm">
+        <span className="font-medium">Pedido mínimo (R$)</span>
+        <Input
+          className="w-36"
+          inputMode="decimal"
+          value={value}
+          disabled={disabled}
+          placeholder="Sem mínimo"
+          onChange={(event) => setValue(event.target.value)}
+        />
+      </label>
+      {changed && !disabled ? (
+        <Button type="button" size="sm" disabled={save.isPending} onClick={() => save.mutate(parsed > 0 ? parsed : null)}>
+          {save.isPending ? "Salvando..." : "Salvar"}
+        </Button>
+      ) : null}
+      <p className="w-full text-xs text-muted-foreground">
+        Orçamento abaixo deste valor não vira pedido de venda. Vazio = sem mínimo.
+      </p>
+    </div>
   )
 }
 

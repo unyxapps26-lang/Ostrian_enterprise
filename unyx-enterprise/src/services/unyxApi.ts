@@ -831,6 +831,12 @@ export async function setRetailSalesMode(mode: SalesMode) {
   if (error) throw new Error(error.message)
 }
 
+/** Pedido mínimo do pedido de venda (vazio ou 0 = sem mínimo). Conferido no banco ao virar pedido. */
+export async function setMinSalesOrder(amount: number | null) {
+  const { error } = await supabase.rpc("set_min_sales_order", { p_amount: amount ?? 0 })
+  if (error) throw new Error(error.message)
+}
+
 export async function getOrganization(organizationId: string) {
   const { data, error } = await supabase
     .from("organizations")
@@ -6258,6 +6264,8 @@ export interface CompleteSaleInput {
   customer_name: string | null
   sale_mode: BusinessSegment
   manager_authorization: string | null
+  /** Pedido de venda faturado por esta venda (Atacado/Varejo): o banco marca o pedido na mesma transação. */
+  sales_order?: string | null
   discount_amount: number
   notes: string | null
   items: Array<{
@@ -6317,10 +6325,46 @@ export async function completeSale(input: CompleteSaleInput) {
     p_manager_authorization: input.manager_authorization,
     p_discount_amount: input.discount_amount,
     p_notes:           input.notes,
+    p_sales_order:     input.sales_order ?? null,
   })
   if (isMissingPosFeature(error)) throw new Error(posFeatureMessage())
   raise(error)
   return data as string
+}
+
+// ── Autorização do gerente no PDV (Atacado/Varejo) ─────────────────────────────
+// O gerente marcado em Colaboradores digita a senha do PDV dele; o banco devolve uma liberação de uso único
+// (10 min, só para aquele caixa) que vai em manager_authorization da venda.
+
+export type PosAuthorizer = { employee_id: string; employee_name: string; branch_id: string | null }
+
+export async function listPosAuthorizers(branchId: string | null) {
+  const { data, error } = await supabase.rpc("pos_list_authorizers", { p_branch: branchId })
+  raise(error)
+  return (data ?? []) as PosAuthorizer[]
+}
+
+export async function setPosAuthorizer(employeeId: string, canAuthorize: boolean) {
+  const { error } = await supabase.rpc("pos_set_authorizer", { p_employee: employeeId, p_can: canAuthorize })
+  raise(error)
+}
+
+export async function authorizeAtPos(input: { session_id: string; employee_id: string; password: string; reason?: string | null }) {
+  const { data, error } = await supabase.rpc("pos_authorize", {
+    p_session: input.session_id,
+    p_employee: input.employee_id,
+    p_password: input.password,
+    p_reason: input.reason ?? null,
+  })
+  raise(error)
+  const result = (data ?? {}) as { token?: string; name?: string; error?: string }
+  if (result.error || !result.token) throw new Error(result.error ?? "Não foi possível autorizar.")
+  return { token: result.token, name: result.name ?? "" }
+}
+
+/** A venda foi recusada pelo banco por falta da autorização do gerente. */
+export function needsManagerAuthorization(message: string | null | undefined) {
+  return Boolean(message && /autoriza[çc][ãa]o do gerente/i.test(message))
 }
 
 export async function createPosCashMovement(input: {

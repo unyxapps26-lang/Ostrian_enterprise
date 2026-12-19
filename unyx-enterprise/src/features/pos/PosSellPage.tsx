@@ -72,7 +72,8 @@ import { defaultSaleChannel, showsChannelChoice } from "@/lib/salesMode"
 import { isPathInSegment } from "@/lib/segmentFeatures"
 import { useAllProductPackagings, usePriceTables, useProductPrices, useQuote } from "@/hooks/useErp"
 import { canInvoice, ORDER_STATUS_LABEL } from "@/features/commercial/salesOrders"
-import { markSalesOrderInvoiced } from "@/services/erpApi"
+import { needsManagerAuthorization } from "@/services/unyxApi"
+import { ManagerAuthorizationField } from "./ManagerAuthorizationField"
 import {
   findPackByBarcode,
   priceSourceLabel,
@@ -583,6 +584,9 @@ export function PosSellPage({
     writeCurrentSale(draftBranchId, { cart: rawCart, customerName, selectedCustomerId, cartDiscount: cartDiscount_ })
   }, [draftBranchId, rawCart, customerName, selectedCustomerId, cartDiscount_])
   const [managerAuthorization, setManagerAuthorization] = useState("")
+  // Atacado/Varejo: quem autorizou (a liberação fica em managerAuthorization) e se o banco pediu o gerente.
+  const [authorizedBy, setAuthorizedBy] = useState("")
+  const [forcedAuthorization, setForcedAuthorization] = useState(false)
   const [prescriptionConfirmed, setPrescriptionConfirmed] = useState(false)
   const [payDialogOpen, setPayDialogOpen] = useState(false)
   const [cashSessionDialogOpen, setCashSessionDialogOpen] = useState(false)
@@ -887,7 +891,21 @@ export function PosSellPage({
   const remaining = Math.max(0, finalTotal - totalPaid - creditAmount)
   const discountRate = subtotal > 0 ? discountTotal / subtotal : 0
   const hasPriceOverride = cart.some(itemHasPriceChange)
-  const requiresAuthorization = hasPriceOverride || discountRate > 0.1
+  const requiresAuthorization = hasPriceOverride || discountRate > 0.1 || forcedAuthorization
+  // No Atacado/Varejo a autorização é a senha do PDV do gerente, conferida no banco junto com preço e reserva.
+  const managerMode: "password" | "name" = organizationMode === "retail_store" ? "password" : "name"
+  const authorizationProps = {
+    mode: managerMode,
+    value: managerAuthorization,
+    onChange: setManagerAuthorization,
+    authorizedBy,
+    onAuthorized: (token: string, name: string) => {
+      setManagerAuthorization(token)
+      setAuthorizedBy(name)
+    },
+    sessionId: session?.id ?? null,
+    branchId: branchId || null,
+  }
   const requiresPrescription = cart.some(itemHasPrescriptionRule)
   const totalUnits = cart.reduce((sum, item) => sum + item.quantity, 0)
   const operatorReady = operatorUnlocked && operatorSessionId === session?.id
@@ -1033,6 +1051,8 @@ export function PosSellPage({
     setCartDiscount_("")
     setCartDiscountOpen(false)
     setManagerAuthorization("")
+    setAuthorizedBy("")
+    setForcedAuthorization(false)
     setPrescriptionConfirmed(false)
     setDeliveryEnabled(false)
     setDeliveryForm(emptyDeliveryForm())
@@ -1670,7 +1690,11 @@ export function PosSellPage({
     }
 
     if (requiresAuthorization && managerAuthorization.trim().length < 3) {
-      setSaleError("Informe a autorizacao para desconto ou alteracao de preco.")
+      setSaleError(
+        managerMode === "password"
+          ? "Peça a autorização do gerente (senha do PDV dele) para o preço ou desconto."
+          : "Informe a autorizacao para desconto ou alteracao de preco."
+      )
       return
     }
 
@@ -1762,18 +1786,9 @@ export function PosSellPage({
         notes: buildSaleNotes(),
         items: saleItemsWithDelivery,
         payments: salePayments,
+        // O banco marca o pedido como faturado na mesma transação da venda.
+        sales_order: billingOrder?.id ?? null,
       })
-
-      let orderWarning: string | null = null
-      if (billingOrder) {
-        try {
-          await markSalesOrderInvoiced({ id: billingOrder.id, saleId })
-        } catch (error) {
-          orderWarning = `Venda finalizada, mas o pedido ${billingOrder.number} não foi marcado como faturado: ${
-            error instanceof Error ? error.message : "erro desconhecido"
-          }.`
-        }
-      }
 
       let commercialWarning: string | null = null
       if (creditAmount > 0 || saleChannel !== "retail") {
@@ -1863,11 +1878,18 @@ export function PosSellPage({
 
       setPayDialogOpen(false)
       resetCurrentSale()
-      if (orderWarning || commercialWarning || postSaleWarning) {
-        setSaleError([orderWarning, commercialWarning, postSaleWarning].filter(Boolean).join(" "))
+      if (commercialWarning || postSaleWarning) {
+        setSaleError([commercialWarning, postSaleWarning].filter(Boolean).join(" "))
       }
     } catch (error) {
-      setSaleError(error instanceof Error ? error.message : "Nao foi possivel finalizar a venda.")
+      const message = error instanceof Error ? error.message : "Nao foi possivel finalizar a venda."
+      // O banco pediu o gerente (preço abaixo da tabela, desconto ou mercadoria reservada): mostra o campo.
+      if (managerMode === "password" && needsManagerAuthorization(message)) {
+        setForcedAuthorization(true)
+        setManagerAuthorization("")
+        setAuthorizedBy("")
+      }
+      setSaleError(message)
     }
   }
 
@@ -2665,19 +2687,7 @@ export function PosSellPage({
                           + Desconto na venda
                         </button>
                       )}
-                      {requiresAuthorization ? (
-                        <label className="space-y-1 text-sm">
-                          <span className="font-medium">Autorização</span>
-                          <Input
-                            className="border-gray-700 bg-gray-800 text-white placeholder:text-gray-500"
-                            value={managerAuthorization}
-                            onChange={(event) =>
-                              setManagerAuthorization(event.target.value)
-                            }
-                            placeholder="Responsavel"
-                          />
-                        </label>
-                      ) : null}
+                      {requiresAuthorization ? <ManagerAuthorizationField {...authorizationProps} dark /> : null}
                     </div>
 
                     <div className="rounded-xl border border-gray-800 bg-gray-950 p-3 text-sm">
@@ -3171,12 +3181,7 @@ export function PosSellPage({
                 <span className="font-medium">Desconto na venda</span>
                 <CartDiscountField value={cartDiscount_} onChange={setCartDiscount_} />
               </div>
-              {requiresAuthorization ? (
-                <label className="space-y-1 text-sm">
-                  <span className="font-medium">Autorização</span>
-                  <Input value={managerAuthorization} onChange={(event) => setManagerAuthorization(event.target.value)} placeholder="Responsavel" />
-                </label>
-              ) : null}
+              {requiresAuthorization ? <ManagerAuthorizationField {...authorizationProps} /> : null}
 
               <div className="rounded-lg border p-3 text-sm">
                 <div className="flex justify-between text-muted-foreground">
@@ -3280,16 +3285,7 @@ export function PosSellPage({
                   <AlertTriangle className="size-4" />
                   Conferência necessaria
                 </div>
-                {requiresAuthorization ? (
-                  <label className="mt-2 block space-y-1">
-                    <span>Autorização</span>
-                    <Input
-                      value={managerAuthorization}
-                      onChange={(event) => setManagerAuthorization(event.target.value)}
-                      placeholder="Responsavel"
-                    />
-                  </label>
-                ) : null}
+                {requiresAuthorization ? <ManagerAuthorizationField {...authorizationProps} className="mt-2" /> : null}
                 {requiresPrescription ? (
                   <label className="mt-2 flex items-center gap-2">
                     <input

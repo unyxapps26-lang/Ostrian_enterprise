@@ -177,6 +177,7 @@ import {
   updateOrganization,
   updateOrganizationPlan,
   setRetailSalesMode,
+  setMinSalesOrder,
   updateSchedule,
   updateSector,
   updateUserRole,
@@ -1926,6 +1927,19 @@ export function useSetRetailSalesMode() {
       toast.success("Modo de venda salvo.")
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Não foi possível salvar o modo de venda."),
+  })
+}
+
+export function useSetMinSalesOrder() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (amount: number | null) => setMinSalesOrder(amount),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["organization"] })
+      toast.success("Pedido mínimo salvo.")
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Não foi possível salvar o pedido mínimo."),
   })
 }
 

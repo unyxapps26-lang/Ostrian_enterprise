@@ -20,8 +20,11 @@ const STORES: BusinessSegment[] = ["supermarket", "retail_store", "restaurant"]
 /** Só alimentação (supermercado e restaurante): fichas técnicas e produção. */
 const FOOD: BusinessSegment[] = ["supermarket", "restaurant"]
 
-/** Lojas que vendem mercadoria (supermercado e Atacado/Varejo): cartazes de oferta. */
-const MERCHANDISE: BusinessSegment[] = ["supermarket", "retail_store"]
+/**
+ * Operação de equipe grande (supermercado e restaurante): painel ao vivo, postos, escalas e intervalos,
+ * e os módulos de equipe (Comms, Game, Academy, AI). O Atacado/Varejo não usa (decisão de 2026-12-19).
+ */
+const TEAM_OPS: BusinessSegment[] = ["supermarket", "restaurant"]
 
 const SUPERMARKET_ONLY: BusinessSegment[] = ["supermarket"]
 
@@ -38,12 +41,12 @@ const ROUTE_SEGMENTS: Array<[prefix: string, segments: BusinessSegment[]]> = [
   ["/app/users", SHARED],
 
   // Operação
-  ["/app/dashboard", STORES],
-  ["/app/allocation", STORES],
-  ["/app/operations", STORES],
-  ["/app/break-room", STORES],
+  ["/app/dashboard", TEAM_OPS],
+  ["/app/allocation", TEAM_OPS],
+  ["/app/operations", TEAM_OPS],
+  ["/app/break-room", TEAM_OPS],
   ["/app/alerts", STORES],
-  ["/app/schedules", STORES],
+  ["/app/schedules", TEAM_OPS],
   ["/app/checklists", STORES],
   ["/app/notes", STORES],
   ["/app/forms", STORES],
@@ -54,7 +57,8 @@ const ROUTE_SEGMENTS: Array<[prefix: string, segments: BusinessSegment[]]> = [
   ["/app/pos", STORES],
   ["/app/pos/coins", SUPERMARKET_ONLY],
   ["/app/pos/production", FOOD],
-  ["/app/pos/posters", MERCHANDISE],
+  ["/app/pos/posters", SUPERMARKET_ONLY],
+  ["/app/pos/discounts", TEAM_OPS],
   ["/app/pos/tables", RESTAURANT_ONLY],
   ["/app/pos/kitchen", RESTAURANT_ONLY],
   ["/app/pos/delivery", RESTAURANT_ONLY],
@@ -70,10 +74,10 @@ const ROUTE_SEGMENTS: Array<[prefix: string, segments: BusinessSegment[]]> = [
   ["/app/reports", STORES],
   ["/app/imo", STORES],
   ["/app/audit", STORES],
-  ["/app/comms", STORES],
-  ["/app/game", STORES],
-  ["/app/academy", STORES],
-  ["/app/ai", STORES],
+  ["/app/comms", TEAM_OPS],
+  ["/app/game", TEAM_OPS],
+  ["/app/academy", TEAM_OPS],
+  ["/app/ai", TEAM_OPS],
 ]
 
 const DEFAULT_SEGMENTS: BusinessSegment[] = SUPERMARKET_ONLY

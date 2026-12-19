@@ -11,7 +11,9 @@ import { Select } from "@/components/ui/select"
 import { MetricGrid, SectionCard, ViewTabs, textareaClass } from "@/features/erp/ui"
 import { Pill } from "@/features/reports/reportKit"
 import { useCompleteAssessment, useDeleteAssessment, useImoAssessment, useImoItems, useImoSummary, useUpdateImoItem } from "@/hooks/useImo"
+import { useOrganization } from "@/hooks/useUnyxData"
 import { formatDateTimeBR } from "@/lib/format"
+import { isPathInSegment } from "@/lib/segmentFeatures"
 import { cn } from "@/lib/utils"
 import { evidenceUrl, removeEvidence, uploadEvidence, type ImoApplicability, type ImoItem, type ImoItemStatus } from "@/services/imoApi"
 
@@ -57,6 +59,9 @@ function ItemRow({
   const fileRef = useRef<HTMLInputElement>(null)
   const r = item.requirement
   const na = item.applicability === "not_applicable"
+  // Requisito que aponta para tela fora do segmento (ex.: escalas no Atacado/Varejo) não mostra o link.
+  const segment = useOrganization().data?.segment ?? null
+  const appRoute = r.app_route && isPathInSegment(segment, r.app_route) ? r.app_route : null
 
   function patch(values: Parameters<typeof update.mutate>[0]["patch"]) {
     update.mutate({ id: item.id, patch: values })
@@ -136,8 +141,8 @@ function ItemRow({
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span>Aplicabilidade padrão: {applicabilityLabel[r.applicability]}</span>
             <span>Área: {r.area}</span>
-            {r.app_route ? (
-              <Link to={r.app_route} className="inline-flex items-center gap-1 font-medium text-[color:var(--primary)] hover:underline">
+            {appRoute ? (
+              <Link to={appRoute} className="inline-flex items-center gap-1 font-medium text-[color:var(--primary)] hover:underline">
                 Onde comprovar no app <ExternalLink className="size-3" />
               </Link>
             ) : null}

@@ -893,7 +893,7 @@ export function PosSellPage({
   const hasPriceOverride = cart.some(itemHasPriceChange)
   const requiresAuthorization = hasPriceOverride || discountRate > 0.1 || forcedAuthorization
   // No Atacado/Varejo a autorização é a senha do PDV do gerente, conferida no banco junto com preço e reserva.
-  const managerMode: "password" | "name" = organizationMode === "retail_store" ? "password" : "name"
+  const managerMode: "password" | "name" = organizationMode === "retail_store" || organizationMode === "supermarket" ? "password" : "name"
   const authorizationProps = {
     mode: managerMode,
     value: managerAuthorization,

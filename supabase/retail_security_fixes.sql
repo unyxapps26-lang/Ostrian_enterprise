@@ -201,7 +201,8 @@ $$;
 revoke all on function public.sales_order_reserved(uuid, uuid, uuid) from public, anon, authenticated;
 
 -- ============================================================ venda no PDV
--- Igual à versão anterior, mais: filial, conferência de preço/desconto/reserva no Atacado/Varejo e
+-- Igual à versão anterior, mais: filial, conferência de preço/desconto/reserva no Atacado/Varejo e no
+-- Supermercado, e
 -- faturamento do pedido (p_sales_order) na mesma transação.
 drop function if exists public.pos_complete_sale(uuid, uuid, uuid, jsonb, jsonb, uuid, text, uuid, text, business_segment, text, numeric, text);
 
@@ -243,7 +244,7 @@ declare
 begin
   v_org_id := current_organization_id();
   if v_org_id is null then raise exception 'Usuário sem organização.'; end if;
-  v_retail := (select segment = 'retail_store' from organizations where id = v_org_id);
+  v_retail := (select segment in ('retail_store', 'supermarket') from organizations where id = v_org_id);
 
   select id into v_user_id from user_profiles
     where auth_user_id = auth.uid() and organization_id = v_org_id;
@@ -288,7 +289,7 @@ begin
     end if;
   end if;
 
-  -- Atacado/Varejo: preço, desconto e reserva conferidos aqui, não só na tela.
+  -- Atacado/Varejo e Supermercado: preço, desconto e reserva conferidos aqui, não só na tela.
   if v_retail then
     for v_line in
       select (e->>'product_id')::uuid as product_id,

@@ -1,4 +1,4 @@
-// Atacado/Varejo: marca quem autoriza no PDV (preço abaixo da tabela, desconto acima de 10% e venda de
+// Atacado/Varejo e Supermercado: marca quem autoriza no PDV (preço abaixo da tabela, desconto acima de 10% e venda de
 // mercadoria reservada) com a própria senha do PDV. Só proprietário, administrador ou gerente vê e muda;
 // o banco confere o mesmo (pos_set_authorizer).
 import { useState } from "react"
@@ -12,7 +12,7 @@ export function PosAuthorizerToggle({ employeeId, branchId }: { employeeId: stri
   const { profile } = useAuth()
   const segment = useOrganization().data?.segment ?? null
   const canManage = Boolean(profile && ["owner", "admin", "branch_manager"].includes(profile.role))
-  const visible = segment === "retail_store" && canManage
+  const visible = (segment === "retail_store" || segment === "supermarket") && canManage
   const queryClient = useQueryClient()
   const authorizers = useQuery({
     queryKey: ["pos-authorizers", ""],

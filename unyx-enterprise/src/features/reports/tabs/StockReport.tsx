@@ -13,7 +13,9 @@ import {
   listReportSales,
   listReportStockLots,
   listReportStockMovements,
+  listReportVariants,
 } from "@/services/reportsApi"
+import { GridReportSection } from "@/features/reports/tabs/GridReportSection"
 import type { Product } from "@/types/domain"
 
 const EXPIRY_WINDOW_DAYS = 30
@@ -32,6 +34,7 @@ export default function StockReport({ period }: { period: ReportPeriod }) {
   const sales = useReportQuery("sales", period, listReportSales)
   const movements = useReportQuery("stock-movements", period, listReportStockMovements)
   const lots = useReportQuery("stock-lots", null, listReportStockLots)
+  const variants = useReportQuery("variants", null, listReportVariants)
 
   const data = useMemo(() => {
     const tracked = (products.data ?? []).filter((product) => product.active && product.track_inventory)
@@ -112,7 +115,7 @@ export default function StockReport({ period }: { period: ReportPeriod }) {
   const count = (level: StockRow["level"]) => data.attention.filter((row) => row.level === level).length
 
   return (
-    <ReportState queries={[products, sales, movements, lots]}>
+    <ReportState queries={[products, sales, movements, lots, variants]}>
       {() => (
         <div className="space-y-4">
           <MetricGrid
@@ -192,6 +195,8 @@ export default function StockReport({ period }: { period: ReportPeriod }) {
               },
             ]}
           />
+
+          <GridReportSection products={products.data ?? []} variants={variants.data ?? []} sales={sales.data ?? []} days={data.days} />
 
           <div className="grid gap-4 xl:grid-cols-2">
             <ReportTable

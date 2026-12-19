@@ -670,9 +670,10 @@ export function AppLayout() {
   )
 }
 
-/** No restaurante, "Produtos" é o cardápio e o Dashboard é o Salão ao vivo. */
+/** No restaurante, "Produtos" é o cardápio e o Dashboard é o Salão ao vivo; no Atacado/Varejo, o Painel da loja. */
 function segmentLabel<T extends { to: string; label: string }>(item: T, segment: string | null): T {
   if (segment === "restaurant" && item.to === "/app/pos/products") return { ...item, label: "Cardápio" }
   if (segment === "restaurant" && item.to === "/app/dashboard") return { ...item, label: "Salão ao vivo" }
+  if (segment === "retail_store" && item.to === "/app/dashboard") return { ...item, label: "Painel da loja" }
   return item
 }

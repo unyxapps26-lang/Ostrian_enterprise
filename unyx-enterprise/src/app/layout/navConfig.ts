@@ -215,6 +215,7 @@ const restaurantDescriptions: Record<string, string> = {
 /** No Atacado/Varejo as telas falam de loja: venda, estoque, tabela de preço e cliente empresa. */
 const retailDescriptions: Record<string, string> = {
   "/app": "Vendas do dia, estoque baixo, orçamentos e atalhos.",
+  "/app/dashboard": "Vendas com comparação, atacado x varejo, margem, mais vendidos, estoque e grade, pedidos e contas.",
   "/app/pos/sell": "Venda no caixa: leitor de código de barras, cliente, desconto e venda a prazo.",
   "/app/pos/products": "Produtos com código de barras, preço, custo, estoque mínimo e embalagens (caixa, fardo).",
   "/app/pos/orders": "Encomendas e pedidos reservados para o cliente retirar.",

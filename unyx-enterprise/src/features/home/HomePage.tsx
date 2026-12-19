@@ -567,7 +567,7 @@ function RetailToday({ can }: { can: (perm: PermissionKey) => boolean }) {
   return (
     <>
       {can("pos_sales") ? <RetailSalesSummaries /> : null}
-      <TeamSummaries can={can} title="Equipe hoje" />
+      <TeamSummaries can={can} title="Equipe hoje" operation={false} />
     </>
   )
 }
@@ -578,10 +578,11 @@ function DaySummaries({ can, segment }: { can: (perm: PermissionKey) => boolean;
   return <TeamSummaries can={can} title="Hoje em resumo" />
 }
 
-function TeamSummaries({ can, title }: { can: (perm: PermissionKey) => boolean; title: string }) {
+/** `operation`: card da operação ao vivo da equipe (postos); o Atacado/Varejo não usa, o painel dele é o da loja. */
+function TeamSummaries({ can, title, operation = true }: { can: (perm: PermissionKey) => boolean; title: string; operation?: boolean }) {
   const cards = [
     can("schedules") ? <SchedulesSummary key="schedules" /> : null,
-    can("dashboard") ? <OperationSummary key="operation" /> : null,
+    operation && can("dashboard") ? <OperationSummary key="operation" /> : null,
     can("alerts") ? <AlertsSummary key="alerts" /> : null,
     can("front_notes") ? <NotesSummary key="notes" /> : null,
   ].filter(Boolean)
@@ -788,7 +789,7 @@ export function HomePage() {
                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-[color:var(--primary)] px-4 text-sm font-medium text-[color:var(--primary-foreground)] shadow-sm transition hover:opacity-90"
               >
                 <Radio className="size-4" />
-                Operação ao vivo
+                {isRetail ? "Painel da loja" : "Operação ao vivo"}
                 <ArrowRight className="size-4" />
               </Link>
             ) : null}

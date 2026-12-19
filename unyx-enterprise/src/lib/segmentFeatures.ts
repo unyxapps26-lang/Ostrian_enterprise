@@ -41,7 +41,8 @@ const ROUTE_SEGMENTS: Array<[prefix: string, segments: BusinessSegment[]]> = [
   ["/app/users", SHARED],
 
   // Operação
-  ["/app/dashboard", TEAM_OPS],
+  // Dashboard: cada segmento tem o seu (equipe no supermercado, salão no restaurante, loja no Atacado/Varejo).
+  ["/app/dashboard", STORES],
   ["/app/allocation", TEAM_OPS],
   ["/app/operations", TEAM_OPS],
   ["/app/break-room", TEAM_OPS],

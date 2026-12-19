@@ -28,6 +28,7 @@ import { useAuth } from "@/app/providers/auth-context"
 import { StatusBadge } from "@/components/bento/StatusBadge"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { RestaurantDashboard } from "@/features/dashboard/RestaurantDashboard"
+import { RetailDashboard } from "@/features/dashboard/RetailDashboard"
 import { StateBlock } from "@/components/shared/StateBlock"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -1066,10 +1067,11 @@ function getPriority(row: DashboardRow, mode: ReturnType<typeof getOperationalMo
   })
 }
 
-/** Restaurante tem um painel próprio (salão, cozinha, vendas e equipe); os demais seguem o da equipe. */
+/** Restaurante e Atacado/Varejo têm painel próprio (salão ao vivo; painel da loja); os demais seguem o da equipe. */
 export function DashboardPage() {
   const organization = useOrganization()
   if (organization.data?.segment === "restaurant") return <RestaurantDashboard />
+  if (organization.data?.segment === "retail_store") return <RetailDashboard />
   return <TeamDashboardPage />
 }
 

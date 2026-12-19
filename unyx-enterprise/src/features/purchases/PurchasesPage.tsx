@@ -5,6 +5,7 @@ import {
   ClipboardList,
   FileText,
   PackageCheck,
+  PackageSearch,
   Plus,
   RefreshCw,
   Search,
@@ -47,6 +48,8 @@ import type { Product } from "@/types/domain"
 
 import { addDaysKey, daysUntil, formatBRL, formatQty, parseDecimal, useRefresh } from "../erp/helpers"
 import { packUnits, toProductUnit } from "./purchasePack"
+import { ReplenishmentTab } from "./ReplenishmentTab"
+import { canBuyFrom } from "./supplierModel"
 import {
   cellClass,
   DataTable,
@@ -61,7 +64,7 @@ import {
   ViewTabs,
 } from "../erp/ui"
 
-type Tab = "orders" | "requests" | "quotes"
+type Tab = "orders" | "replenish" | "requests" | "quotes"
 
 const orderStatusLabel: Record<PurchaseOrderStatus, string> = {
   draft: "Rascunho",
@@ -131,10 +134,6 @@ function PackField({ product, item, onChange }: { product: Product | undefined; 
 }
 
 /** Seletor de fornecedor com cadastro rápido ("Novo") sem sair da tela. */
-/** Bloqueado, inativo, em análise ou sem permissão de compras não aparece para novos pedidos. */
-function canBuyFrom(s: Supplier) {
-  return s.active && (s.status ?? "active") === "active" && s.allow_purchases !== false
-}
 
 function SupplierPicker({
   suppliers,
@@ -899,7 +898,7 @@ export function PurchasesPage() {
       <PageHeader
         large
         title="Compras"
-        description="Pedidos de compra com recebimento no estoque, solicitações e cotações. Fornecedores ficam em Cadastros."
+        description="Pedidos de compra com recebimento no estoque, sugestão de reposição, solicitações e cotações. Fornecedores ficam em Cadastros."
         action={
           <Button variant="outline" size="icon" type="button" aria-label="Atualizar" onClick={refresh}>
             <RefreshCw className="size-4" />
@@ -910,6 +909,7 @@ export function PurchasesPage() {
         <ViewTabs
           tabs={[
             { key: "orders", label: "Pedidos", icon: ShoppingBag },
+            { key: "replenish", label: "Reposição", icon: PackageSearch },
             { key: "requests", label: "Solicitações", icon: ClipboardList, badge: openRequests },
             { key: "quotes", label: "Cotações", icon: Tags },
           ]}
@@ -924,6 +924,8 @@ export function PurchasesPage() {
           <StateBlock type="error" title="Erro ao carregar fornecedores" description={suppliers.error.message} />
         ) : tab === "orders" ? (
           <OrdersTab products={productList} suppliers={supplierList} />
+        ) : tab === "replenish" ? (
+          <ReplenishmentTab products={productList} suppliers={supplierList} onCreated={() => setTab("orders")} />
         ) : tab === "requests" ? (
           <RequestsTab products={productList} />
         ) : (

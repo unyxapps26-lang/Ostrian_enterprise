@@ -824,6 +824,8 @@ export interface Sale {
   customer_id: string | null
   customer_name: string | null
   sale_mode: BusinessSegment | null
+  /** Canal comercial gravado depois da venda (pos_attach_commercial): varejo ou atacado. */
+  sale_channel?: "retail" | "wholesale" | null
   subtotal: number
   discount_amount: number
   total_amount: number

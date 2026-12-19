@@ -5,7 +5,7 @@ import { MetricGrid } from "@/features/erp/ui"
 import { DailyBars } from "@/features/reports/DailyBars"
 import { label, paymentMethodLabel, saleStatusLabel } from "@/features/reports/labels"
 import { Pill, ReportState, ReportTable } from "@/features/reports/reportKit"
-import { csvMoney, dayOf, groupRows, money, percent, fillDays } from "@/features/reports/reportMath"
+import { csvMoney, dayOf, groupRows, money, percent, fillDays, priceTableOf } from "@/features/reports/reportMath"
 import { useReportQuery, type ReportPeriod } from "@/features/reports/useReportQuery"
 import { formatDateTimeBR } from "@/lib/format"
 import {
@@ -151,6 +151,39 @@ function SalesContent({
       }
     ).sort((a, b) => b.revenue - a.revenue)
 
+    // Canal (varejo/atacado) e tabela de preço da venda, com custo e margem pelos itens.
+    const saleCost = (sale: ReportSale) => {
+      let cost = 0
+      let missing = false
+      for (const item of sale.sale_items ?? []) {
+        const product = item.product_id ? productById.get(item.product_id) : undefined
+        const variant = item.variant_id ? variantById.get(item.variant_id) : undefined
+        const unitCost = variant?.cost_price ?? product?.cost_price ?? null
+        if (unitCost == null) missing = true
+        else cost += Number(unitCost) * Number(item.quantity)
+      }
+      return { cost, missing }
+    }
+    const groupMargin = (key: (sale: ReportSale) => string) =>
+      groupRows(
+        done,
+        key,
+        (sale) => ({ name: key(sale), count: 0, total: 0, discounts: 0, cost: 0, missingCost: 0, customers: new Set<string>() }),
+        (acc, sale) => {
+          const { cost, missing } = saleCost(sale)
+          acc.count += 1
+          acc.total += Number(sale.total_amount)
+          acc.discounts += Number(sale.discount_amount)
+          acc.cost += cost
+          if (missing) acc.missingCost += 1
+          if (sale.customer_id) acc.customers.add(sale.customer_id)
+        }
+      ).sort((a, b) => b.total - a.total)
+    const byChannel = groupMargin((sale) => (sale.sale_channel === "wholesale" ? "Atacado" : "Varejo"))
+    const byTable = groupMargin((sale) => priceTableOf(sale.notes) ?? "Preço de cadastro")
+    const hasWholesale = done.some((sale) => sale.sale_channel === "wholesale")
+    const hasTables = done.some((sale) => priceTableOf(sale.notes) != null)
+
     const exceptions = sales
       .filter((sale) => sale.status !== OK_SALE || Number(sale.discount_amount) > 0)
       .filter((sale) => sale.status !== "draft")
@@ -171,6 +204,10 @@ function SalesContent({
       items,
       categories,
       exceptions,
+      byChannel,
+      byTable,
+      hasWholesale,
+      hasTables,
       missingCost: items.filter((item) => item.unitCost == null).length,
     }
   }, [products, returns, sales, variants])
@@ -203,6 +240,34 @@ function SalesContent({
     { key: "cancelled", label: "Cancelamentos", align: "right" as const, value: (row: (typeof data.byOperator)[number]) => row.cancelled },
   ]
 
+  type MarginRow = (typeof data.byChannel)[number]
+  const marginColumns = (first: string) => [
+    { key: "name", label: first, value: (row: MarginRow) => row.name },
+    { key: "count", label: "Vendas", align: "right" as const, value: (row: MarginRow) => row.count },
+    { key: "customers", label: "Clientes", align: "right" as const, value: (row: MarginRow) => row.customers.size },
+    { key: "total", label: "Faturamento", align: "right" as const, value: (row: MarginRow) => csvMoney(row.total), render: (row: MarginRow) => money(row.total) },
+    { key: "share", label: "% fat.", align: "right" as const, value: (row: MarginRow) => percent(row.total, data.revenue) },
+    {
+      key: "ticket",
+      label: "Ticket médio",
+      align: "right" as const,
+      value: (row: MarginRow) => csvMoney(row.count ? row.total / row.count : 0),
+      render: (row: MarginRow) => money(row.count ? row.total / row.count : 0),
+    },
+    {
+      key: "margin",
+      label: "Margem",
+      align: "right" as const,
+      value: (row: MarginRow) => (row.total ? percent(row.total - row.cost, row.total) : ""),
+      render: (row: MarginRow) => (
+        <span title={row.missingCost ? `${row.missingCost} venda(s) com item sem custo` : undefined}>
+          {row.total ? percent(row.total - row.cost, row.total) : "—"}
+          {row.missingCost ? " *" : ""}
+        </span>
+      ),
+    },
+  ]
+
   return (
     <div className="space-y-4">
       <MetricGrid
@@ -231,7 +296,7 @@ function SalesContent({
 
       <div className="grid gap-4 xl:grid-cols-2">
         <ReportTable
-          title="Vendas por operador"
+          title="Vendas por operador (vendedor)"
           filename={`vendas_por_operador_${period.from}_${period.to}`}
           rows={data.byOperator}
           rowKey={(row) => row.name}
@@ -245,6 +310,31 @@ function SalesContent({
           columns={groupColumns("Caixa")}
         />
       </div>
+
+      {data.hasWholesale || data.hasTables ? (
+        <div className="grid gap-4 xl:grid-cols-2">
+          {data.hasWholesale ? (
+            <ReportTable
+              title="Vendas por canal"
+              filename={`vendas_por_canal_${period.from}_${period.to}`}
+              rows={data.byChannel}
+              rowKey={(row) => row.name}
+              footer="Margem = faturamento − custo dos itens (custo do cadastro)."
+              columns={marginColumns("Canal")}
+            />
+          ) : null}
+          {data.hasTables ? (
+            <ReportTable
+              title="Vendas e margem por tabela de preço"
+              filename={`vendas_por_tabela_${period.from}_${period.to}`}
+              rows={data.byTable}
+              rowKey={(row) => row.name}
+              footer="Tabela usada no PDV (do cliente ou do canal). Margem = faturamento − custo dos itens."
+              columns={marginColumns("Tabela")}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-2">
         <ReportTable

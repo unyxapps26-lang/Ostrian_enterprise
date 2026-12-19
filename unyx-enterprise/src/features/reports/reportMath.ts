@@ -66,3 +66,9 @@ export function fillDays(from: string, to: string, values: Map<string, number>) 
   }
   return out
 }
+
+/** O PDV grava "Tabela de preço: Nome" nas observações da venda quando usa uma tabela. */
+export function priceTableOf(notes: string | null | undefined) {
+  const match = /Tabela de preço:\s*([^\n|;]+)/.exec(notes ?? "")
+  return match ? match[1].trim() || null : null
+}

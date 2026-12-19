@@ -33,7 +33,7 @@ já existe para o supermercado. O caminho é o mesmo do restaurante: **adaptar a
 
 ## 2. Fases (na ordem)
 
-### Fase 1: liberar a base para Atacado/Varejo
+### Fase 1: liberar a base para Atacado/Varejo (feita, df3bb9c)
 - Revisar cada tela hoje em `FOOD` (Dashboard, Operação, PDV, Caixa, Estoque, Compras, Fornecedores,
   Comercial, Financeiro, Clientes, Entregas, Relatórios, Alertas, Auditoria) e tirar texto e atalho de
   supermercado ou restaurante. Depois, liberar `retail_store` em `segmentFeatures.ts`.
@@ -42,7 +42,7 @@ já existe para o supermercado. O caminho é o mesmo do restaurante: **adaptar a
 - Modelos de checklist e formulário para loja: abertura, fechamento, recebimento de mercadoria e vitrine.
 - Início e Dashboard com os números de loja: vendas, ticket médio, a receber, ruptura e orçamentos abertos.
 
-### Fase 2: PDV de atacado de verdade
+### Fase 2: PDV de atacado de verdade (feita, 04f453b e 2edcad8)
 - O preço sai da tabela do cliente, ou da tabela do canal Atacado, com a faixa por quantidade aplicada
   sozinha; o cupom mostra "preço de atacado".
 - Venda por embalagem: bipar o código da caixa lança N unidades e baixa o estoque na unidade-base.
@@ -50,17 +50,19 @@ já existe para o supermercado. O caminho é o mesmo do restaurante: **adaptar a
 - Preço abaixo da tabela pede a senha do gerente, reaproveitando o fluxo de desconto do caixa.
 - O preço é conferido também no banco, para não confiar só na tela.
 
-### Fase 3: pedido de venda (B2B interno)
+### Fase 3: pedido de venda (B2B interno) (feita, 63e47b5)
 - Orçamento aprovado vira pedido, com reserva de estoque.
 - Etapas do pedido: em aberto → crédito aprovado → em separação → conferido → faturado (vira venda) →
   entregue.
 - Pedido mínimo, checagem de limite de crédito e bloqueio por título vencido.
 - Lista de separação impressa e romaneio de carga que alimenta o Controle de Entregas.
 
-### Fase 4: gestão do segmento
-- Matriz IMO `retail_store` v1.
-- Relatórios de ruptura e excesso, vendas por vendedor, canal e tabela, e margem por tabela.
-- Sugestão de reposição que vira pedido de compra.
+### Fase 4: gestão do segmento (feita)
+- Matriz IMO `retail_core` v1 com 72 requisitos (supabase/imo_matrix_retail_v1.sql); Maturidade liberada.
+- Ruptura, excesso e giro já existiam em Relatórios › Estoque. Em Relatórios › Vendas entraram vendas por
+  canal e por tabela de preço, com clientes, ticket e margem. O vendedor é o operador do PDV até a Fase 6.
+- Compras › Reposição: sugestão pelo mínimo/máximo, venda recente e já pedido, arredondada à embalagem,
+  que gera um pedido de compra em rascunho para cada fornecedor.
 
 ### Fase 5: portal B2B
 - Reaproveitar o cardápio público e o cadastro por e-mail. O cliente empresa entra, vê só o preço da

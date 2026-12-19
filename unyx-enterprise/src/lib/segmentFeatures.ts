@@ -68,8 +68,7 @@ const ROUTE_SEGMENTS: Array<[prefix: string, segments: BusinessSegment[]]> = [
   ["/app/suppliers", STORES],
   ["/app/commercial", STORES],
   ["/app/reports", STORES],
-  // Atacado/Varejo entra quando a matriz retail_store v1 existir (Fase 4).
-  ["/app/imo", FOOD],
+  ["/app/imo", STORES],
   ["/app/audit", STORES],
   ["/app/comms", STORES],
   ["/app/game", STORES],

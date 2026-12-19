@@ -1,7 +1,7 @@
 // Fornecedor: formulário, validação, rótulos e indicadores (compras, preços e avaliações).
 
 import { documentError, onlyDigits } from "@/lib/document"
-import type { PurchaseOrder, SupplierQuote } from "@/services/erpApi"
+import type { PurchaseOrder, Supplier, SupplierQuote } from "@/services/erpApi"
 import type {
   PersonType,
   SupplierEvaluation,
@@ -10,6 +10,11 @@ import type {
   SupplierRecord,
   SupplierStatus,
 } from "@/services/suppliersApi"
+
+/** Bloqueado, inativo, em análise ou sem permissão de compras não aparece para novos pedidos. */
+export function canBuyFrom(s: Supplier) {
+  return s.active && (s.status ?? "active") === "active" && s.allow_purchases !== false
+}
 
 // ---------------------------------------------------------------- rótulos
 

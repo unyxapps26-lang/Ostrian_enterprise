@@ -43,15 +43,15 @@ describe("segmentFeatures", () => {
     expect(isPathInSegment("retail_store", "/app/appx")).toBe(false)
   })
 
-  it("opens the store screens to Atacado/Varejo, without food, restaurant or IMO", () => {
+  it("opens the store screens to Atacado/Varejo, with IMO, without food or restaurant", () => {
     for (const path of [
       "/app/dashboard", "/app/checklists", "/app/customers", "/app/pos/sell", "/app/pos/cash", "/app/pos/products",
       "/app/pos/orders", "/app/pos/posters", "/app/pos/sales", "/app/pos/fiscal", "/app/deliveries", "/app/stock",
-      "/app/purchases", "/app/suppliers/x", "/app/commercial", "/app/finance", "/app/reports",
+      "/app/purchases", "/app/suppliers/x", "/app/commercial", "/app/finance", "/app/reports", "/app/imo",
     ]) {
       expect(isPathInSegment("retail_store", path), path).toBe(true)
     }
-    for (const path of ["/app/recipes", "/app/pos/production", "/app/pos/tables", "/app/pos/kitchen", "/app/pos/delivery", "/app/pos/coins", "/app/imo"]) {
+    for (const path of ["/app/recipes", "/app/pos/production", "/app/pos/tables", "/app/pos/kitchen", "/app/pos/delivery", "/app/pos/coins"]) {
       expect(isPathInSegment("retail_store", path), path).toBe(false)
     }
   })

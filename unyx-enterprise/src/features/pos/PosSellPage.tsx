@@ -2425,6 +2425,7 @@ export function PosSellPage({
                             className="min-h-32 rounded-xl border border-gray-800 bg-gray-900 p-3 text-left text-white transition-colors hover:border-blue-500 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                             onClick={() => setGridPickProductId(item.product.id)}
                           >
+                            <PosProductPhoto url={item.product.image_url} />
                             <div className="line-clamp-2 text-sm font-semibold">{item.product.name}</div>
                             <div className="mt-1 text-xs text-gray-500">
                               {item.category} · grade {item.product.grid_sizes?.length || 1}×{item.product.grid_colors?.length || 1}
@@ -2454,6 +2455,7 @@ export function PosSellPage({
                           className="min-h-32 rounded-xl border border-gray-800 bg-gray-900 p-3 text-left text-white transition-colors hover:border-blue-500 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-55"
                           onClick={() => setOptionsItem(item)}
                         >
+                          <PosProductPhoto url={item.product.image_url} />
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="line-clamp-2 text-sm font-semibold">
@@ -3869,5 +3871,15 @@ export function PosSellPage({
         />
       ) : null}
     </>
+  )
+}
+
+// Foto do produto no cartão do PDV: fundo branco e sem cortar a embalagem.
+function PosProductPhoto({ url }: { url: string | null | undefined }) {
+  if (!url) return null
+  return (
+    <div className="mb-2 flex h-24 items-center justify-center overflow-hidden rounded-lg bg-white">
+      <img src={url} alt="" className="max-h-full max-w-full object-contain" loading="lazy" />
+    </div>
   )
 }

@@ -56,6 +56,10 @@ import {
 } from "@/hooks/useUnyxData"
 import { ProductExtrasPanel } from "@/features/pos/ProductExtrasPanel"
 import { ProductGridDialog } from "@/features/pos/ProductGridDialog"
+import { ProductPhotoButton } from "@/features/pos/ProductPhotoButton"
+import { useAuth } from "@/app/providers/auth-context"
+import { uploadProductImage } from "@/services/productImages"
+import { toast } from "sonner"
 import { hasGrid } from "@/features/pos/productGrid"
 import { ProductXmlImportDialog } from "@/features/pos/ProductXmlImportDialog"
 import { RestaurantMenuView } from "@/features/restaurant/RestaurantMenuView"
@@ -938,6 +942,9 @@ export function PosProductsPage() {
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
   const [variantDialogOpen, setVariantDialogOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+  // Foto escolhida antes de criar o produto; vai depois que ele existe.
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null)
+  const { profile } = useAuth()
   const [editingCategory, setEditingCategory] = useState<ProductCategory | null>(null)
   const [variantProduct, setVariantProduct] = useState<Product | null>(null)
   const [editingVariant, setEditingVariant] = useState<ProductVariant | null>(null)
@@ -1073,6 +1080,7 @@ export function PosProductsPage() {
 
   function openCreateProduct() {
     setEditingProduct(null)
+    setPendingPhoto(null)
     setFormError(null)
     const empty = emptyProductForm(selectedBranchId)
     // Restaurante começa em "Prato ou drink".
@@ -1102,6 +1110,7 @@ export function PosProductsPage() {
   function openEditProduct(product: Product) {
     resetRecipeDraft(product.id)
     setEditingProduct(product)
+    setPendingPhoto(null)
     setFormError(null)
     setProductForm({
       branch_id: product.branch_id ?? "",
@@ -1242,6 +1251,15 @@ export function PosProductsPage() {
         productId = created.id
         // Se a ficha falhar, tentar de novo atualiza o item em vez de cadastrar outro.
         setEditingProduct(created)
+        if (pendingPhoto && profile) {
+          try {
+            const url = await uploadProductImage(profile.organization_id, created.id, pendingPhoto)
+            await updateProduct.mutateAsync({ productId: created.id, values: { image_url: url } })
+          } catch (photoError) {
+            toast.error(`Produto criado, mas a foto não foi: ${(photoError as Error).message}`)
+          }
+          setPendingPhoto(null)
+        }
       }
       if (withSteps && !withRecipe && hadRecipe && productId) await deleteRecipe.mutateAsync(productId)
       if (parsedRecipe?.items && productId) {
@@ -1673,6 +1691,9 @@ export function PosProductsPage() {
                                 className="border-b last:border-0 hover:bg-slate-50 dark:hover:bg-slate-800"
                               >
                                 <td className="px-4 py-3">
+                                  <div className="flex items-center gap-3">
+                                  <ProductPhotoButton productId={product.id} productName={product.name} imageUrl={product.image_url} />
+                                  <div className="min-w-0">
                                   <div className="font-medium">{product.name}</div>
                                   <div className="mt-1 flex flex-wrap gap-1 text-xs text-muted-foreground">
                                     {product.barcode ? (
@@ -1683,6 +1704,8 @@ export function PosProductsPage() {
                                     ) : null}
                                     {product.sku ? <span>SKU {product.sku}</span> : null}
                                     {product.brand ? <span>{product.brand}</span> : null}
+                                  </div>
+                                  </div>
                                   </div>
                                 </td>
                                 <td className="px-4 py-3">
@@ -1873,14 +1896,26 @@ export function PosProductsPage() {
             ) : (
             <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-sm sm:col-span-2">
-                <span className="font-medium">Nome *</span>
-                <Input
-                  required
-                  value={productForm.name}
-                  onChange={(e) => setProductField("name", e.target.value)}
+              <div className="flex items-start gap-3 sm:col-span-2">
+                <ProductPhotoButton
+                  key={editingProduct?.id ?? "novo"}
+                  size="lg"
+                  productId={editingProduct?.id ?? null}
+                  productName={productForm.name || "produto"}
+                  imageUrl={editingProduct?.image_url}
+                  onChanged={(url) => setEditingProduct((prev) => (prev ? { ...prev, image_url: url } : prev))}
+                  onPendingFile={setPendingPhoto}
                 />
-              </label>
+                <label className="flex-1 space-y-1 text-sm">
+                  <span className="font-medium">Nome *</span>
+                  <Input
+                    required
+                    value={productForm.name}
+                    onChange={(e) => setProductField("name", e.target.value)}
+                  />
+                  <span className="block text-xs text-muted-foreground">A foto aparece no catálogo e no PDV. Clique no quadro para pôr ou trocar.</span>
+                </label>
+              </div>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Filial</span>
                 <Select value={productForm.branch_id} onValueChange={(value) => handleProductBranchChange(value)} options={[{ value: "", label: "Todas as filiais" }, ...allBranches.map((branch) => ({ value: branch.id, label: branch.name }))]} />

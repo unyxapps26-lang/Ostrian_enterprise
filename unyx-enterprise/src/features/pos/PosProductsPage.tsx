@@ -6,6 +6,7 @@ import {
   Boxes,
   Download,
   FileSpreadsheet,
+  Grid3x3,
   Layers,
   Package,
   Pencil,
@@ -54,6 +55,8 @@ import {
   useUpdateProductVariant,
 } from "@/hooks/useUnyxData"
 import { ProductExtrasPanel } from "@/features/pos/ProductExtrasPanel"
+import { ProductGridDialog } from "@/features/pos/ProductGridDialog"
+import { hasGrid } from "@/features/pos/productGrid"
 import { ProductXmlImportDialog } from "@/features/pos/ProductXmlImportDialog"
 import { RestaurantMenuView } from "@/features/restaurant/RestaurantMenuView"
 import { RestaurantItemWizard } from "@/features/restaurant/RestaurantItemWizard"
@@ -954,6 +957,9 @@ export function PosProductsPage() {
   const allProducts = useMemo(() => products.data ?? [], [products.data])
   const allCategories = useMemo(() => categories.data ?? [], [categories.data])
   const allVariants = useMemo(() => variants.data ?? [], [variants.data])
+  // Grade (tamanho × cor): o produto é lido da lista, para a janela acompanhar o que acabou de salvar.
+  const [grid, setGrid] = useState<{ productId: string; tab?: "setup" | "stock" } | null>(null)
+  const gridProduct = grid ? allProducts.find((product) => product.id === grid.productId) ?? null : null
   const allBranches = useMemo(() => branches.data ?? [], [branches.data])
 
   const categoriesById = useMemo(() => {
@@ -1718,7 +1724,7 @@ export function PosProductsPage() {
                                         {product.stock_quantity} {product.unit}
                                       </div>
                                       <div className="text-xs text-muted-foreground">
-                                        Min. {product.min_stock_quantity ?? 0}
+                                        {hasGrid(product) ? "Soma da grade · " : ""}Min. {product.min_stock_quantity ?? 0}
                                       </div>
                                     </div>
                                   ) : (
@@ -1744,7 +1750,11 @@ export function PosProductsPage() {
                                         {product.preparation_time_minutes} min
                                       </Badge>
                                     ) : null}
-                                    {productVariants.length > 0 ? (
+                                    {hasGrid(product) ? (
+                                      <Badge variant="secondary">
+                                        Grade {(product.grid_sizes?.length || 1) * (product.grid_colors?.length || 1)}
+                                      </Badge>
+                                    ) : productVariants.length > 0 ? (
                                       <Badge variant="secondary">
                                         {productVariants.length} var.
                                       </Badge>
@@ -1760,6 +1770,18 @@ export function PosProductsPage() {
                                 </td>
                                 <td className="px-4 py-3">
                                   <div className="flex justify-end gap-1">
+                                    {isRetail || hasGrid(product) ? (
+                                      <Button
+                                        variant="outline"
+                                        size="icon"
+                                        type="button"
+                                        onClick={() => setGrid({ productId: product.id })}
+                                        aria-label={`Grade de tamanho e cor de ${product.name}`}
+                                        title="Grade de tamanho e cor"
+                                      >
+                                        <Grid3x3 className="size-4" />
+                                      </Button>
+                                    ) : null}
                                     <Button
                                       variant="outline"
                                       size="icon"
@@ -1989,15 +2011,34 @@ export function PosProductsPage() {
                   onChange={(e) => setProductField("cost_price", e.target.value)}
                 />
               </label>
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Estoque</span>
-                <Input
-                  type="number"
-                  step={productForm.allow_fractional_quantity ? "0.001" : "1"}
-                  value={productForm.stock_quantity}
-                  onChange={(e) => setProductField("stock_quantity", e.target.value)}
-                />
-              </label>
+              {editingProduct && hasGrid(editingProduct) ? (
+                <div className="space-y-1 text-sm">
+                  <span className="font-medium">Estoque</span>
+                  <div className="flex h-9 items-center justify-between gap-2 rounded-md border px-2">
+                    <span>
+                      {editingProduct.stock_quantity} {editingProduct.unit}
+                    </span>
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
+                      onClick={() => setGrid({ productId: editingProduct.id, tab: "stock" })}
+                    >
+                      Lançar pela grade
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Soma dos tamanhos e cores.</p>
+                </div>
+              ) : (
+                <label className="space-y-1 text-sm">
+                  <span className="font-medium">Estoque</span>
+                  <Input
+                    type="number"
+                    step={productForm.allow_fractional_quantity ? "0.001" : "1"}
+                    value={productForm.stock_quantity}
+                    onChange={(e) => setProductField("stock_quantity", e.target.value)}
+                  />
+                </label>
+              )}
               <label className="space-y-1 text-sm">
                 <span className="font-medium">Estoque mínimo</span>
                 <Input
@@ -2374,6 +2415,15 @@ export function PosProductsPage() {
           ) : null}
         </DialogContent>
       </Dialog>
+      {gridProduct ? (
+        <ProductGridDialog
+          key={gridProduct.id}
+          product={gridProduct}
+          variants={allVariants}
+          initialTab={grid?.tab}
+          onClose={() => setGrid(null)}
+        />
+      ) : null}
     </>
   )
 }

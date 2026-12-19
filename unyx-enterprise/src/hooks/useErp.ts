@@ -155,6 +155,14 @@ export const useProductCostHistory = (productId: string | null) =>
   useOrgQuery(["product-cost-history", productId], () => api.listProductCostHistory(productId!), Boolean(productId))
 export const useSaveProductWholesaleRules = () =>
   useErpMutation(api.saveProductWholesaleRules, ["pos-products"], "Regras de atacado salvas.")
+export const useSaveProductGrid = () =>
+  useErpMutation(api.saveProductGrid, ["pos-products", "pos-product-variants"], (result) =>
+    result.created ? `Grade salva: ${result.created} combinação(ões) nova(s).` : "Grade salva."
+  )
+export const useGridStockEntry = () =>
+  useErpMutation(api.gridStockEntry, ["pos-products", "pos-product-variants", "stock-movements"], (count) =>
+    count ? `Estoque da grade atualizado (${count} combinação(ões)).` : "Nada mudou no estoque da grade."
+  )
 export const useConvertQuoteToOrder = () =>
   useErpMutation(api.convertQuoteToOrder, ["quotes"], (status) =>
     status === "awaiting_credit" ? "Pedido criado: aguardando liberação de crédito." : "Pedido criado e liberado para separar."

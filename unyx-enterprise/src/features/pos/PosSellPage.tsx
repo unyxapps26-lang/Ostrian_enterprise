@@ -81,6 +81,8 @@ import {
   wholesaleUnitPrice,
   type PriceSource,
 } from "./wholesalePricing"
+import { GridPickerDialog } from "./GridPickerDialog"
+import { hasGrid } from "./productGrid"
 import { getCustomerCredit, posAttachCommercial } from "@/services/erpApi"
 import { formatCep, lookupCep } from "@/services/viaCep"
 import { PaymentLines, ShortcutKey } from "@/features/pos/PaymentLines"
@@ -330,19 +332,37 @@ function itemHasPrescriptionRule(item: CartItem) {
   return item.product.prescription_required || item.product.controlled_substance
 }
 
-/** Aplica tabela/faixa/embalagem na linha. Fica de fora: meio a meio, variação e preço digitado à mão. */
+/** Grade com o preço do produto: a tabela do produto vale para todos os tamanhos e cores. */
+function isGridLineAtProductPrice(item: CartItem) {
+  return Boolean(item.variant && hasGrid(item.product) && Math.abs(Number(item.variant.price) - Number(item.product.price)) < 0.005)
+}
+
+/** Quantidade por produto com grade: faixa, mínimo e múltiplo contam a soma dos tamanhos e cores. */
+function gridQuantities(items: CartItem[]) {
+  const map = new Map<string, number>()
+  for (const item of items) {
+    if (item.variant && hasGrid(item.product)) map.set(item.product.id, (map.get(item.product.id) ?? 0) + item.quantity)
+  }
+  return map
+}
+
+/**
+ * Aplica tabela/faixa/embalagem na linha. Fica de fora: meio a meio, variação com preço próprio e preço digitado à mão.
+ * Grade no preço do produto entra, com a faixa pela soma das combinações (groupQuantity).
+ */
 function applyWholesalePrice(
   item: CartItem,
   table: Parameters<typeof wholesaleUnitPrice>[0]["table"],
   tiers: Parameters<typeof wholesaleUnitPrice>[0]["tiers"],
-  packs: Parameters<typeof wholesaleUnitPrice>[0]["packs"]
+  packs: Parameters<typeof wholesaleUnitPrice>[0]["packs"],
+  groupQuantity?: number
 ): CartItem {
-  if (item.half_and_half || item.variant || item.manual_price) return item
+  if (item.half_and_half || item.manual_price || (item.variant && !isGridLineAtProductPrice(item))) return item
   const listPrice = item.list_price ?? item.base_price
   const { price, source } = wholesaleUnitPrice({
     basePrice: listPrice,
     productId: item.product.id,
-    quantity: item.quantity,
+    quantity: groupQuantity ?? item.quantity,
     table,
     tiers,
     packs,
@@ -568,6 +588,8 @@ export function PosSellPage({
   const [cashSessionDialogOpen, setCashSessionDialogOpen] = useState(false)
   const [halfAndHalfDialogOpen, setHalfAndHalfDialogOpen] = useState(false)
   const [optionsItem, setOptionsItem] = useState<SellableItem | null>(null)
+  // Grade (tamanho × cor): o card do produto abre a tabela de escolha.
+  const [gridPickProductId, setGridPickProductId] = useState<string | null>(null)
   const [editingLine, setEditingLine] = useState<{ key: string; focus: "quantity" | "discount" } | null>(null)
   const [halfAndHalfFirstKey, setHalfAndHalfFirstKey] = useState("")
   const [halfAndHalfSecondKey, setHalfAndHalfSecondKey] = useState("")
@@ -688,13 +710,17 @@ export function PosSellPage({
   const saleTable = wholesaleOn ? resolvePriceTable(priceTables.data ?? [], customerTableId, saleChannel) : null
   // Venda de atacado: canal Atacado ou tabela de atacado do cliente. Aí valem mínimo e múltiplo do produto.
   const wholesaleSale = wholesaleOn && (saleChannel === "wholesale" || saleTable?.kind === "wholesale")
-  const cart = useMemo(
-    () =>
-      wholesaleOn
-        ? rawCart.map((item) => applyWholesalePrice(item, saleTable, tableTiers.data ?? [], packagings.data ?? []))
-        : rawCart,
-    [packagings.data, rawCart, saleTable, tableTiers.data, wholesaleOn]
-  )
+  const cart = useMemo(() => {
+    if (!wholesaleOn) return rawCart
+    const gridTotals = gridQuantities(rawCart)
+    return rawCart.map((item) =>
+      applyWholesalePrice(item, saleTable, tableTiers.data ?? [], packagings.data ?? [], item.variant ? gridTotals.get(item.product.id) : undefined)
+    )
+  }, [packagings.data, rawCart, saleTable, tableTiers.data, wholesaleOn])
+  const cartGridTotals = useMemo(() => gridQuantities(cart), [cart])
+  /** Quantidade que conta para mínimo/múltiplo: a soma da grade ou a da linha. */
+  const lineRuleQuantity = (item: CartItem) =>
+    item.variant && cartGridTotals.has(item.product.id) ? cartGridTotals.get(item.product.id)! : item.quantity
 
   const operatorOptions = useMemo(() => {
     const activeEmployees = (employees.data ?? []).filter(
@@ -778,6 +804,7 @@ export function PosSellPage({
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase()
+    const seenGrid = new Set<string>()
     return sellableItems
       .filter((item) => {
         const matchesMode =
@@ -800,8 +827,24 @@ export function PosSellPage({
           .toLowerCase()
         return matchesMode && matchesCategory && (!q || searchText.includes(q))
       })
+      .filter((item) => {
+        // Produto com grade aparece uma vez só; o tamanho e a cor são escolhidos na tabela.
+        if (!item.variant || !hasGrid(item.product)) return true
+        if (seenGrid.has(item.product.id)) return false
+        seenGrid.add(item.product.id)
+        return true
+      })
       .slice(0, q ? 80 : 36)
   }, [categoryFilter, saleMode, search, sellableItems])
+
+  const gridItemsByProduct = useMemo(() => {
+    const map = new Map<string, SellableItem[]>()
+    for (const item of sellableItems) {
+      if (!item.variant || !hasGrid(item.product)) continue
+      map.set(item.product.id, [...(map.get(item.product.id) ?? []), item])
+    }
+    return map
+  }, [sellableItems])
 
   const halfAndHalfOptions = useMemo(() => {
     return sellableItems
@@ -1370,13 +1413,25 @@ export function PosSellPage({
 
   // Mínimo e múltiplo do atacado, conferidos ao abrir o pagamento e ao concluir (o canal muda na janela).
   const wholesaleProblems = wholesaleSale
-    ? cart
-        .filter((item) => !item.half_and_half)
-        .map((item) => {
-          const problem = wholesaleQuantityProblem(item.product, item.quantity)
-          return problem ? `${cartItemName(item)}: ${problem}` : null
-        })
-        .filter((line): line is string => line !== null)
+    ? (() => {
+        // Grade: mínimo e múltiplo valem para a soma dos tamanhos e cores do produto (uma mensagem por produto).
+        const gridTotals = gridQuantities(cart)
+        const seen = new Set<string>()
+        return cart
+          .filter((item) => !item.half_and_half)
+          .map((item) => {
+            const grid = gridTotals.get(item.product.id)
+            if (grid != null && item.variant) {
+              if (seen.has(item.product.id)) return null
+              seen.add(item.product.id)
+              const problem = wholesaleQuantityProblem(item.product, grid)
+              return problem ? `${item.product.name} (soma da grade): ${problem}` : null
+            }
+            const problem = wholesaleQuantityProblem(item.product, item.quantity)
+            return problem ? `${cartItemName(item)}: ${problem}` : null
+          })
+          .filter((line): line is string => line !== null)
+      })()
     : []
 
   function openPayDialog() {
@@ -2335,6 +2390,38 @@ export function PosSellPage({
                 ) : (
                   <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                     {filteredProducts.map((item) => {
+                      const gridItems = item.variant && hasGrid(item.product) ? gridItemsByProduct.get(item.product.id) ?? [] : null
+                      if (gridItems) {
+                        const total = gridItems.reduce((sum, gridItem) => sum + Number(gridItem.stock_quantity), 0)
+                        const prices = gridItems.map((gridItem) => gridItem.unit_price)
+                        const minPrice = Math.min(...prices)
+                        const empty = tracksInventory(item.product) && total <= 0
+                        return (
+                          <button
+                            key={`${item.product.id}:grid`}
+                            type="button"
+                            className="min-h-32 rounded-xl border border-gray-800 bg-gray-900 p-3 text-left text-white transition-colors hover:border-blue-500 hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            onClick={() => setGridPickProductId(item.product.id)}
+                          >
+                            <div className="line-clamp-2 text-sm font-semibold">{item.product.name}</div>
+                            <div className="mt-1 text-xs text-gray-500">
+                              {item.category} · grade {item.product.grid_sizes?.length || 1}×{item.product.grid_colors?.length || 1}
+                            </div>
+                            <div className="mt-3 flex items-end justify-between gap-2">
+                              <div>
+                                <div className="text-base font-black text-blue-300">
+                                  {prices.some((price) => price !== minPrice) ? "a partir de " : ""}
+                                  {formatCurrency(minPrice)}
+                                </div>
+                                <div className="text-xs text-gray-500">escolher tamanho e cor</div>
+                              </div>
+                              {tracksInventory(item.product) ? (
+                                <Badge variant={empty ? "destructive" : "outline"}>{empty ? "Sem estoque" : `${total} ${item.product.unit}`}</Badge>
+                              ) : null}
+                            </div>
+                          </button>
+                        )
+                      }
                       const stockBlocked = tracksInventory(item.product) && item.stock_quantity <= 0
                       const needsPrescription =
                         item.product.prescription_required || item.product.controlled_substance
@@ -2462,9 +2549,10 @@ export function PosSellPage({
                                   {formatCurrency(item.unit_price)} cada
                                   {item.discount > 0 ? ` · desconto ${formatCurrency(item.discount)}` : ""}
                                 </div>
-                                {wholesaleSale && !item.half_and_half && wholesaleQuantityProblem(item.product, item.quantity) ? (
+                                {wholesaleSale && !item.half_and_half && wholesaleQuantityProblem(item.product, lineRuleQuantity(item)) ? (
                                   <div className="mt-0.5 text-xs font-medium text-amber-400">
-                                    {wholesaleQuantityProblem(item.product, item.quantity)}
+                                    {item.variant && cartGridTotals.has(item.product.id) ? "Soma da grade: " : ""}
+                                    {wholesaleQuantityProblem(item.product, lineRuleQuantity(item))}
                                   </div>
                                 ) : null}
                                 {item.price_source ? (
@@ -2754,6 +2842,20 @@ export function PosSellPage({
           </div>
         </DialogContent>
       </Dialog>
+
+      {gridPickProductId && gridItemsByProduct.get(gridPickProductId)?.length ? (
+        <GridPickerDialog
+          product={gridItemsByProduct.get(gridPickProductId)![0].product}
+          items={gridItemsByProduct.get(gridPickProductId)!}
+          tracksStock={tracksInventory(gridItemsByProduct.get(gridPickProductId)![0].product)}
+          inCart={(itemKey) => cart.filter((line) => line.key === itemKey || line.key.startsWith(`${itemKey}#`)).reduce((sum, line) => sum + line.quantity, 0)}
+          onPick={(gridItem) => addToCart(gridItem)}
+          onClose={() => {
+            setGridPickProductId(null)
+            focusSearch()
+          }}
+        />
+      ) : null}
 
       <ProductOptionsDialog
         target={

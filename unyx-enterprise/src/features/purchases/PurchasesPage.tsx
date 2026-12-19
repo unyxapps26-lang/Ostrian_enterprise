@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import type { FormEvent } from "react"
 import {
   Ban,
@@ -39,7 +39,8 @@ import {
   useSuppliers,
   useWarehouses,
 } from "@/hooks/useErp"
-import { useProducts } from "@/hooks/useUnyxData"
+import { useProductVariants, useProducts } from "@/hooks/useUnyxData"
+import { buildGridMatrix, hasGrid } from "@/features/pos/productGrid"
 import { Link } from "react-router-dom"
 import { formatDateBR } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -251,6 +252,9 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
   const [recvDue, setRecvDue] = useState(addDaysKey(30))
   const [recvInstallments, setRecvInstallments] = useState("1")
   const [recvError, setRecvError] = useState<string | null>(null)
+  // Produto com grade: quanto chegou de cada tamanho e cor, por item do pedido.
+  const [recvGrid, setRecvGrid] = useState<Record<string, Record<string, string>>>({})
+  const productVariants = useProductVariants()
 
   const list = useMemo(() => orders.data ?? [], [orders.data])
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
@@ -337,6 +341,7 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
       initial[item.id] = { quantity: rest > 0 ? String(rest).replace(".", ",") : "", lot: "", expires: "" }
     }
     setRecv(initial)
+    setRecvGrid({})
     setRecvWarehouse("")
     setRecvDue(addDaysKey(30))
     setRecvInstallments("1")
@@ -348,9 +353,34 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
     event.preventDefault()
     if (!receiving) return
     setRecvError(null)
+    const gridItemIds = new Set(
+      (receiving.purchase_order_items ?? []).filter((item) => hasGrid(productById.get(item.product_id ?? ""))).map((item) => item.id)
+    )
     const payload = Object.entries(recv)
-      .map(([item_id, v]) => ({ item_id, quantity: parseDecimal(v.quantity), lot_code: v.lot.trim() || undefined, expires_on: v.expires || undefined }))
+      .map(([item_id, v]) => {
+        if (!gridItemIds.has(item_id)) {
+          return { item_id, quantity: parseDecimal(v.quantity), lot_code: v.lot.trim() || undefined, expires_on: v.expires || undefined }
+        }
+        const variants = Object.entries(recvGrid[item_id] ?? {})
+          .map(([variant_id, text]) => ({ variant_id, quantity: parseDecimal(text) }))
+          .filter((entry) => entry.quantity > 0)
+        return {
+          item_id,
+          quantity: variants.reduce((sum, entry) => sum + entry.quantity, 0),
+          lot_code: v.lot.trim() || undefined,
+          expires_on: v.expires || undefined,
+          variants,
+        }
+      })
       .filter((i) => i.quantity > 0)
+    const overGrid = payload.find((entry) => {
+      const item = receiving.purchase_order_items?.find((i) => i.id === entry.item_id)
+      return item && "variants" in entry && entry.quantity > item.quantity - item.received_quantity + 1e-9
+    })
+    if (overGrid) {
+      const item = receiving.purchase_order_items?.find((i) => i.id === overGrid.item_id)
+      return setRecvError(`A grade de ${item?.product_name ?? "produto"} soma mais do que falta receber.`)
+    }
     if (!payload.length) return setRecvError("Informe a quantidade recebida de ao menos um item.")
     try {
       await receive.mutateAsync({
@@ -366,9 +396,10 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
     }
   }
 
+  const gridSum = (itemId: string) => Object.values(recvGrid[itemId] ?? {}).reduce((sum, text) => sum + (parseDecimal(text) > 0 ? parseDecimal(text) : 0), 0)
   const recvValue = receiving
     ? (receiving.purchase_order_items ?? []).reduce((s, item) => {
-        const q = parseDecimal(recv[item.id]?.quantity ?? "")
+        const q = hasGrid(productById.get(item.product_id ?? "")) ? gridSum(item.id) : parseDecimal(recv[item.id]?.quantity ?? "")
         return s + (q > 0 ? q * item.unit_cost : 0)
       }, 0)
     : 0
@@ -584,15 +615,27 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
                   const done = item.received_quantity >= item.quantity
                   const value = recv[item.id] ?? { quantity: "", lot: "", expires: "" }
                   const setValue = (patch: Partial<typeof value>) => setRecv((r) => ({ ...r, [item.id]: { ...value, ...patch } }))
+                  const gridProduct = productById.get(item.product_id ?? "")
+                  const withGrid = hasGrid(gridProduct)
+                  const matrix = withGrid && gridProduct ? buildGridMatrix(gridProduct, (productVariants.data ?? []).filter((v) => v.active)) : null
+                  const rest = item.quantity - item.received_quantity
                   return (
-                    <tr key={item.id} className={rowClass}>
+                    <Fragment key={item.id}>
+                    <tr className={rowClass}>
                       <td className={cn(cellClass, "font-medium")}>
                         {item.product_name}
                         <div className="text-xs text-muted-foreground">{formatBRL(item.unit_cost)} /un</div>
                       </td>
                       <td className={cellClass}>{formatQty(item.quantity)} / {formatQty(item.received_quantity)}</td>
                       <td className={cellClass}>
-                        <Input className="w-24" inputMode="decimal" disabled={done} value={value.quantity} onChange={(e) => setValue({ quantity: e.target.value })} />
+                        {withGrid ? (
+                          <div className={cn("text-sm font-medium", gridSum(item.id) > rest + 1e-9 ? "text-red-600 dark:text-red-400" : "")}>
+                            {formatQty(gridSum(item.id))}
+                            <div className="text-xs font-normal text-muted-foreground">pela grade abaixo</div>
+                          </div>
+                        ) : (
+                          <Input className="w-24" inputMode="decimal" disabled={done} value={value.quantity} onChange={(e) => setValue({ quantity: e.target.value })} />
+                        )}
                       </td>
                       <td className={cellClass}>
                         <Input className="w-28" disabled={done} value={value.lot} onChange={(e) => setValue({ lot: e.target.value })} />
@@ -601,6 +644,53 @@ function OrdersTab({ products, suppliers }: { products: Product[]; suppliers: Su
                         <Input type="date" className="w-36" disabled={done} value={value.expires} onChange={(e) => setValue({ expires: e.target.value })} />
                       </td>
                     </tr>
+                    {matrix && !done ? (
+                      <tr className="border-b bg-muted/20">
+                        <td className={cellClass} colSpan={5}>
+                          <div className="mb-1 text-xs text-muted-foreground">
+                            Quanto chegou de cada tamanho e cor (faltam {formatQty(rest)}):
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="text-xs">
+                              <thead>
+                                <tr>
+                                  <th />
+                                  {matrix.sizes.map((size) => (
+                                    <th key={size || "-"} className="px-1 pb-1 text-center font-semibold">{size || "Qtd."}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {matrix.colors.map((color) => (
+                                  <tr key={color || "-"}>
+                                    <td className="pr-2 font-medium">{color || "—"}</td>
+                                    {matrix.sizes.map((size) => {
+                                      const variant = matrix.cell(size, color)
+                                      return (
+                                        <td key={size || "-"} className="p-0.5">
+                                          {variant ? (
+                                            <Input
+                                              aria-label={`${item.product_name} ${[size, color].filter(Boolean).join(" / ")}`}
+                                              className="h-7 w-14 px-1 text-center"
+                                              inputMode="decimal"
+                                              value={recvGrid[item.id]?.[variant.id] ?? ""}
+                                              onChange={(e) =>
+                                                setRecvGrid((current) => ({ ...current, [item.id]: { ...(current[item.id] ?? {}), [variant.id]: e.target.value } }))
+                                              }
+                                            />
+                                          ) : null}
+                                        </td>
+                                      )
+                                    })}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   )
                 })}
               </DataTable>

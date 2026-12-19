@@ -72,7 +72,11 @@ já existe para o supermercado. O caminho é o mesmo do restaurante: **adaptar a
 ### Fase 6: rede e equipe comercial
 - Transferência entre filiais com etapas e divergência.
 - Representantes com carteira de clientes, comissão por regra e metas por loja.
-- Grade de produto (tamanho/cor) para loja de roupas e calçados.
+- Grade de produto (tamanho/cor) para loja de roupas e calçados: **feita antes do resto da fase**
+  (supabase/retail_grid.sql). Cada combinação é uma variante com estoque próprio e o produto mostra a soma.
+  - Ela entra em quatro lugares: cadastro (montar a grade e lançar entrada, saída e contagem), PDV (tabela
+    tamanho × cor), recebimento de compra (distribuição pela grade) e devolução (volta para a combinação).
+  - Na venda de atacado, faixa, mínimo e múltiplo contam a soma da grade.
 
 **Fora por enquanto:** NF-e de atacado, venda offline, WMS avançado, roteirização própria e e-commerce
 completo.

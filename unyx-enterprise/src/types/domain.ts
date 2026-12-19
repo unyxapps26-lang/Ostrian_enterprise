@@ -714,6 +714,9 @@ export interface Product {
   stock_quantity: number
   min_stock_quantity: number
   max_stock_quantity?: number | null
+  /** Grade (tamanho × cor): ordem dos tamanhos e das cores. Preenchida = estoque por combinação. */
+  grid_sizes?: string[] | null
+  grid_colors?: string[] | null
   /** Atacado: quantidade mínima por venda de atacado (supabase/retail_wholesale_rules.sql). */
   wholesale_min_quantity?: number | null
   /** Atacado: só vende em múltiplos desta quantidade (6 = de 6 em 6). */
@@ -786,6 +789,9 @@ export interface ProductVariant {
   stock_quantity: number
   active: boolean
   sort_order: number
+  /** Combinação da grade (null = variante comum, ex.: sabor ou dose). */
+  size?: string | null
+  color?: string | null
   created_at: string
   updated_at: string
   products?: Pick<Product, "name" | "branch_id" | "track_inventory"> | null

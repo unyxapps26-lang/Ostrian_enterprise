@@ -531,7 +531,14 @@ export const setPurchaseOrderStatus = (id: string, status: PurchaseOrderStatus) 
 
 export const receivePurchaseOrder = (input: {
   orderId: string
-  items: Array<{ item_id: string; quantity: number; lot_code?: string; expires_on?: string }>
+  items: Array<{
+    item_id: string
+    quantity: number
+    lot_code?: string
+    expires_on?: string
+    /** Produto com grade: quanto chegou de cada combinação (soma = quantity). */
+    variants?: Array<{ variant_id: string; quantity: number }>
+  }>
   warehouseId: string | null
   firstDue: string | null
   installments: number
@@ -906,6 +913,30 @@ export const saveProductWholesaleRules = (input: { id: string; wholesale_min_qua
   updateRow("products", input.id, {
     wholesale_min_quantity: input.wholesale_min_quantity,
     wholesale_multiple: input.wholesale_multiple,
+  })
+
+/** Monta ou muda a grade (tamanho × cor) do produto. Devolve quantas combinações criou e o saldo antigo zerado. */
+export const saveProductGrid = (input: { productId: string; sizes: string[]; colors: string[] }) =>
+  rpc<{ created: number; previous_stock: number }>("save_product_grid", {
+    p_product: input.productId,
+    p_sizes: input.sizes,
+    p_colors: input.colors,
+  })
+
+export type GridStockMode = "in" | "out" | "count"
+
+/** Entrada, saída ou contagem pela grade: [{variant_id, quantity}]. */
+export const gridStockEntry = (input: {
+  productId: string
+  mode: GridStockMode
+  entries: Array<{ variant_id: string; quantity: number }>
+  reason?: string | null
+}) =>
+  rpc<number>("grid_stock_entry", {
+    p_product: input.productId,
+    p_entries: input.entries,
+    p_mode: input.mode,
+    p_reason: input.reason ?? null,
   })
 
 /** Todas as embalagens ativas da empresa: o PDV usa para o código da caixa e o preço por embalagem. */

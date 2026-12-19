@@ -5823,6 +5823,11 @@ export async function updateProduct(
     updated_at: new Date().toISOString(),
   }
 
+  // Produto com grade: o saldo é a soma das combinações e só muda pela grade (o banco recusa).
+  if ((previous.grid_sizes?.length ?? 0) + (previous.grid_colors?.length ?? 0) > 0) {
+    delete (payload as { stock_quantity?: number }).stock_quantity
+  }
+
   const nextBranchId = input.branch_id === undefined ? previous.branch_id : input.branch_id
   const nextCategoryId =
     input.category_id === undefined ? previous.category_id : input.category_id
